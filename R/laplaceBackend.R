@@ -653,74 +653,28 @@ bigIRT_laplace_item_prior <- function(state, sdat, layout = bigIRT_laplace_item_
   value <- 0
 
   signedA <- bigIRT_laplace_signed_A(sdat) == 1L
-  if(length(state$invspApars) && any(signedA)){
-    ## A signed loading (signedLoadings) is centred at zero with the same SD,
-    ## never at the estimated mean: invspAMean is the mean of the softplus
-    ## pre-images of the positive loadings, a different scale and a different
-    ## population, and only those pull on it.
-    muA <- ifelse(signedA, 0, state$invspAMean)
-    value <- value + sum(dnorm(state$invspApars, mean = muA, sd = sdat$invspASD, log = TRUE))
-    if(length(layout$A)) grad[layout$A] <- grad[layout$A] - (state$invspApars - muA) / (sdat$invspASD^2)
-    if(length(layout$A_mean)) grad[layout$A_mean] <- sum(((state$invspApars - state$invspAMean) / (sdat$invspASD^2))[!signedA])
-  } else if(length(state$invspApars)){
-    value <- value + sum(dnorm(state$invspApars, mean = state$invspAMean, sd = sdat$invspASD, log = TRUE))
-    if(length(layout$A)) grad[layout$A] <- grad[layout$A] - (state$invspApars - state$invspAMean) / (sdat$invspASD^2)
-    if(length(layout$A_mean)) grad[layout$A_mean] <- sum((state$invspApars - state$invspAMean) / (sdat$invspASD^2))
-  }
-  if(length(layout$A_mean)){
-    value <- value + stats::dnorm(
-      state$invspAMean,
-      mean = as.numeric(sdat$invspAMeandat)[1],
-      sd = pmax(as.numeric(sdat$AMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$A_mean] <- grad[layout$A_mean] -
-      (state$invspAMean - as.numeric(sdat$invspAMeandat)[1]) / (pmax(as.numeric(sdat$AMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$Bpars)){
-    value <- value + sum(dnorm(state$Bpars, mean = state$BMean, sd = sdat$BSDx, log = TRUE))
-    if(length(layout$B)) grad[layout$B] <- grad[layout$B] - (state$Bpars - state$BMean) / (sdat$BSDx^2)
-    if(length(layout$B_mean)) grad[layout$B_mean] <- sum((state$Bpars - state$BMean) / (sdat$BSDx^2))
-  }
-  if(length(layout$B_mean)){
-    value <- value + stats::dnorm(
-      state$BMean,
-      mean = as.numeric(sdat$BMeandat)[1],
-      sd = pmax(as.numeric(sdat$BMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$B_mean] <- grad[layout$B_mean] -
-      (state$BMean - as.numeric(sdat$BMeandat)[1]) / (pmax(as.numeric(sdat$BMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$logitCpars)){
-    value <- value + sum(dnorm(state$logitCpars, mean = state$logitCMean, sd = sdat$logitCSD, log = TRUE))
-    if(length(layout$C)) grad[layout$C] <- grad[layout$C] - (state$logitCpars - state$logitCMean) / (sdat$logitCSD^2)
-    if(length(layout$C_mean)) grad[layout$C_mean] <- sum((state$logitCpars - state$logitCMean) / (sdat$logitCSD^2))
-  }
-  if(length(layout$C_mean)){
-    value <- value + stats::dnorm(
-      state$logitCMean,
-      mean = as.numeric(sdat$logitCMeandat)[1],
-      sd = pmax(as.numeric(sdat$logitCMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$C_mean] <- grad[layout$C_mean] -
-      (state$logitCMean - as.numeric(sdat$logitCMeandat)[1]) / (pmax(as.numeric(sdat$logitCMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$logitDpars)){
-    value <- value + sum(dnorm(state$logitDpars, mean = state$logitDMean, sd = sdat$logitDSD, log = TRUE))
-    if(length(layout$D)) grad[layout$D] <- grad[layout$D] - (state$logitDpars - state$logitDMean) / (sdat$logitDSD^2)
-    if(length(layout$D_mean)) grad[layout$D_mean] <- sum((state$logitDpars - state$logitDMean) / (sdat$logitDSD^2))
-  }
-  if(length(layout$D_mean)){
-    value <- value + stats::dnorm(
-      state$logitDMean,
-      mean = as.numeric(sdat$logitDMeandat)[1],
-      sd = pmax(as.numeric(sdat$logitDMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$D_mean] <- grad[layout$D_mean] -
-      (state$logitDMean - as.numeric(sdat$logitDMeandat)[1]) / (pmax(as.numeric(sdat$logitDMeanSD)[1], 1e-8)^2)
+  for(b in names(bigIRT_item_blocks)){
+    nm <- bigIRT_item_blocks[[b]]
+    pars <- state[[nm[["pars"]]]]; mu <- state[[nm[["mean"]]]]; sd <- sdat[[nm[["sd"]]]]
+    lay_b <- layout[[b]]; lay_m <- layout[[paste0(b, "_mean")]]
+    if(length(pars)){
+      ## A signed loading (signedLoadings) is centred at zero with the same
+      ## SD, never at the estimated mean: invspAMean is the mean of the
+      ## softplus pre-images of the positive loadings, a different scale and
+      ## a different population, and only those pull on it.
+      signed <- identical(b, "A") && any(signedA)
+      centre <- if(signed) ifelse(signedA, 0, mu) else mu
+      value <- value + sum(dnorm(pars, mean = centre, sd = sd, log = TRUE))
+      if(length(lay_b)) grad[lay_b] <- grad[lay_b] - (pars - centre) / (sd^2)
+      if(length(lay_m)) grad[lay_m] <- if(signed) sum(((pars - mu) / (sd^2))[!signedA]) else
+        sum((pars - mu) / (sd^2))
+    }
+    if(length(lay_m)){
+      hc <- as.numeric(sdat[[nm[["centre"]]]])[1]
+      hsd <- pmax(as.numeric(sdat[[nm[["meansd"]]]])[1], 1e-8)
+      value <- value + stats::dnorm(mu, mean = hc, sd = hsd, log = TRUE)
+      grad[lay_m] <- grad[lay_m] - (mu - hc) / (hsd^2)
+    }
   }
 
   betaScale <- as.numeric(sdat$betaScale)
@@ -1230,11 +1184,8 @@ bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
   ## wrong side of the tolerance. Each enters only through the item prior, so
   ## its curvature is exact and needs no data pass:
   ##   d2/dmu2  =  Nitems / sd^2  +  1 / muSD^2.
-  mean_blocks <- list(
-    B_mean = c(sd = "BSDx",     musd = "BMeanSD"),
-    A_mean = c(sd = "invspASD", musd = "AMeanSD"),
-    C_mean = c(sd = "logitCSD", musd = "logitCMeanSD"),
-    D_mean = c(sd = "logitDSD", musd = "logitDMeanSD"))
+  mean_blocks <- lapply(bigIRT_item_blocks, function(b) c(sd = b[["sd"]], musd = b[["meansd"]]))
+  names(mean_blocks) <- paste0(names(mean_blocks), "_mean")
   ## Signed loadings are centred at zero, not at the A mean, so only the
   ## softplus ones count towards its curvature.
   n_free <- c(B_mean = length(ev$state$Bpars),

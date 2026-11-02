@@ -794,9 +794,9 @@ bigIRT_certify_fast_hessian <- function(par, keep, context, final, run, ctx_h,
   ## natural coordinates like the blocks.
   prec <- numeric(n)
   if(isTRUE(as.logical(sdat$dopriors))){
-    for(b in list(c("B", "BSDx"), c("A", "invspASD"), c("C", "logitCSD"), c("D", "logitDSD"))){
-      idx <- layout[[b[1]]]
-      if(length(idx)) prec[idx] <- 1 / rep_len(pmax(as.numeric(sdat[[b[2]]]), 1e-8), length(idx))^2
+    for(b in c("B", "A", "C", "D")){
+      idx <- layout[[b]]
+      if(length(idx)) prec[idx] <- 1 / rep_len(pmax(as.numeric(sdat[[bigIRT_item_blocks[[b]][["sd"]]]]), 1e-8), length(idx))^2
     }
     bs <- as.numeric(sdat$betaScale)[1]
     if(isTRUE(bs > 0)) for(b in c("A_beta", "B_beta", "C_beta", "D_beta"))
@@ -1156,7 +1156,7 @@ bigIRT_iteminfo_exact <- function(fit, cores = 1L){
   V <- cov$items
   active <- dimnames(V)[[1]]; P <- length(active); ni <- dim(V)[3]
   sdat <- fit$prepared
-  prior_sd <- c(B = "BSDx", A = "invspASD", C = "logitCSD", D = "logitDSD")
+  prior_sd <- bigIRT_block_field("sd")
   prec <- matrix(0, nrow = P, ncol = ni, dimnames = list(active, NULL))
   if(isTRUE(as.logical(sdat$dopriors))) for(b in active){
     sd_b <- as.numeric(sdat[[prior_sd[[b]]]])

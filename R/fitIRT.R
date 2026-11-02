@@ -946,7 +946,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     eb_theta <- directFit$eval$posterior$theta_mode
     eb_eff <- bigIRT_laplace_row_effective(state = eb_state, sdat = sdat,
       thetaBase = eb_theta, rows = eb_rows$rows, context = eb_rows)
-    eb_before <- c(sdat$BSDx[1], sdat$logitCSD[1], sdat$logitDSD[1], sdat$invspASD[1])
+    eb_before <- bigIRT_block_value(sdat, "sd", c("B", "C", "D", "A"))
     eb_prev_sdat <- sdat
     eb_upd <- if(identical(ebayesMethod, "laplace")){
       ## Laplace over the item block: a real objective in the hyperparameters
@@ -961,7 +961,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         multiplier = ebayesmultiplier, min_sd = ebayesMinSD)
     }
     sdat <- eb_upd$sdat
-    eb_after <- c(sdat$BSDx[1], sdat$logitCSD[1], sdat$logitDSD[1], sdat$invspASD[1])
+    eb_after <- bigIRT_block_value(sdat, "sd", c("B", "C", "D", "A"))
     eb_trace[[eb_round]] <- list(round = eb_round, before = eb_before, after = eb_after,
       iters = as.integer(directFit$optim$iter %||% NA_integer_))
     laplace_trace(1, sprintf("Empirical Bayes round %d: B %.3f->%.3f  logitC %.3f->%.3f  logitD %.3f->%.3f  invspA %.3f->%.3f",
@@ -991,7 +991,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       laplace_trace(1, sprintf("Empirical Bayes: freezing %s at round %d (update reversed direction)",
         paste(grew, collapse = ", "), eb_round))
       for(nm in grew){
-        fld <- switch(nm, B = "BSDx", C = "logitCSD", D = "logitDSD", A = "invspASD")
+        fld <- bigIRT_item_blocks[[nm]][["sd"]]
         sdat[[fld]] <- eb_prev_sdat[[fld]]
       }
       eb_frozen <- union(eb_frozen, grew)

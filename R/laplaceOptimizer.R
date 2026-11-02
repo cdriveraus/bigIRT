@@ -134,8 +134,8 @@ bigIRT_laplace_prior_curvature <- function(sdat, layout, n, N, P0){
   am <- layout$ability_mean
   if(length(am)) for(a in seq_along(am)) for(b in seq_along(am)) put(am[a], am[b], N * P0[a, b])
   if(isTRUE(as.logical(sdat$dopriors))){
-    pr <- list(list("B", "B_mean", "BSDx", "BMeanSD"), list("A", "A_mean", "invspASD", "AMeanSD"),
-      list("C", "C_mean", "logitCSD", "logitCMeanSD"), list("D", "D_mean", "logitDSD", "logitDMeanSD"))
+    pr <- lapply(c("B", "A", "C", "D"), function(b)
+      list(b, paste0(b, "_mean"), bigIRT_item_blocks[[b]][["sd"]], bigIRT_item_blocks[[b]][["meansd"]]))
     for(b in pr){
       idx <- layout[[b[[1]]]]
       if(!length(idx)) next

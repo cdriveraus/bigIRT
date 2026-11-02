@@ -247,7 +247,7 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
              matrix(unlist(V, use.names = FALSE), ncol = P), wcorr, ni)
   dimnames(S) <- list(active, active, NULL)
 
-  prior_sd <- c(B = "BSDx", A = "invspASD", C = "logitCSD", D = "logitDSD")
+  prior_sd <- bigIRT_block_field("sd")
   prec <- matrix(0, nrow = P, ncol = ni, dimnames = list(active, NULL))
   if(isTRUE(as.logical(sdat$dopriors))){
     for(b in active){
