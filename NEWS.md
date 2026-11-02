@@ -273,6 +273,21 @@ No compatibility shims; each fails loudly on old calls.
   `strict_convergence` and `frozen_effects` are gone; use `converged` and
   `beta_frozen`.
 * The tests run under testthat's third edition.
+* There are no `options(bigIRT.*)` any more. Eighteen of them changed fits
+  without appearing in the call, so a fit could not be reproduced from
+  `fit$call`. The fourteen that steer a fit are `irtControl()` settings:
+  `metric`, `metricDenseMax`, `metricMaxNnz`, `corrMax`, `corrMetric`,
+  `agqNodes3`, `agqInflate`, `laplace2Floor`, `ebayesRefine`, `runawaySlope`,
+  `runawayProbeItems`, `saturationFloor`, `certifyDenseMax` and
+  `certifyEscalate`. `bigIRT.checkpoint_compress` is
+  `improveModel(checkpointCompress = )`. The R-versus-C++ switches and the
+  score-test comparison switch, which only tests used, are internal
+  arguments. `fitIRT()`, `improveModel()`, `modificationTests()`,
+  `scoreTest()` and `scoreContributions()` stop if a session still sets any
+  `bigIRT.*` option, and say where it went.
+* The warning about pervasive partial clipping of the Laplace curvature is
+  gone: it existed because the gradient was approximate there, and it no
+  longer is (see Fixes). `laplaceStatus$clipped_partial` still counts it.
 
 ## Performance and internals (November 2026)
 
@@ -313,15 +328,40 @@ No compatibility shims; each fails loudly on old calls.
   `laplaceBackend.R`; `links.R`, `normalise.R`, `compare.R` and
   `fitMethods.R` out of `fitIRT.R`; `scoreTest.R` out of `scores.R`;
   `improveModel.R` out of `modify.R`.
+* One table names each item-parameter block's fields (`R/itemBlocks.R`).
+  The names grew one block at a time -- the prior SD is `BSDx` for B but
+  `invspASD` for A -- and nine places spelled the table out for themselves;
+  the item prior is one loop over it.
+* `fitIRT()` is 461 lines, from 860: the empirical-Bayes rounds, the
+  convergence status, the diagnostics table, normalisation and the output
+  tables are functions of their own (`R/fitAssemble.R`).
 * Every change in this list gives results identical to the last bit on
   seven reference fits (2PL, 3PL, 4PL, and 2-D fits with covariates, fixed
   abilities, signed loadings and an estimated correlation).
+  The later ones (options, block table, `fitIRT()` split) were also checked
+  on whole fit objects, every element compared, over 17 fits that add joint
+  MAP, both empirical-Bayes methods, normalisation, item covariates, a
+  holdout, fixed items and the mize polish.
 
 ## Fixes
 
 From a review of the whole package (November 2026). Each has a test that
 fails on the code before the fix.
 
+* The Laplace gradient was approximate wherever a person's data curvature
+  was clipped on some dimensions and not others: it zeroed that person's
+  whole log-determinant contribution, which is exact only when every
+  eigenvalue clips. 3PL respondents who guess right on items far beyond
+  them produce the partial case readily. On such a design the item gradient
+  missed central differences by 3e-4 and the correlation gradient by 55 per
+  cent, and a 2-D 3PL fit (`refine = "none"`) stopped 3.2 nats short,
+  uncertified. The gradient now takes the clip's own derivative: the
+  Daleckii-Krein derivative of the eigenvalue clip for the log-determinant,
+  and the actual Hessian for the mode adjoint, in the item kernel and in the
+  ability-mean, ability-covariate and correlation gradients. The same fit is
+  certified (gap 2e-5). Unclipped persons are unaffected, and fits refined
+  by quadrature (the default for 3PL and 4PL) never used this gradient at
+  their end point.
 * The Laplace value counted a fixed ability's log(2 pi)/2 and its pinned
   1/jitter precision, so `logLik` moved by about -6 nats per fixed
   person-dimension and disagreed with the quadrature objective. A fixed

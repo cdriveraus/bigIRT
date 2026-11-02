@@ -117,11 +117,32 @@ Every item gives bit-identical results on the seven golden fits.
     now state the absolute bound they were enforcing, expect_within().
     The fits themselves were unchanged.
 
-Still open after round four:
-- Partial clipping at K > 1 is still the documented approximation.
-- fitIRT() itself is still about 860 lines.
-- The B/A/C/D parameter-block table (C) and the hidden options (D) are as
-  listed below.
+### Fifth round (branch `options`, 2026-11-02, "do the rest too")
+
+- No options(bigIRT.*) are left (D, below): fourteen are irtControl()
+  settings, one is improveModel(checkpointCompress), and three test
+  switches are internal arguments. Entry points stop on any set
+  bigIRT.* option. test-control-plumbing.R follows each setting to its
+  consumer and asserts the difference it makes.
+- A whole-fit golden check (every element of 17 fit objects) replaced
+  the seven-fit estimate check for refactors. It caught one regression
+  the narrow check could not see: a duplicated argument made every
+  certificate "unknown" without changing an estimate.
+- bigIRT_item_blocks (R/itemBlocks.R) is the B/A/C/D table (C, below).
+- fitIRT() is 461 lines; its output assembly is in R/fitAssemble.R.
+- Partial clipping has an exact gradient (bigirt_clip_inverses). The
+  approximation it replaced missed central differences by 3e-4 on item
+  parameters and 55 per cent on the correlation, on a 3PL design with
+  lucky guessers, and left such a fit 3.2 nats short.
+- Found on the way: the Laplace gradient carries an O(jitter) gap against
+  its value on some slots (1.3e-6 relative on a within-person
+  coefficient at the default jitter of 1e-6, 5e-8 at 1e-8). It comes from
+  the regularised precision, is not new, and is below every tolerance
+  that matters; noted, not changed.
+
+Still open after round five: the rest of C (three basis builders, item
+curves written out about six times), E (API surface) and G (tests,
+build), as listed below.
 
 Still open after round two (as below unless struck, and above):
 - The `*_beta_row` arrays are passed to every kernel and never read. They
