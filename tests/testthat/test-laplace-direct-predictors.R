@@ -47,8 +47,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
       betaScale = 25
     )
 
-    fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "none")))
-    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace_direct", laplaceOuterIter = 80)))
+    fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "map")))
+    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace", laplaceOuterIter = 80)))
 
     expect_equal(dim(fit_lap$pars$Abilitybeta), c(1, 2))
     expect_equal(dim(fit_lap$pars$Abeta), c(1, 2))
@@ -105,8 +105,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
       betaScale = 25
     )
 
-    fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "none")))
-    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace_direct", laplaceOuterIter = 100)))
+    fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "map")))
+    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace", laplaceOuterIter = 100)))
 
     expect_equal(dim(fit_lap$pars$Cbeta), c(1, 2))
     expect_equal(dim(fit_lap$pars$Dbeta), c(1, 2))
@@ -150,7 +150,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
     fit <- fitIRT(
       sim$dat,
       pl = 2,
-      marginalApprox = "laplace_direct",
+      marginalApprox = "laplace",
       priors = TRUE,
       ebayes = FALSE,
       estimateAbilityCorr = TRUE,

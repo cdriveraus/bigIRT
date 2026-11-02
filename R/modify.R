@@ -534,9 +534,7 @@ bigIRT_modify_groups <- function(fit, sc, sets, cores = 1L, nodes = NULL, max_pr
   Tm <- scores(st)[pk, , drop = FALSE]
   V0 <- rep(NA_real_, length(sets))
   if(nsimNull > 0L){
-    old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-    set.seed(seed)
+    bigIRT_local_seed(seed)
     ## (A matrix even for one set, which vapply would return as a vector.)
     V0 <- rowMeans(matrix(vapply(seq_len(nsimNull), function(b)
       colSums(scores(bigIRT_modify_null_state(st))[pk, , drop = FALSE]^2),
@@ -595,9 +593,7 @@ bigIRT_modify_mv <- function(st, rule, V, scl, rowmask = NULL){
 bigIRT_modify_eigen <- function(st, rule, m = 2L, iters = 60L, tol = 1e-6, seed = 1L, rowmask = NULL){
   J <- max(st$rc$items)
   scl <- 1 / sqrt(pmax(tabulate(st$rc$items[if(is.null(rowmask)) TRUE else rowmask > 0], J), 1))
-  old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-  on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-  set.seed(seed)
+  bigIRT_local_seed(seed)
   V <- qr.Q(qr(matrix(stats::rnorm(J * m), J, m)))
   run <- function(shift){
     vals <- rep(NA_real_, m)
@@ -657,9 +653,7 @@ bigIRT_modify_dimensions <- function(fit, m = 2L, nsim = 19L, iters = 60L, cores
   obs <- bigIRT_modify_eigen(st, rule, m = m, iters = iters, seed = seed, rowmask = rowmask)
   null <- numeric(0)
   if(nsim > 0L){
-    old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-    set.seed(seed + 1L)
+    bigIRT_local_seed(seed + 1L)
     null <- vapply(seq_len(nsim), function(b)
       bigIRT_modify_eigen(bigIRT_modify_null_state(st), rule, m = 1L, iters = iters, seed = seed + b,
         rowmask = rowmask)$values[1], 0)
@@ -829,8 +823,7 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   ## set on the other half; the held-out gate judges the batch itself.
   eig_sets <- list(); eig_members <- list()
   if(isTRUE(exploratory) && length(sc$item_labels) >= 2L * minSetItems){
-    half <- local({ old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-      on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv())); set.seed(1L)
+    half <- local({ bigIRT_local_seed(1L)
       stats::runif(length(sc$person_labels)) < .5 })
     dims <- tryCatch(bigIRT_modify_dimensions(fit, m = 2L, nsim = nsimDim, cores = cores, persons = half),
       error = function(e) NULL)
@@ -1062,6 +1055,16 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     stop("abilityTerms names predictors not in personPreds: ", paste(bad, collapse = ", "), call. = FALSE)
   dat <- data.table::as.data.table(dat)
   if(!scale %in% names(dat)) { dat <- data.table::copy(dat); data.table::set(dat, j = scale, value = 1L) }
+  ## Every covariate a batch can put into fitIRT has to be complete: fitIRT
+  ## refuses missing values, the screens drop them, and the bases carried
+  ## them as NA, so a screen could flag items for a covariate whose batch then
+  ## could not be built (the error escaped mid-run, from qr()). Say so first.
+  covs <- intersect(unique(c(personPreds, personCovariates, responseCovariates, difCovariates)), names(dat))
+  na_n <- vapply(covs, function(v) sum(is.na(dat[[v]])), numeric(1))
+  if(any(na_n > 0))
+    stop("improveModel needs complete covariates; missing values in ",
+      paste(sprintf("%s (%d rows)", covs[na_n > 0], na_n[na_n > 0]), collapse = ", "),
+      ". Impute them or drop those rows first.", call. = FALSE)
   persons <- unique(dat[[id]])
   ## The gate's clusters, by person (gateCluster), if any.
   clus <- NULL
@@ -1071,8 +1074,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     if(any(cl$n != 1L) || anyNA(cl$c)) stop("gateCluster must be one non-missing value per person.", call. = FALSE)
     clus <- stats::setNames(as.character(cl$c), as.character(cl[[id]]))
   }
-  ho <- local({ if(!is.null(seed)) { old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv())); set.seed(seed) }
+  ho <- local({ bigIRT_local_seed(seed)
     sample(persons, round(holdout * length(persons))) })
   train <- which(!dat[[id]] %in% ho)
   fa <- utils::modifyList(list(cores = cores, verbose = 0, laplaceCertify = FALSE), fitArgs)
@@ -1111,6 +1113,13 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     tests = list(personCovariates, responseCovariates, itemSets, dif, difCovariates, asymptotes, alpha, minEffect,
       minAsymptote, minGroupSD, minZ, minGain, nsimDim, maxGroups, difImpact, asymptotePooled, partitions,
       order))
+  ## The data's content and the build of bigIRT that made each step. Until
+  ## November 2026 only the row count and column names were recorded, so
+  ## re-cleaned data of the same shape, or a fixed package, silently reused
+  ## steps made from something else -- results assembled from two versions.
+  fp$data <- bigIRT_modify_data_digest(dat, c(score, id, item, scale,
+    personPreds, personCovariates, responseCovariates, difCovariates, gateCluster))
+  fp$build <- bigIRT_build_id()
   ## (Only when set: a checkpoint made without them stays valid.)
   if(isTRUE(combineBydim)) fp$combineBydim <- TRUE
   if(!is.null(gateCluster)) fp$gateCluster <- gateCluster
@@ -1557,6 +1566,45 @@ bigIRT_modify_pick_groups <- function(gr, sets, used, slots, alpha, minGroupSD){
 ## that completed without error is written, and it is written to a temporary
 ## name first so that an interrupted write cannot leave a truncated file
 ## behind.
+## A content fingerprint of the columns a run uses: per column, position-
+## weighted sums of the values (of the codes, for text and factors), so a
+## changed, moved or missing value changes it. Not cryptographic; it only has
+## to notice that the data are not the data the checkpoint was made from.
+bigIRT_modify_data_digest <- function(dat, cols){
+  cols <- intersect(unique(cols), names(dat))
+  n <- nrow(dat)
+  w <- (seq_len(n) %% 1009L) + 1
+  wsum <- function(s) sum(s * ((seq_along(s) %% 1013L) + 1))
+  out <- lapply(cols, function(v){
+    x <- dat[[v]]
+    if(is.factor(x)) x <- as.character(x)
+    lab <- NULL
+    if(is.character(x)){
+      ## The labels themselves, not only which rows share one.
+      u <- sort(unique(x[!is.na(x)]))
+      lab <- c(length(u), wsum(utf8ToInt(enc2utf8(paste(u, collapse = "\001")))))
+      x <- match(x, u)
+    }
+    x <- as.numeric(x)
+    ok <- !is.na(x)
+    signif(c(sum(ok), sum(x[ok]), sum(x[ok] * w[ok]), sum(x[ok]^2 * w[ok]), lab), 15)
+  })
+  names(out) <- cols
+  out
+}
+
+## Which build of bigIRT is loaded: checksums of the installed R code and
+## compiled library, or the version alone when they cannot be found (a
+## development load_all()).
+bigIRT_build_id <- function(){
+  p <- find.package("bigIRT", quiet = TRUE)
+  f <- c(file.path(p, "R", "bigIRT.rdb"),
+    list.files(file.path(p, "libs"), pattern = "\\.(dll|so)$", recursive = TRUE, full.names = TRUE))
+  f <- f[file.exists(f)]
+  c(version = as.character(utils::packageVersion("bigIRT")),
+    if(length(f)) unname(tools::md5sum(f)))
+}
+
 bigIRT_modify_checkpoint <- function(dir, fp){
   if(is.null(dir)) return(function(name, spec, run) run())
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)

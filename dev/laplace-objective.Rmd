@@ -19,7 +19,7 @@ changing this code, not for someone using the package.
 
 # Purpose
 
-This note describes the mathematics behind the current `bigIRT` `marginalApprox = "laplace_direct"` approach for binary 4PL IRT. It focuses on:
+This note describes the mathematics behind the current `bigIRT` `marginalApprox = "laplace"` approach for binary 4PL IRT. It focuses on:
 
 -   the statistical model,
 -   the direct Laplace objective,

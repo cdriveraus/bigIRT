@@ -17,7 +17,7 @@ test_that("laplace recovers a known latent correlation", {
     AbilityCorr = trueR)
 
   fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
-    marginalApprox = "laplace_fast", dropPerfectScores = FALSE, normalise = FALSE,
+    marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
     estimateAbilityCorr = TRUE, verbose = 0,
     laplaceTol = 0.1, laplaceOuterIter = 300L))
 
@@ -44,7 +44,7 @@ test_that("the latent correlation stays at the identity when not requested", {
     AbilityCorr = matrix(c(1, .6, .6, .6, 1, .6, .6, .6, 1), 3, 3))
 
   fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
-    marginalApprox = "laplace_fast", dropPerfectScores = FALSE, normalise = FALSE,
+    marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
     estimateAbilityCorr = FALSE, verbose = 0,
     laplaceTol = 0.1, laplaceOuterIter = 100L))
 

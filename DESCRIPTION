@@ -27,8 +27,10 @@ Imports:
     mize,
     Rcpp (>= 0.12.0),
     RcppParallel (>= 5.0.1),
-    splines
-LinkingTo: 
+    splines,
+    tools,
+    utils
+LinkingTo:
     Rcpp (>= 0.12.0),
     RcppEigen (>= 0.3.3.3.0),
     RcppParallel (>= 5.0.1)

@@ -139,7 +139,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")){
       # cores = 1,
       # priors = TRUE,
       ebayes = FALSE,
-      marginalApprox = "laplace_direct",
+      marginalApprox = "laplace",
       estimateAbilityCorr = TRUE,
       loadings = loading_mask,
       dropPerfectScores = FALSE,

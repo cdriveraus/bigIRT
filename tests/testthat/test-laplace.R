@@ -20,64 +20,6 @@ make_correlated_mirt_sim <- function(AbilityCorr, ...){
   sim
 }
 
-test_that("laplace item objective gradient matches finite differences", {
-  id <- c(1L, 1L, 2L, 2L)
-  score <- c(1L, 0L, 1L, 0L)
-  row_ability <- matrix(c(
-    0.2, -0.1,
-    0.2, -0.1,
-    -0.3, 0.4,
-    -0.3, 0.4
-  ), ncol = 2, byrow = TRUE)
-  loadings <- matrix(c(
-    0.8, 0.1,
-    0.7, 0.0,
-    0.2, 0.6,
-    0.0, 0.9
-  ), ncol = 2, byrow = TRUE)
-  b <- c(0.1, -0.3, 0.2, 0.4)
-  c <- rep(0, 4)
-  d <- rep(1, 4)
-  prior <- array(0, dim = c(2, 2, 2))
-  prior[, , 1] <- diag(2)
-  prior[, , 2] <- diag(2)
-
-  obj <- bigIRT:::bigIRT_laplace_item_objective_cpp_impl(
-    id = id,
-    score = score,
-    row_ability = row_ability,
-    b = b,
-    c = c,
-    d = d,
-    loadings = loadings,
-    prior_precision = prior,
-    jitter = 1e-8,
-    max_attempts = 8L
-  )
-
-  fd_grad <- function(i, j, eps = 1e-6) {
-    plus <- loadings
-    minus <- loadings
-    plus[i, j] <- plus[i, j] + eps
-    minus[i, j] <- minus[i, j] - eps
-    obj_plus <- bigIRT:::bigIRT_laplace_item_objective_cpp_impl(
-      id = id, score = score, row_ability = row_ability,
-      b = b, c = c, d = d, loadings = plus,
-      prior_precision = prior, jitter = 1e-8, max_attempts = 8L
-    )$objective
-    obj_minus <- bigIRT:::bigIRT_laplace_item_objective_cpp_impl(
-      id = id, score = score, row_ability = row_ability,
-      b = b, c = c, d = d, loadings = minus,
-      prior_precision = prior, jitter = 1e-8, max_attempts = 8L
-    )$objective
-    (obj_plus - obj_minus) / (2 * eps)
-  }
-
-  expect_equal(obj$grad_loadings[1, 1], fd_grad(1, 1), tolerance = 1e-6)
-  expect_equal(obj$grad_loadings[1, 2], fd_grad(1, 2), tolerance = 1e-6)
-  expect_equal(obj$grad_loadings[3, 2], fd_grad(3, 2), tolerance = 1e-6)
-})
-
 test_that("laplace updates supported person-predictor effects", {
   set.seed(2406)
   person_preds <- matrix(rnorm(400), ncol = 2,
@@ -89,7 +31,7 @@ test_that("laplace updates supported person-predictor effects", {
     logitCMean = -20, logitCSD = 0
   )
   fit <- fitIRT(
-    sim$dat, pl = 2, marginalApprox = "laplace_fast",
+    sim$dat, pl = 2, marginalApprox = "laplace",
     personPreds = c("P1", "P2"), dropPerfectScores = FALSE,
     normalise = FALSE, cores = 1, laplaceOuterIter = 16, verbose = 0
   )
@@ -115,7 +57,7 @@ test_that("laplace uses correctly expanded joint covariate rows", {
     logitCMean = -20, logitCSD = 0
   )
   fit_args <- list(
-    dat = sim$dat, pl = 2, marginalApprox = "laplace_fast",
+    dat = sim$dat, pl = 2, marginalApprox = "laplace",
     BitemPreds = "item_x", personPreds = "person_x",
     dropPerfectScores = FALSE, normalise = FALSE, priors = TRUE,
     ebayes = FALSE, laplaceOuterIter = 12, verbose = 0
@@ -147,7 +89,7 @@ test_that("laplace gradient differentiates through resolved person modes", {
     ASD = 0.2, BSD = 0.8)
   fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE,
-    marginalApprox = "laplace_direct", estimateAbilityCorr = FALSE,
+    marginalApprox = "laplace", estimateAbilityCorr = FALSE,
     laplaceOuterIter = 2, verbose = 0)
   sdat <- fit$prepared
   state <- bigIRT:::bigIRT_laplace_initial_state(sdat)
@@ -158,7 +100,7 @@ test_that("laplace gradient differentiates through resolved person modes", {
   context$direct_layout <- layout
   context$estimateAbilityCorr <- FALSE
   context$corr_paramization <- "normalized_chol"
-  precision <- bigIRT:::bigIRT_laplace_prior_precision_array(sdat)
+  precision <- bigIRT:::bigIRT_laplace_prior_mats(sdat)$precision_array
   evaluate <- function(par) bigIRT:::bigIRT_laplace_direct_objective(
     par, state, sdat, precision, theta_init = state$AbilityBase,
     max_iter = 100, tol = 1e-9, keep_covariance = FALSE, context = context)
@@ -194,7 +136,7 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_fast",
+    marginalApprox = "laplace",
     laplaceOuterIter = 3,
     verbose = 0
   ), "iteration limit")
@@ -240,7 +182,7 @@ test_that("laplace reports the iteration limit it stopped at", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_fast",
+    marginalApprox = "laplace",
     laplaceOuterIter = 1,
     verbose = 0
   ), "iteration limit")
@@ -269,7 +211,7 @@ test_that("laplace returns posterior outputs", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 4,
     verbose = 0
   )
@@ -305,7 +247,7 @@ test_that("laplace final person parameters use the resolved posterior modes", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 12,
     laplaceGradTol = 1e-3,
     verbose = 0
@@ -335,7 +277,7 @@ test_that("laplace can estimate positive 2D AbilityCorr", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = TRUE,
     laplaceOuterIter = 20,
     laplaceGradTol = 5e-2,
@@ -372,7 +314,7 @@ test_that("laplace estimated AbilityCorr is SPD in 3D", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = TRUE,
     laplaceOuterIter = 20,
     laplaceGradTol = 5e-2,
@@ -402,7 +344,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 12,
     verbose = 0
   )
@@ -414,7 +356,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = FALSE,
     laplaceOuterIter = 12,
     verbose = 0
@@ -431,7 +373,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
       ebayes = FALSE,
       dropPerfectScores = FALSE,
       normalise = TRUE,
-      marginalApprox = "laplace_direct",
+      marginalApprox = "laplace",
       estimateAbilityCorr = TRUE,
       laplaceOuterIter = 6,
       verbose = 0

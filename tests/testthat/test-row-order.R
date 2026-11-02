@@ -17,7 +17,7 @@ test_that("per-response predictions are invariant to input row order", {
   perm <- sample(n)
 
   fit_it <- function(d) suppressMessages(fitIRT(d, pl = 2, cores = 1, priors = TRUE,
-    ebayes = FALSE, marginalApprox = "laplace_fast", dropPerfectScores = FALSE,
+    ebayes = FALSE, marginalApprox = "laplace", dropPerfectScores = FALSE,
     normalise = FALSE, estimateAbilityCorr = FALSE, verbose = 0))
 
   f0 <- fit_it(dat)
@@ -58,7 +58,7 @@ test_that("training rows and predictors are applied to the intended responses", 
 
   fit_it <- function(d, tr) suppressMessages(fitIRT(d, pl = 4, cores = 1, priors = TRUE,
     ebayes = FALSE, trainingRows = tr, BitemPreds = "item_x", personPreds = "person_x",
-    marginalApprox = "laplace_fast", dropPerfectScores = FALSE, normalise = FALSE,
+    marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
     estimateAbilityCorr = FALSE, verbose = 0))
 
   f0 <- fit_it(dat, train)

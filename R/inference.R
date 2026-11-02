@@ -359,6 +359,25 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
 itemInformation <- function(fit, cores = 1L, method = c("auto", "exact", "profile", "hessian"),
                             person_tol = 1e-8, eps = 1e-4, max_blocks = 2000L,
                             time_budget = 60){
+  ## Information and standard errors are computed in the optimiser's metric,
+  ## from the fit's state. normalise = TRUE moves the reported parameters onto
+  ## another metric afterwards, so the errors would describe parameters the
+  ## fit no longer reports (they came back unchanged while the loadings moved).
+  if(isTRUE(fit$normalised))
+    stop("Standard errors are not available for a fit with normalise = TRUE: they would ",
+      "describe the unnormalised parameters. Refit with normalise = FALSE, and normalise ",
+      "afterwards with normaliseIRT() or normaliseMIRT() if a fixed metric is wanted.",
+      call. = FALSE)
+  bigIRT_item_information(fit, cores = cores, method = match.arg(method),
+    person_tol = person_tol, eps = eps, max_blocks = max_blocks, time_budget = time_budget)
+}
+
+## The computation behind itemInformation(), without the normalise guard: the
+## package's own callers (effective degrees of freedom, convergence checks,
+## covariate errors) want quantities that do not depend on the reported metric.
+bigIRT_item_information <- function(fit, cores = 1L, method = c("auto", "exact", "profile", "hessian"),
+                            person_tol = 1e-8, eps = 1e-4, max_blocks = 2000L,
+                            time_budget = 60){
   method <- match.arg(method)
   ## The full inverse of the exact Hessian (R/certify.R), free when the fit's
   ## certificate kept it.
@@ -519,7 +538,7 @@ bigIRT_covariate_vcov <- function(fit, eps = 1e-4, cores = 1L, person_tol = 1e-8
   Hbb <- 0.5 * (Hbb + t(Hbb))
   prec <- Hbb
   if(isTRUE(marginal)){
-    ii <- try(itemInformation(fit, cores = cores, method = "profile"), silent = TRUE)
+    ii <- try(bigIRT_item_information(fit, cores = cores, method = "profile"), silent = TRUE)
     if(!inherits(ii, "try-error")){
       P <- length(ii$active); ni <- ii$n_items
       ## Over each item's free parameters, found through its free position:
@@ -557,11 +576,32 @@ bigIRT_covariate_vcov <- function(fit, eps = 1e-4, cores = 1L, person_tol = 1e-8
   V
 }
 
+## The item covariance as one matrix over every free item parameter, rows and
+## columns named param[item], block diagonal across items (that is all the
+## per-item blocks describe) and so sparse. vcov(what = "item") used to return
+## itemInformation()'s P x P x Nitems array, which nothing that calls vcov()
+## expects, and which has NA wherever an item has a parameter fixed.
+bigIRT_item_vcov <- function(fit, ii){
+  V <- ii$covariance; free <- ii$free
+  lab <- as.character(fit$itemPars[[1]])
+  if(length(lab) != dim(V)[3]) lab <- as.character(seq_len(dim(V)[3]))
+  per <- lapply(seq_len(dim(V)[3]), function(j){
+    f <- which(free[j, ])
+    list(m = matrix(V[f, f, j], length(f), length(f)),
+      n = paste0(colnames(free)[f], "[", lab[j], "]"))
+  })
+  per <- per[vapply(per, function(x) length(x$n) > 0L, logical(1))]
+  nm <- unlist(lapply(per, `[[`, "n"))
+  M <- Matrix::bdiag(lapply(per, `[[`, "m"))
+  dimnames(M) <- list(nm, nm)
+  M
+}
+
 #' @export
 vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cores = 1L, ...){
   what <- match.arg(what)
   switch(what,
-    item = itemInformation(object, cores = cores)$covariance,
+    item = bigIRT_item_vcov(object, itemInformation(object, cores = cores)),
     covariate = bigIRT_covariate_vcov(object, cores = cores),
     person = if(!is.null(object$personPosterior$covariance)) object$personPosterior$covariance
              else stop("Person covariances were not retained. Refit with `laplaceKeepCovariance = TRUE`."))
@@ -640,7 +680,7 @@ checkConvergence <- function(fit, cores = 1L, se = TRUE){
 
   info <- NULL; newton <- NA_real_; worst <- NA_real_; worst_at <- NA_character_
   if(isTRUE(se)){
-    info <- try(itemInformation(fit, cores = cores), silent = TRUE)
+    info <- try(bigIRT_item_information(fit, cores = cores), silent = TRUE)
     if(!inherits(info, "try-error")){
       P <- length(info$active); ni <- info$n_items
       nd <- 0; wz <- 0; wlab <- NA_character_
@@ -791,7 +831,7 @@ logLik.bigIRT_fit <- function(object, effective = TRUE, cores = 1L, ...){
   nominal <- length(object$optim$grad %||% numeric(0))
   df <- nominal
   if(penalised && isTRUE(effective)){
-    ii <- try(itemInformation(object, cores = cores), silent = TRUE)
+    ii <- try(bigIRT_item_information(object, cores = cores), silent = TRUE)
     if(!inherits(ii, "try-error")){
       ## Item blocks contribute their effective count; anything outside them
       ## (covariates, means, correlations) is unpenalised or weakly so and is
@@ -965,7 +1005,7 @@ looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
     stop("looIRT needs the 'loo' package. install.packages('loo')")
   if(is.null(fit$personPosterior$covariance))
     stop("PSIS-LOO needs the person posterior covariances. Refit with `laplaceKeepCovariance = TRUE`.")
-  if(!is.null(seed)) set.seed(seed)
+  bigIRT_local_seed(seed)
   sdat <- fit$prepared
   K <- as.integer(sdat$Nscales)
   mode <- as.matrix(fit$personPosterior$mode)

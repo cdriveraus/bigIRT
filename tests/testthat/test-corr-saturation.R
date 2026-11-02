@@ -100,7 +100,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     minv <- function(v) v / 10
     free <- bigIRT:::bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10)
     expect_gt(tanh(free$par), .999999)
-    bd <- bigIRT:::bigIRT_laplace_corr_bounds(list(corr = 1L), "stan_corsqrt")
+    bd <- bigIRT:::bigIRT_laplace_corr_bounds(list(corr = 1L), "cpc")
     boxed <- bigIRT:::bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10, bounds = bd)
     expect_lt(abs(tanh(boxed$par) - .5), 1e-4)
     ## A boundary optimum stays on the bound rather than past it.

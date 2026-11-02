@@ -198,8 +198,8 @@ test_that("transform slopes are one in the live range and vanish in the tails", 
     dn <- bigIRT:::bigIRT_laplace_corr_from_packed(p - h, 2L, paramization = param)
     max(abs(up - dn)) / (2 * h)
   }
-  expect_equal(num(0, "stan_corsqrt"), 1, tolerance = 1e-8)
-  expect_equal(num(3, "stan_corsqrt"), 1 - tanh(3)^2, tolerance = 1e-6)
+  expect_equal(num(0, "cpc"), 1, tolerance = 1e-8)
+  expect_equal(num(3, "cpc"), 1 - tanh(3)^2, tolerance = 1e-6)
   expect_equal(num(0, "normalized_chol"), 1, tolerance = 1e-8)
   expect_lt(num(40, "normalized_chol"), 1e-3)
 })
@@ -249,11 +249,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       keepInternals = TRUE, estimateAbilityCorr = ecorr, laplaceCertify = FALSE))
     sdat <- f$internals$sdat
     st <- modify(bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
-      corr_paramization = "stan_corsqrt"))
+      corr_paramization = "cpc"))
     pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
     bigIRT:::bigIRT_laplace_optimize_direct(state = st, sdat = sdat, prior_precision = pp,
       niter = 200L, tol = tol, jitter = 1e-6, person_tol = 1e-6, keep_covariance = TRUE,
-      cores = 1L, estimateAbilityCorr = ecorr, corr_paramization = "stan_corsqrt",
+      cores = 1L, estimateAbilityCorr = ecorr, corr_paramization = "cpc",
       certify = certify)
   }
 
@@ -386,7 +386,14 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_error(itemInformation(f4, method = "exact"), "keepInternals")
     ## summary(), vcov() and tidyIRT() follow it.
     expect_equal(summary(f)$se_method, "exact")
-    expect_equal(vcov(f), V)
+    ## vcov() is one matrix over the free item parameters, each item's block
+    ## the certificate's, named param[item].
+    vc <- vcov(f)
+    expect_equal(sqrt(Matrix::diag(vc)), as.numeric(t(ii$se))[!is.na(as.numeric(t(ii$se)))],
+      check.attributes = FALSE)
+    j <- 2L; f_j <- which(ii$free[j, ])
+    nm <- paste0(colnames(ii$free)[f_j], "[", as.character(f$itemPars[[1]])[j], "]")
+    expect_equal(as.matrix(vc[nm, nm]), V[f_j, f_j, j], check.attributes = FALSE)
     td <- suppressMessages(tidyIRT(f, conf.int = TRUE))
     b <- td[td$term == "B", ]
     expect_equal(b$std.error, ii$se[match(b$item, as.character(f$itemPars$Item)), "B"])

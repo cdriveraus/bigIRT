@@ -128,42 +128,6 @@ bigIRT_resolve_signed_loadings <- function(signedLoadings, fixed, itemScale,
   m
 }
 
-checkP <- function(fit){
-  ## Recomputes the per-response probabilities in R, to check the C++ ones.
-  ## Everything here is indexed in fit$prepared's internal (person-sorted) order, but
-  ## the result is returned in the caller's input row order so that it lines up
-  ## element-for-element with fit$pars$p.  Without that final mapping the two
-  ## agree only when the input happened to be sorted by person already.
-  p=rep(NA,fit$prepared$Nobs)
-  use_matrix_a <- !is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2
-  for(i in 1:length(p)){
-    if(use_matrix_a){
-      aload <- fit$pars$A[fit$prepared$item[i],]
-      eta <- sum(aload * fit$pars$Ability[fit$prepared$id[i],]) - fit$itemPars$B[fit$prepared$item[i]]
-      pmid <- fit$itemPars$C[fit$prepared$item[i]] + (fit$itemPars$D[fit$prepared$item[i]] - fit$itemPars$C[fit$prepared$item[i]]) * inv_logit(eta)
-      p[i] <- pmid
-    } else {
-    ## The package convention is eta = A.theta - B, as in the branch above;
-    ## this branch previously wrote A*(theta - B), a different model.  It is
-    ## currently unreachable because pars$A is always stored as a matrix.
-    eta <- fit$itemPars$A[fit$prepared$item[i]] *
-      fit$personPars[fit$prepared$id[i], 1+fit$prepared$scale[i]] -
-      fit$itemPars$B[fit$prepared$item[i]]
-    p[i] <- fit$itemPars$C[fit$prepared$item[i]] +
-      (fit$itemPars$D[fit$prepared$item[i]] - fit$itemPars$C[fit$prepared$item[i]]) * inv_logit(eta)
-    }
-
-    if(fit$prepared$score[i]==0) p[i]= 1.0-p[i];
-  }
-  orig <- as.integer(fit$prepared$originalRow)
-  if(length(orig) == length(p) && !anyNA(orig)){
-    out <- rep(NA_real_, max(orig))
-    out[orig] <- p
-    return(out)
-  }
-  return(p)
-}
-
 #' normaliseIRT
 #'
 #' Normalise item response theory (IRT) parameters.
@@ -1087,17 +1051,12 @@ bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRU
     col = c("#3caea3", "#f6d55c"), pch = c(19, 17), bty = "n", cex = 0.85)
 
   if(isTRUE(showTiming)){
+    ## One evaluation is one step: the person and refresh series of the
+    ## withdrawn alternating backend were always NA here.
     graphics::plot(x, diagdf$outerIterSec, type = "b", pch = 19, col = "#173f5f",
       xlab = "Outer iteration", ylab = "Seconds",
-      ylim = c(0, max(diagdf$outerIterSec, diagdf$itemStepSec, diagdf$personStepSec, diagdf$refreshStepSec, na.rm = TRUE)),
-      main = "Iteration Timing")
-    graphics::lines(x, diagdf$itemStepSec, type = "b", pch = 17, col = "#20639b")
-    graphics::lines(x, diagdf$personStepSec, type = "b", pch = 15, col = "#ed553b")
-    graphics::lines(x, diagdf$refreshStepSec, type = "b", pch = 18, col = "#3caea3")
-    graphics::legend("topright",
-      legend = c("Outer total", "Item", "Person", "Refresh"),
-      col = c("#173f5f", "#20639b", "#ed553b", "#3caea3"),
-      pch = c(19, 17, 15, 18), bty = "n", cex = 0.75)
+      ylim = c(0, max(diagdf$outerIterSec, na.rm = TRUE)),
+      main = "Evaluation Timing")
 
     relimp <- ifelse(is.finite(diagdf$relativeImprove), diagdf$relativeImprove, NA_real_)
     ymax <- suppressWarnings(max(relimp, na.rm = TRUE))
@@ -1106,11 +1065,7 @@ bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRU
     if(all(!is.finite(relimp_plot))) relimp_plot <- rep(0, length(x))
     graphics::plot(x, relimp_plot, type = "b", pch = 19, col = cols,
       xlab = "Outer iteration", ylab = "Relative improvement",
-      ylim = c(0, ymax), main = "Stability")
-    graphics::points(x, ifelse(diagdf$strictCriterion, ymax, NA_real_), pch = 15, col = "#ed553b")
-    graphics::points(x, ifelse(diagdf$stabilityCriterion, ymax * 0.9, NA_real_), pch = 17, col = "#3caea3")
-    graphics::legend("topright", legend = c("strict", "stability"),
-      col = c("#ed553b", "#3caea3"), pch = c(15, 17), bty = "n", cex = 0.75)
+      ylim = c(0, ymax), main = "Relative Improvement")
   }
 
   invisible(diagdf)
@@ -1125,11 +1080,10 @@ bigIRT_refresh_plot_device <- function(){
 #' Plot Laplace diagnostics
 #'
 #' @param fit A fitted \code{bigIRT} model returned by \code{fitIRT()} with
-#'   either Laplace backend and \code{laplaceDiagnostics=TRUE}. Direct-Laplace
-#'   fits do not have blockwise stability panels; those panels are shown as
-#'   unavailable rather than interpreted as failures.
-#' @param logGrad Whether to plot the item-step gradient norm on a log10 scale.
-#' @param showTiming Whether to include timing and stability panels.
+#'   \code{laplaceDiagnostics = TRUE}.
+#' @param logGrad Whether to plot the gradient norm as log(1 + norm).
+#' @param showTiming Whether to include the timing and relative-improvement
+#'   panels.
 #'
 #' @return Invisibly returns the diagnostic data frame used for plotting.
 #' @export
@@ -1137,13 +1091,9 @@ plotLaplaceDiagnostics <- function(fit, logGrad = TRUE, showTiming = TRUE){
   if(is.null(fit$laplaceDiagnostics) || nrow(fit$laplaceDiagnostics) == 0){
     stop("No Laplace diagnostics found. Refit with laplaceDiagnostics = TRUE.")
   }
-  if(identical(fit$backend, "laplace")){
-    message("Direct-Laplace diagnostics do not include blockwise stability panels; unavailable values are shown as NA.")
-  }
   bigIRT_plot_laplace_diag_df(fit$laplaceDiagnostics, logGrad = logGrad, showTiming = showTiming)
 }
 
-`%||%` <- function(x, y) if(is.null(x)) y else x
 
 ## What a fit's estimator and objective are called in printed output.
 bigIRT_estimator_label <- function(backend, marginal = NULL){
@@ -1526,9 +1476,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   Predictor columns are response-row aligned and can vary within a person
 #'   or item, under either estimator; the likelihood retains their exact row
 #'   values while reported person and item summaries use within-entity
-#'   predictor means. \code{"none"} is accepted as the former name of
-#'   \code{"map"}, and \code{"laplace_fast"} and \code{"laplace_direct"} as
-#'   former names of \code{"laplace"}.
+#'   predictor means.
 #' @param ebayesCoarse Numeric. Tolerance multiplier for the intermediate
 #'   empirical-Bayes refits. Those rounds exist only to
 #'   produce estimates to update the hyperparameters from, so they are run at
@@ -1831,8 +1779,17 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' @param normalise Logical. Whether to normalize the output estimates. Default is FALSE.
 #' @param normaliseScale Numeric. Scale for normalization. Default is 1.
 #' @param normaliseMean Numeric. Mean for normalization. Default is 0.
-#' @param laplaceCorrParam Character. Parameterisation used for the latent
-#'   correlation when `estimateAbilityCorr = TRUE`.
+#' @param laplaceCorrParam Character. Parameterisation of the latent
+#'   correlation when it is estimated. `"cpc"` (default): canonical partial
+#'   correlations, each through tanh, the construction Stan's
+#'   `cholesky_corr` uses (ctsem's `sdpcor2cov`); every correlation matrix is
+#'   reached, and the first row's coordinates are Fisher's z of the
+#'   correlations with dimension 1. `"normalized_chol"`: a unit-diagonal
+#'   Cholesky factor, rows normalised. Both are bijections onto the
+#'   correlation matrices, so the estimate does not depend on the choice,
+#'   only the optimiser's path. (`"cpc"` was called `"stan_corsqrt"` until
+#'   November 2026, a name that suggested ctsem's `corsqrt`, which is a
+#'   different map and does not reach every matrix.)
 #' @param dropPerfectScores Logical. Whether to drop subjects and items whose
 #'   training responses are all correct or all wrong before estimation.
 #'   Default is FALSE (TRUE until October 2026). Neither estimator needs it:
@@ -1943,7 +1900,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' fit_mirt <- fitIRT(dat$dat, pl = 2, cores = 1, loadings = L)
 #' head(fit_mirt$itemPars[, grep("^A(_|$)", names(fit_mirt$itemPars)), drop = FALSE])
 fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scale', pl = 1,
-  marginalApprox = c("laplace", "map", "none", "laplace_fast", "laplace_direct"),
+  marginalApprox = c("laplace", "map"),
   personDat = NA, personPreds = character(),
   itemDat = NA,
   loadings = NA, loadingsFixed = NA, signedLoadings = NULL,
@@ -1963,7 +1920,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   AbilityMeanSD = array(1, dim = c(length(unique(dat[[scale]])))),
   estMeans = c('A', 'B', 'C', 'D'),
   estimateAbilityCorr = "auto",
-  laplaceCorrParam = c("stan_corsqrt", "normalized_chol"),
+  laplaceCorrParam = c("cpc", "normalized_chol"),
   ebayes = FALSE, ebayesMethod = c("laplace", "moment"), ebayesIter = 5L, ebayesCoarse = 1000,
   ebayesMinSD = 0.05, ebayesmultiplier = 2,
   laplaceRefine = c("auto", "agq", "laplace2", "none"), agqNodes = NULL, agqPoints = NULL,
@@ -2005,15 +1962,11 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## after the fit. bigIRT_laplace_clip_counts() still has running totals.
   bigIRT_laplace_clip_counts(reset = TRUE)
   marginalApprox <- match.arg(marginalApprox)
-  ## Two estimators. "none" is the historical name for the joint mode (no
-  ## marginalisation), kept so existing calls keep working. "laplace_fast" and
-  ## "laplace_direct" are historical names for the one Laplace backend: they
-  ## were once two implementations, an alternating one that froze the modes
-  ## during an item step and the direct one, and the alternating one was
-  ## withdrawn after it proved slower for the same answer -- its apparent edge
-  ## in recovery on weakly identified designs turned out to be early stopping.
-  ## Regularisation belongs in the priors, not in where an optimiser stalls.
-  estimator <- switch(marginalApprox, map = , none = "map", "laplace")
+  ## Two estimators. (The aliases "none", for "map", and "laplace_fast" and
+  ## "laplace_direct", for "laplace", were removed in November 2026: the last
+  ## two named two Laplace implementations, of which the alternating one was
+  ## withdrawn after it proved slower for the same answer.)
+  estimator <- marginalApprox
   signedAsked <- !is.null(signedLoadings) && !isFALSE(signedLoadings) &&
     (is.character(signedLoadings) || isTRUE(any(as.logical(signedLoadings))))
   if(signedAsked && pl < 2)
@@ -2303,6 +2256,19 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     fixedAbilityMean=as.integer(!'Ability' %in% estMeans & !'ability' %in% estMeans),
     originalRow=array(as.integer(dat[["__bigIRT_input_row__"]]))
   )
+  ## estMeans was matched by %in% and never checked, so a misspelt entry
+  ## silently held that mean fixed, and the unidentified pair the docs warn
+  ## about was accepted.
+  bad_means <- setdiff(estMeans, c("A", "B", "C", "D", "Ability", "ability"))
+  if(length(bad_means))
+    stop("estMeans takes 'A', 'B', 'C', 'D' and 'ability'; not ",
+      paste0("'", bad_means, "'", collapse = ", "), ".", call. = FALSE)
+  if(sdat$fixedAbilityMean == 0L && sdat$fixedBMean == 0L &&
+     all(is.na(itemSetup$B)) && !any(sdat$fixedAbilityLogical == 1L))
+    stop("estMeans asks for both the ability mean and the difficulty (B) mean, and nothing ",
+      "else pins the location of the scale (no fixed difficulties or abilities): shifting ",
+      "every ability and every B by the same amount changes no probability. Drop 'B', or ",
+      "drop 'ability'.", call. = FALSE)
   if(!is.null(abilityBetaMap)) sdat$abilityBetaMap <- abilityBetaMap
 
   sdat$freeAref=array(as.integer(cumsum(1-as.numeric(sdat$fixedAlog))))
@@ -2866,25 +2832,6 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(isTRUE(collectDirectDiag)){
     if(length(directFit$history)){
       fit$laplaceDiagnostics <- directDiag
-      fit$laplaceDiagnostics[, strictCriterion :=
-        itemGradNorm / max(1, directGradDenom) < laplaceGradTol]
-      fit$laplaceDiagnostics[, strictStreak := {
-        out <- integer(.N)
-        streak <- 0L
-        for(ii in seq_len(.N)){
-          streak <- if(isTRUE(strictCriterion[ii])) streak + 1L else 0L
-          out[ii] <- streak
-        }
-        out
-      }]
-      fit$laplaceDiagnostics[, `:=`(
-        stabilityCriterion = NA,
-        recentObjectiveRange = NA_real_,
-        recentGradRelChange = NA_real_,
-        recentItemStepMean = NA_real_,
-        recentPersonStepMean = NA_real_,
-        stabilityStreak = NA_integer_
-      )]
     } else {
       fit$laplaceDiagnostics <- data.table::data.table(
         outerIter = 1L,
@@ -2896,9 +2843,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         meanPosteriorSD = if("covariance" %in% names(finalPosterior)) mean(bigIRT_posterior_sd_vector(finalPosterior$covariance), na.rm = TRUE) else NA_real_,
         maxPosteriorSD = if("covariance" %in% names(finalPosterior)) max(unlist(lapply(seq_len(dim(finalPosterior$covariance)[3]), function(ii) sqrt(pmax(diag(finalPosterior$covariance[,,ii]), 0)))), na.rm = TRUE) else NA_real_,
         personConverged = all(finalPosterior$converged),
-        personStepSec = NA_real_,
         itemStepSec = directSec,
-        refreshStepSec = NA_real_,
         objectiveEvalSec = NA_real_,
         outerIterSec = directSec,
         itemTargetEvals = directFit$optim$target_evals,
@@ -2907,15 +2852,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         optimizerTerminate = direct_terminate,
         optimizerTerminateValue = if(!is.null(directFit$optim$terminate$val)) directFit$optim$terminate$val else NA_real_,
         personMeanNiter = mean(finalPosterior$niter, na.rm = TRUE),
-        personMaxNiter = max(finalPosterior$niter, na.rm = TRUE),
-        strictCriterion = fit$laplaceStatus$converged,
-        stabilityCriterion = NA,
-        recentObjectiveRange = NA_real_,
-        recentGradRelChange = NA_real_,
-        recentItemStepMean = NA_real_,
-        recentPersonStepMean = NA_real_,
-        strictStreak = if(fit$laplaceStatus$converged) 1L else 0L,
-        stabilityStreak = NA_integer_
+        personMaxNiter = max(finalPosterior$niter, na.rm = TRUE)
       )
     }
     if(isTRUE(laplacePlot)){
@@ -2959,6 +2896,9 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ))
 
   if(normalise){   #normalise pars
+    ## Marked, because the optimiser's state, the certificate and anything
+    ## computed from them (itemInformation) stay on the fitted metric.
+    fit$normalised <- TRUE
     ## Standardise by the latent distribution of the fitted metric (posterior
     ## modes plus posterior variance), not by the spread of the point
     ## estimates, which are shrunk: that flattened the discriminations by
@@ -2979,9 +2919,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         AbilitySD = latentMoments$sd,
         AbilityMean = latentMoments$mean
       )
-      fit$pars$Ability <- normpars$Ability
-      fit$pars$B <- normpars$B
-      fit$pars$A <- normpars$A
+      ## In place, so the item and person labels stay: assigning the
+      ## returned vector left pars$B unnamed, and itemPars, scoreTest and
+      ## improveModel then labelled the items 1..J.
+      fit$pars$Ability[] <- normpars$Ability
+      fit$pars$B[] <- normpars$B
+      fit$pars$A[] <- normpars$A
 
       ## The abilities moved as theta' = ((theta - center) inv_chol + shift)
       ## sign rotation (normaliseMIRT); the rest of the person side follows.
@@ -3091,7 +3034,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(fit$prepared$NpersonPreds > 0){
     colnames(fit$pars$Abilitybeta) <- person_pred_names
     fit$covariateEffects$Ability <- fit$pars$Abilitybeta
-    ability_sd <- apply(as.matrix(fit$pars$Ability), 2, sd)
+    ## Standardised by the latent SD (posterior modes plus posterior
+    ## variance), as normalise is. The SD of the shrunk point estimates is
+    ## smaller -- .75 against .98 at ten responses a person -- and divided
+    ## into the coefficient it inflated the standardised effect by as much.
+    lmom <- bigIRT_latent_moments(fit)
+    ability_sd <- if(!is.null(lmom)) lmom$sd else apply(as.matrix(fit$pars$Ability), 2, sd)
     ability_sd[!is.finite(ability_sd) | ability_sd == 0] <- 1
     pred_sd <- bigIRT_col_sd(fit$prepared$personPreds, seq_len(ncol(fit$prepared$personPreds)))
     fit$covariateEffects$AbilityStd <- sweep(fit$pars$Abilitybeta, 1, ability_sd, "/")
@@ -3100,7 +3048,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(fit$prepared$NAitemPreds > 0 && pl > 1){
     dimnames(fit$pars$Abeta)[[2]] <- (AitemPreds)
     fit$covariateEffects$A <- fit$pars$Abeta
-    fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(fit$pars$A))
+    ## Over the loadings the model has, not the structural zeros of a
+    ## multidimensional loading matrix, which used to be counted in.
+    a_live <- as.numeric(fit$pars$A); a_live <- a_live[is.finite(a_live) & a_live != 0]
+    fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(a_live))
   }
   if(fit$prepared$NBitemPreds > 0){
     dimnames(fit$pars$Bbeta)[[2]] <- (BitemPreds)
