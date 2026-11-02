@@ -1557,7 +1557,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
   if(!is.null(eff)) data.table::setcolorder(eff, c("covariate", setdiff(names(eff), "covariate")))
   dtf <- data.table::rbindlist(lapply(names(ownl), function(v){
     o <- ownl[[v]]
-    flagged <- if("item" %in% names(tests)) tests[covariate == v & !is.na(p_fdr) & p_fdr < .05, item] else character(0)
+    flagged <- bigIRT_score_dtf_flagged(tests, v, purifyAlpha)
     d <- bigIRT_score_dtf(o$own, o$zall, o$level, o$form, flagged, o$persons_all, o$persons_anchor)
     if(!is.null(d)) d[, covariate := v]
     d
@@ -1588,6 +1588,17 @@ scoreTest <- function(fit, covariates, parameters = "B",
 ## on the anchors with the items held recovered under half of that, because
 ## the anchors' own parameters carry part of it, and is not reported. One-
 ## dimensional models.
+## The items whose DIF the test-functioning summary adds up: after
+## purification, exactly those it did not keep as anchors (the anchor floor
+## can keep an item whose adjusted p is small); otherwise those below
+## `purifyAlpha`. This used to be p_fdr < .05 in every case.
+bigIRT_score_dtf_flagged <- function(tests, v, alpha){
+  if(!nrow(tests) || !"item" %in% names(tests)) return(character(0))
+  t <- tests[tests$covariate == v, ]
+  if("anchor" %in% names(t)) return(as.character(t$item[!is.na(t$anchor) & !t$anchor]))
+  as.character(t$item[!is.na(t$p_fdr) & t$p_fdr < alpha])
+}
+
 bigIRT_score_dtf <- function(own, zall, zlevel, form, flagged, persons_all, persons_anchor){
   if(!identical(zlevel, "person") || is.null(persons_anchor) || is.null(own) || !nrow(own) ||
     all(is.na(own$dpdtheta))) return(NULL)
@@ -1942,9 +1953,13 @@ bigIRT_score_test_ability <- function(sc, zall, zlevel, form, df, dims, ngrid, t
       first <- !duplicated(R$person)
       z <- rep(NA, nrow(P)); z[R$person[first]] <- as.character(zr[first])
     } else {
+      ## rowsum() has one entry per person with rows; the count has to be
+      ## taken over the same persons. Dividing by a count over every person
+      ## recycled as soon as any person had no rows (a whole-person holdout).
       zr <- as.numeric(z[R$row])
-      zz <- rowsum(zr, R$person, reorder = TRUE)[, 1] / tabulate(R$person, nrow(P))
-      z <- rep(NA_real_, nrow(P)); z[sort(unique(R$person))] <- zz
+      present <- sort(unique(R$person))
+      zz <- rowsum(zr, R$person, reorder = TRUE)[, 1] / tabulate(R$person, nrow(P))[present]
+      z <- rep(NA_real_, nrow(P)); z[present] <- zz
     }
   }
   keep <- !is.na(z)
