@@ -49,34 +49,68 @@ optimBisection <- function(fn, maxiter=200,tol=.001,mn=-5, mx=5,...){
 }
 
 
-wleGradComplete <- function(theta, A, B, C, score){
-  expRes <- exp(-(A * (theta - B)))
-  expRes1 <- expRes + 1
-  scoreProb <- C + (1-C) / expRes1 #probability of each observed response conditional on provided parameters
-  scoreProbGrad <-  A * (1 - C) * expRes / ((1 + expRes)^2)#first derivative of probability of each observed response conditional on provided parameters
-  scoreProbGrad2 <- -(expRes * A^2 * (1 - 2 * (expRes/expRes1) ) * (1 - C) / expRes1^2)#second derivative of probability of each observed response conditional on provided parameters
-
-  I <- sum( (scoreProbGrad^2) / (scoreProb * (1-scoreProb))+1e-100)
-
-  J <- sum( (scoreProbGrad * scoreProbGrad2 / (scoreProb * (1 - scoreProb)))+1e-100)
-
-  loglikgrad <- sum(A * (1 - C) * (2 * score - 1) * expRes/(((1 - scoreProb) *
-      (1 - score) + score * scoreProb) * (1 + expRes)^2)+1e-100)
-
-  return(J / (2*I) + loglikgrad)
+## Warm's weighted-likelihood estimating function, in the parameterisation
+## fitIRT reports: p = c + (d - c) g, g = logistic(a theta - b), so B is an
+## intercept, not a difficulty. (Until November 2026 this took
+## logistic(a (theta - b)), the difficulty form, which is wrong for every item
+## with a != 1, and dropped d.) The root of
+##   sum (y - p) p' / (p (1 - p)) + J / (2 I),
+##   I = sum p'^2 / (p (1 - p)),  J = sum p' p'' / (p (1 - p)),
+## is the WLE. Where a probability rounds to 0 or 1 the terms are NaN, and
+## optimBisection reads that as "not computable here".
+wleGradComplete <- function(theta, A, B, C, D, score){
+  g <- stats::plogis(A * theta - B)
+  u <- D - C
+  p <- C + u * g
+  dp <- u * A * g * (1 - g)
+  d2p <- u * A^2 * g * (1 - g) * (1 - 2 * g)
+  q <- p * (1 - p)
+  I <- sum(dp^2 / q)
+  J <- sum(dp * d2p / q)
+  sum((score - p) * dp / q) + J / (2 * I)
 }
 
 
-wleSEnumeric <- function(theta, A, B, C, score){
+wleSEnumeric <- function(theta, A, B, C, D, score){
   sqrt(abs(1/ (
-    (wleGradComplete(theta - .01, A = A, B=B, C=C, score=score) -
-        wleGradComplete(theta + .01,  A = A, B=B, C=C, score=score)) / .02)))
+    (wleGradComplete(theta - .01, A = A, B = B, C = C, D = D, score = score) -
+        wleGradComplete(theta + .01, A = A, B = B, C = C, D = D, score = score)) / .02)))
+}
+
+## Per-response item parameters as the fit reports them: the row-effective
+## values when the fit carries them (item covariates included), the item-level
+## ones otherwise. Loadings come back as a response-by-dimension matrix.
+bigIRT_wle_row_pars <- function(fit){
+  sdat <- fit$prepared
+  K <- as.integer(sdat$Nscales)
+  re <- fit$rowEffective
+  if(!is.null(re) && !is.null(re$loadings)){
+    return(list(a = matrix(as.numeric(re$loadings), ncol = K), b = as.numeric(re$b),
+      c = as.numeric(re$c), d = as.numeric(re$d)))
+  }
+  if(any(c(sdat$NAitemPreds, sdat$NBitemPreds, sdat$NCitemPreds, sdat$NDitemPreds) > 0))
+    stop("wleIRT: this fit has item covariates but carries no row-effective item parameters.",
+      call. = FALSE)
+  it <- as.integer(sdat$item)
+  A <- fit$pars$A
+  A <- if(!is.null(dim(A)) && length(dim(A)) == 2) matrix(as.numeric(A), ncol = K) else
+    matrix(as.numeric(A), ncol = 1L)
+  list(a = A[it, , drop = FALSE], b = as.numeric(fit$pars$B)[it],
+    c = as.numeric(fit$pars$C)[it], d = as.numeric(fit$pars$D)[it])
 }
 
 
 #' Compute Weighted Likelihood Estimate (WLE) and Standard Error (SE)
 #'
 #' Computes the WLE and SE for each subject and scale in a bigIRT model.
+#'
+#' The item parameters are the fit's own, in its parameterisation
+#' (\eqn{p = c + (d - c)\,\mathrm{logistic}(a\theta - b)}), per response, so
+#' item covariates are included. The estimate uses every response the person
+#' gave, held-out rows included, and neither the ability prior nor person
+#' covariates: it is a likelihood-based score, which is the point of a WLE.
+#' Each scale is estimated separately from the responses to its items; with
+#' cross-loadings only the loading on that scale is used, and a warning says so.
 #'
 #' @param fit A fitted object returned by [fitIRT()].
 #'
@@ -94,35 +128,40 @@ wleSEnumeric <- function(theta, A, B, C, score){
 #' wle <- wleIRT(fit)
 #' str(wle)
 wleIRT <- function(fit){
+  sdat <- fit$prepared
+  N <- as.integer(sdat$Nsubs)
+  K <- as.integer(sdat$Nscales)
+  wle <- matrix(NA_real_, nrow = N, ncol = K)
+  wleSE <- matrix(NA_real_, nrow = N, ncol = K)
+  rp <- bigIRT_wle_row_pars(fit)
+  id <- as.integer(sdat$id)
+  sc <- as.integer(sdat$scale)
+  score <- as.numeric(sdat$score)
 
-  wle <- matrix(NA,nrow=fit$prepared$Nsubs,ncol=fit$prepared$Nscales)
-  wleSE <- matrix(NA,nrow=fit$prepared$Nsubs,ncol=fit$prepared$Nscales)
-  use_matrix_a <- !is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2
+  ## Each scale is estimated on its own, from the responses to its items, as a
+  ## unidimensional WLE. A response that also loads on another dimension has
+  ## that loading ignored, which is only exact for simple structure.
+  if(K > 1L){
+    off <- rp$a
+    off[cbind(seq_len(nrow(off)), sc)] <- 0
+    if(any(off != 0, na.rm = TRUE))
+      warning("wleIRT: some items load on more than one dimension; each scale's ",
+        "estimate uses only the loading on that scale.", call. = FALSE)
+  }
 
-  for(i in 1:nrow(wle)){
-    for(j in 1:ncol(wle)){
-      row_sel <- fit$prepared$id %in% i & fit$prepared$scale %in% j
-      item_sel <- fit$prepared$item[row_sel]
-      score_sel <- fit$prepared$score[row_sel]
-      if(!length(item_sel)) next
-      A_sel <- if(use_matrix_a) fit$pars$A[cbind(item_sel, j)] else fit$itemPars$A[item_sel]
-      B_sel <- fit$itemPars$B[item_sel]
-      C_sel <- fit$itemPars$C[item_sel]
-
-      wle[i,j] <-  optimBisection(
-          fn = wleGradComplete,
-          A = A_sel,
-          B = B_sel,
-          C = C_sel,
-          score = score_sel)
-
-      wleSE[i,j] <- wleSEnumeric(
-        theta = wle[i,j],
-        A = A_sel,
-        B = B_sel,
-        C = C_sel,
-        score = score_sel)
-    }
+  ## One pass to group the responses by person and scale; the old per-person
+  ## `%in%` scan was quadratic in the data.
+  cells <- split(seq_along(id), id + (sc - 1L) * N)
+  for(key in names(cells)){
+    r <- cells[[key]]
+    k <- as.integer(key)
+    i <- (k - 1L) %% N + 1L
+    j <- (k - 1L) %/% N + 1L
+    A_sel <- rp$a[cbind(r, j)]
+    wle[i, j] <- optimBisection(fn = wleGradComplete,
+      A = A_sel, B = rp$b[r], C = rp$c[r], D = rp$d[r], score = score[r])
+    wleSE[i, j] <- wleSEnumeric(theta = wle[i, j],
+      A = A_sel, B = rp$b[r], C = rp$c[r], D = rp$d[r], score = score[r])
   }
   nfail <- sum(is.na(wle))
   if(nfail)
