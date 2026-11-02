@@ -66,87 +66,88 @@ test_that("the exact marginal agrees with the quadrature objective at a tame poi
   expect_equal(ll, bigirt_exact_marginal(d, fit$itemPars), tolerance = 0.05 / abs(ll))
 })
 
-if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4){
 
 test_that("a 1-D refinement ends no lower than it started, and where its approximation holds", {
-  d <- readRDS(test_path("fixtures", "agq-runoff-1d.rds")); d$Scale <- 1L
-  fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),
-    dropPerfectScores = FALSE, normalise = FALSE, cores = 1, verbose = 0,
-    control = irtControl(refine = "agq")))
-  st <- fit$laplaceStatus; rf <- st$refine
-  ## Two of its loadings sit on the flat end of their softplus, which also
-  ## threw the optimiser's metric (see the test on that below); with that
-  ## fixed, no stretch on held nodes loses here, and the 3-D case below is
-  ## the one that still exercises the judge.
-  ## Before: 15.8 nats lower than the start, item 22 at a discrimination of
-  ## 3335 -- where quadrature put the objective 19.7 nats below the exact
-  ## marginal, and the exact marginal was 1.17 below its maximum.
-  expect_gte(rf$agq_end - rf$agq_start, -1e-3)
-  expect_equal(rf$agq_end, fit$optim$logLik)
-  ex <- bigirt_exact_marginal(d, fit$itemPars)
-  expect_lt(abs(fit$optim$logLik - ex), 0.25)
-  ## The exact maximum is -2994.174, with item 22 at 17.5 on a profile that
-  ## is within a tenth of a nat of flat from 6 on.
-  expect_gt(ex, -2994.174 - 0.25)
-  ## Nothing is left run off that pulling back would improve.
-  expect_lt(max(fit$itemPars$A), bigIRT:::bigIRT_runaway_slope())
-  expect_true(is.null(st$diverged) || !any(st$diverged$pullback_gain > 1e-3, na.rm = TRUE))
+  skip_on_cran()
+d <- readRDS(test_path("fixtures", "agq-runoff-1d.rds")); d$Scale <- 1L
+fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),
+  dropPerfectScores = FALSE, normalise = FALSE, cores = 1, verbose = 0,
+  control = irtControl(refine = "agq")))
+st <- fit$laplaceStatus; rf <- st$refine
+## Two of its loadings sit on the flat end of their softplus, which also
+## threw the optimiser's metric (see the test on that below); with that
+## fixed, no stretch on held nodes loses here, and the 3-D case below is
+## the one that still exercises the judge.
+## Before: 15.8 nats lower than the start, item 22 at a discrimination of
+## 3335 -- where quadrature put the objective 19.7 nats below the exact
+## marginal, and the exact marginal was 1.17 below its maximum.
+expect_gte(rf$agq_end - rf$agq_start, -1e-3)
+expect_equal(rf$agq_end, fit$optim$logLik)
+ex <- bigirt_exact_marginal(d, fit$itemPars)
+expect_lt(abs(fit$optim$logLik - ex), 0.25)
+## The exact maximum is -2994.174, with item 22 at 17.5 on a profile that
+## is within a tenth of a nat of flat from 6 on.
+expect_gt(ex, -2994.174 - 0.25)
+## Nothing is left run off that pulling back would improve.
+expect_lt(max(fit$itemPars$A), bigIRT:::bigIRT_runaway_slope())
+expect_true(is.null(st$diverged) || !any(st$diverged$pullback_gain > 1e-3, na.rm = TRUE))
 })
 
 test_that("the reported 3-D case is pulled off its ridge, and ends no lower than it started", {
-  fx <- readRDS(test_path("fixtures", "agq-runoff-3d.rds"))
-  d <- fx$dat
-  fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),
-    loadings = fx$loadings, dropPerfectScores = FALSE, normalise = FALSE,
-    estimateAbilityCorr = FALSE, itemSpecificBetas = FALSE, cores = 1, verbose = 0,
-    control = irtControl(refine = "agq")))
-  st <- fit$laplaceStatus; rf <- st$refine
-  dim_of <- setNames(apply(is.na(fx$loadings), 1, which), rownames(fx$loadings))
-  ## Before: item 12 from 58 to 6197, the objective 46 nats below its start,
-  ## and there 62 nats below the exact marginal. Pulling item 12 back gained
-  ## 61, and the certificate called it diverged.
-  expect_gte(rf$agq_end - rf$agq_start, -1e-3)
-  expect_true(isTRUE(rf$held_nodes_lost > 0))
-  ex <- bigirt_exact_marginal(d, fit$itemPars, dim_of = dim_of)
-  expect_lt(abs(fit$optim$logLik - ex), 1)
-  ## The ridge is a local optimum: pulling item 12 back alone loses there,
-  ## because its neighbours have adapted to it. Only pulling the run-off
-  ## items back together and refitting finds the better optimum, so this
-  ## case is the one that needs the retry.
-  expect_true(any(rf$pulled_back$kept & grepl("^retry", rf$pulled_back$at)))
-  expect_null(st$diverged)
-  expect_lt(max(abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))), bigIRT:::bigIRT_runaway_slope())
-  ## The exact maximum is -1044.30 (largest loading 7.4, item 12 at 3.3). The
-  ## refinement's own optimum sits 1.5 below it, with smaller loadings, which
-  ## is the quadrature's error for steep items rather than the optimiser's;
-  ## the old end was 6.1 below.
-  expect_gt(ex, -1044.30 - 3)
+  skip_on_cran()
+fx <- readRDS(test_path("fixtures", "agq-runoff-3d.rds"))
+d <- fx$dat
+fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),
+  loadings = fx$loadings, dropPerfectScores = FALSE, normalise = FALSE,
+  estimateAbilityCorr = FALSE, itemSpecificBetas = FALSE, cores = 1, verbose = 0,
+  control = irtControl(refine = "agq")))
+st <- fit$laplaceStatus; rf <- st$refine
+dim_of <- setNames(apply(is.na(fx$loadings), 1, which), rownames(fx$loadings))
+## Before: item 12 from 58 to 6197, the objective 46 nats below its start,
+## and there 62 nats below the exact marginal. Pulling item 12 back gained
+## 61, and the certificate called it diverged.
+expect_gte(rf$agq_end - rf$agq_start, -1e-3)
+expect_true(isTRUE(rf$held_nodes_lost > 0))
+ex <- bigirt_exact_marginal(d, fit$itemPars, dim_of = dim_of)
+expect_lt(abs(fit$optim$logLik - ex), 1)
+## The ridge is a local optimum: pulling item 12 back alone loses there,
+## because its neighbours have adapted to it. Only pulling the run-off
+## items back together and refitting finds the better optimum, so this
+## case is the one that needs the retry.
+expect_true(any(rf$pulled_back$kept & grepl("^retry", rf$pulled_back$at)))
+expect_null(st$diverged)
+expect_lt(max(abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))), bigIRT:::bigIRT_runaway_slope())
+## The exact maximum is -1044.30 (largest loading 7.4, item 12 at 3.3). The
+## refinement's own optimum sits 1.5 below it, with smaller loadings, which
+## is the quadrature's error for steep items rather than the optimiser's;
+## the old end was 6.1 below.
+expect_gt(ex, -1044.30 - 3)
 })
 
 test_that("the refinement does not park a run-off item on the screen", {
-  ## Task M_misspecified_N450_r007 (agq-runoff-3d-screen.rds): the Laplace
-  ## stage ends with items 20 and 21 run off, and from there the refinement
-  ## cannot take a step. Its pull-back used to aim at the screen itself among
-  ## other points, and put item 20 at exactly 20 logits per SD -- where the
-  ## screen, which looks for steeper than that, no longer saw it -- so the
-  ## fit was reported not a maximum with nothing named.
-  fx <- readRDS(test_path("fixtures", "agq-runoff-3d-screen.rds"))
-  fit <- suppressWarnings(fitIRT(fx$dat, pl = 2, priors = FALSE, estMeans = character(0),
-    loadings = fx$loadings, dropPerfectScores = FALSE, normalise = FALSE,
-    estimateAbilityCorr = FALSE, itemSpecificBetas = FALSE, cores = 1, verbose = 0,
-    control = irtControl(refine = "agq")))
-  st <- fit$laplaceStatus
-  slope <- bigIRT:::bigIRT_runaway_slope()
-  ## The ability prior SD is 1 here, so steepness is |A|.
-  A <- abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))
-  expect_false(any(abs(A - slope) < 1e-6))
-  ## Every item steeper than the screen is named, and only those.
-  steep <- as.character(fit$itemPars$Item[apply(A, 1, max) > slope])
-  expect_setequal(as.character(unique(st$diverged$item)), steep)
-  expect_gte(st$refine$agq_end - st$refine$agq_start, -1e-3)
+  skip_on_cran()
+## Task M_misspecified_N450_r007 (agq-runoff-3d-screen.rds): the Laplace
+## stage ends with items 20 and 21 run off, and from there the refinement
+## cannot take a step. Its pull-back used to aim at the screen itself among
+## other points, and put item 20 at exactly 20 logits per SD -- where the
+## screen, which looks for steeper than that, no longer saw it -- so the
+## fit was reported not a maximum with nothing named.
+fx <- readRDS(test_path("fixtures", "agq-runoff-3d-screen.rds"))
+fit <- suppressWarnings(fitIRT(fx$dat, pl = 2, priors = FALSE, estMeans = character(0),
+  loadings = fx$loadings, dropPerfectScores = FALSE, normalise = FALSE,
+  estimateAbilityCorr = FALSE, itemSpecificBetas = FALSE, cores = 1, verbose = 0,
+  control = irtControl(refine = "agq")))
+st <- fit$laplaceStatus
+slope <- bigIRT:::bigIRT_runaway_slope()
+## The ability prior SD is 1 here, so steepness is |A|.
+A <- abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))
+expect_false(any(abs(A - slope) < 1e-6))
+## Every item steeper than the screen is named, and only those.
+steep <- as.character(fit$itemPars$Item[apply(A, 1, max) > slope])
+expect_setequal(as.character(unique(st$diverged$item)), steep)
+expect_gte(st$refine$agq_end - st$refine$agq_start, -1e-3)
 })
 
-}
 
 test_that("a loading on the flat tail of its softplus is not thrown by the metric", {
   ## Unregularised fit M_misspecified_N450_r007 ended its Laplace stage with

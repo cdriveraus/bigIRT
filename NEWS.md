@@ -268,6 +268,23 @@ No compatibility shims; each fails loudly on old calls.
 * `vignettes/laplace-objective.Rmd`, written for the withdrawn alternating
   backend, moved to `dev/`.
 
+## Performance and internals (November 2026)
+
+* The Laplace person and item kernels no longer allocate on the heap per
+  response; scratch is sized once per chunk (from the `threading` branch).
+  The results are identical to the last bit single-threaded, and one
+  evaluation at one thread went from 1.03 to 0.76 s on a 50,000-person bank.
+* The per-response `*_beta_row` index arrays are gone from the row context
+  and from four native entry points. The kernels never read them, and they
+  cost 24 bytes a response: about 0.5 GB on Mindsteps maths, 1.8 GB at 80
+  million responses.
+* `fitIRT()`'s data preparation is its own function
+  (`bigIRT_fit_prepare()`, R/prepare.R); `fitIRT()` is 916 lines, from
+  1,250.
+* Tests that need `NOT_CRAN` skip with `skip_on_cran()` instead of sitting
+  inside a file-level `if (NOT_CRAN)`, which in CRAN mode defined nothing and
+  reported nothing (42 "empty tests"). Needs testthat >= 3.0.
+
 ## Fixes
 
 From a review of the whole package (November 2026). Each has a test that

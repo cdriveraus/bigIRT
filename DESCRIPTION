@@ -39,7 +39,7 @@ Suggests:
     ggplot2,
     loo,
     mirt,
-    testthat,
+    testthat (>= 3.0.0),
     knitr,
     rmarkdown,
     sandwich,
