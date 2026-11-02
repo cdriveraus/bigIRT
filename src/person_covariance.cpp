@@ -1,15 +1,7 @@
 #include <RcppEigen.h>
+#include "bigirt_common.h"
 using Eigen::MatrixXd;
 
-inline double stable_inv_logit(const double x) {
-  if (x >= 0.0) {
-    const double z = std::exp(-x);
-    return 1.0 / (1.0 + z);
-  } else {
-    const double z = std::exp(x);
-    return z / (1.0 + z);
-  }
-}
 
 extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
     SEXP idSEXP,
@@ -72,7 +64,7 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
       eta += load_val[ptr] * theta_mean(subj, k);
     }
 
-    const double g = stable_inv_logit(eta);
+    const double g = bigirt_inv_logit(eta);
     const double p = c[obs] + (d[obs] - c[obs]) * g;
     const double dp = (d[obs] - c[obs]) * g * (1.0 - g);
     const double denom = std::max(p * (1.0 - p), 1e-12);

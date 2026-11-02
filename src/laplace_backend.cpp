@@ -7,6 +7,7 @@
 #include <memory>
 #include <cstdlib>
 #include "bigirt_obsindex.h"
+#include "bigirt_common.h"
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
@@ -54,42 +55,15 @@ struct BigIRTOwnedMatrix {
 };
 
 
-inline double bigirt_softplus_scalar(const double x) {
-  if (x > 0.0) return x + std::log1p(std::exp(-x));
-  return std::log1p(std::exp(x));
-}
 
-// THE LOADING LINK. A free loading is softplus(raw), which keeps it positive,
-// and that positivity is what fixes the sign of each latent dimension. A
-// loading marked signed (fitIRT's signedLoadings, for cross-loadings) takes
-// the identity instead: loading = raw, d loading / d raw = 1, second
-// derivative 0. Which is which arrives as `A_signed`, one integer per free
-// loading in the order of invspApars, 1 for the identity link -- an array of
-// its own rather than a code folded into A_ref or A_fixed_value, so no
-// existing meaning changes. Every kernel that forms a loading or its
-// derivative (here, agq_backend.cpp, laplace2_backend.cpp, fisher_blocks.cpp,
-// and their R mirrors) reads it.
+// One A_signed entry per free loading (the loading link, bigirt_common.h).
 inline void bigirt_check_signed(const Rcpp::IntegerVector& A_signed, const R_xlen_t nA) {
   if (A_signed.size() != nA)
     Rcpp::stop("A_signed must hold one entry per free loading (%d), not %d.",
       static_cast<int>(nA), static_cast<int>(A_signed.size()));
 }
 
-inline double bigirt_stable_inv_logit(const double x) {
-  if (x >= 0.0) {
-    const double z = std::exp(-x);
-    return 1.0 / (1.0 + z);
-  } else {
-    const double z = std::exp(x);
-    return z / (1.0 + z);
-  }
-}
 
-inline double bigirt_clamp_prob(const double p) {
-  if (p < 1e-12) return 1e-12;
-  if (p > 1.0 - 1e-12) return 1.0 - 1e-12;
-  return p;
-}
 
 // TWO DIFFERENT CURVATURES LIVE IN THIS FILE. Do not collapse them.
 //
@@ -149,7 +123,7 @@ inline BigIRTRowTerms bigirt_row_terms(const double y, const double eta,
   const double c, const double d) {
   BigIRTRowTerms out;
   out.eta = eta;
-  out.g = bigirt_stable_inv_logit(eta);
+  out.g = bigirt_inv_logit(eta);
   out.q = out.g * (1.0 - out.g);
   out.u = d - c;
   out.p = bigirt_clamp_prob(c + out.u * out.g);
@@ -508,7 +482,7 @@ extern "C" SEXP _bigIRT_laplace_person_row_terms_cpp_impl(
   for(R_xlen_t i = 0; i < n; ++i) {
     const int subj = ids[i] - 1;                 // R is 1-based
     if(subj < 0 || subj >= N) Rcpp::stop("Person index out of range.");
-    const double g = bigirt_stable_inv_logit(eta[i]);
+    const double g = bigirt_inv_logit(eta[i]);
     const double q = g * (1.0 - g);
     const double u = drow[i] - crow[i];
     double p = crow[i] + u * g;
@@ -664,7 +638,7 @@ struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
       // pass A: person totals
       for(int t = from; t < to; ++t) {
         const R_xlen_t i = order[t];
-        const double g = bigirt_stable_inv_logit(eta[i]);
+        const double g = bigirt_inv_logit(eta[i]);
         const double q = g * (1.0 - g);
         const double u = drow[i] - crow[i];
         double pp = crow[i] + u * g;
@@ -700,7 +674,7 @@ struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
       // pass B: same rows, still warm
       for(int t = from; t < to; ++t) {
         const R_xlen_t i = order[t];
-        const double g = bigirt_stable_inv_logit(eta[i]);
+        const double g = bigirt_inv_logit(eta[i]);
         const double q = g * (1.0 - g);
         const double u = drow[i] - crow[i];
         double pp = crow[i] + u * g;
@@ -814,7 +788,7 @@ extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
   for(R_xlen_t i = 0; i < n; ++i) {
     const int subj = ids[i] - 1;
     if(subj < 0 || subj >= N) Rcpp::stop("Person index out of range.");
-    const double g = bigirt_stable_inv_logit(eta[i]);
+    const double g = bigirt_inv_logit(eta[i]);
     const double q = g * (1.0 - g);
     const double u = drow[i] - crow[i];
     double pp = crow[i] + u * g;
@@ -1021,11 +995,6 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       out_d(other.out_d), out_loadings(other.out_loadings), out_nobs(other.out_nobs),
       free_mask(other.free_mask) {}
 
-  inline double softplus(const double x) const {
-    if (x > 0.0) return x + std::log1p(std::exp(-x));
-    return std::log1p(std::exp(x));
-  }
-
   inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
     const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
     if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
@@ -1092,7 +1061,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         double c_row = C_fixed_value[obs];
         if (C_ref[obs] > 0) {
           const double raw_c = logitCpars[C_ref[obs] - 1] + add_beta_term(obs, C_pred, logitCbeta, c_beta_idx);
-          const double sig_c = bigirt_stable_inv_logit(raw_c);
+          const double sig_c = bigirt_inv_logit(raw_c);
           c_row = 0.5 * sig_c;
           row_c_mult[oi] = 0.5 * sig_c * (1.0 - sig_c);
         }
@@ -1100,7 +1069,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         double d_row = D_fixed_value[obs];
         if (D_ref[obs] > 0) {
           const double raw_d = logitDpars[D_ref[obs] - 1] + add_beta_term(obs, D_pred, logitDbeta, d_beta_idx);
-          const double sig_d = bigirt_stable_inv_logit(raw_d);
+          const double sig_d = bigirt_inv_logit(raw_d);
           d_row = 0.5 * sig_d + 0.5;
           row_d_mult[oi] = 0.5 * sig_d * (1.0 - sig_d);
         }
@@ -1111,15 +1080,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
           if (A_ref(obs, k) > 0) {
             const int a_beta_idx = nA_beta_row == 1 ? 1 : A_ref(obs, k);
             const double raw_a = invspApars[A_ref(obs, k) - 1] + add_beta_term(obs, A_pred, invspAbeta, a_beta_idx);
-            if (A_signed[A_ref(obs, k) - 1] != 0) {
-              // Identity link: the loading is the raw value, slope one.
-              a_val = raw_a;
-              am_oi[k] = 1.0;
-            } else {
-              const double sig_a = bigirt_stable_inv_logit(raw_a);
-              a_val = softplus(raw_a);
-              am_oi[k] = sig_a;
-            }
+            bigirt_loading(raw_a, A_signed[A_ref(obs, k) - 1] != 0, a_val, am_oi[k]);
           }
           a_oi[k] = a_val;
           eta_obs += a_val * row_ability(obs, k);
@@ -1690,11 +1651,6 @@ static SEXP bigirt_person_step_block(
         status_code(status_code), clipped(clipped),
         objective(objective), covariance(covariance) {}
 
-    inline double softplus(const double x) const {
-      if (x > 0.0) return x + std::log1p(std::exp(-x));
-      return std::log1p(std::exp(x));
-    }
-
     inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
       const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
       if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
@@ -1763,7 +1719,7 @@ static SEXP bigirt_person_step_block(
               const int a_beta_idx = (invspAbeta.nrow() == 1) ? 1 : A_ref(obs, k);
               const double raw_a = invspApars[A_ref(obs, k) - 1] + add_beta_term(obs, A_pred, invspAbeta, a_beta_idx);
               // Identity link for a signed loading (see the note at the top).
-              a_val = A_signed[A_ref(obs, k) - 1] != 0 ? raw_a : softplus(raw_a);
+              a_val = bigirt_loading_value(raw_a, A_signed[A_ref(obs, k) - 1] != 0);
             }
             loadings[oi * Ks + k] = a_val;
           }
@@ -1778,14 +1734,14 @@ static SEXP bigirt_person_step_block(
           if (C_ref[obs] > 0) {
             const int c_beta_idx = (logitCbeta.nrow() == 1) ? 1 : C_ref[obs];
             const double raw_c = logitCpars[C_ref[obs] - 1] + add_beta_term(obs, C_pred, logitCbeta, c_beta_idx);
-            c_row[oi] = 0.5 * bigirt_stable_inv_logit(raw_c);
+            c_row[oi] = 0.5 * bigirt_inv_logit(raw_c);
           }
 
           d_row[oi] = D_fixed_value[obs];
           if (D_ref[obs] > 0) {
             const int d_beta_idx = (logitDbeta.nrow() == 1) ? 1 : D_ref[obs];
             const double raw_d = logitDpars[D_ref[obs] - 1] + add_beta_term(obs, D_pred, logitDbeta, d_beta_idx);
-            d_row[oi] = 0.5 * bigirt_stable_inv_logit(raw_d) + 0.5;
+            d_row[oi] = 0.5 * bigirt_inv_logit(raw_d) + 0.5;
           }
         }
 

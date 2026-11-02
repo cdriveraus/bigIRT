@@ -40,62 +40,12 @@
 #include <cmath>
 #include <algorithm>
 #include "bigirt_obsindex.h"
+#include "bigirt_common.h"
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
 namespace {
 
-inline double fb_inv_logit(const double x) {
-  if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
-  const double z = std::exp(x); return z / (1.0 + z);
-}
-inline double fb_softplus(const double x) {
-  return x > 0.0 ? x + std::log1p(std::exp(-x)) : std::log1p(std::exp(x));
-}
-
-// A read-only view of an R array, or an owned copy when R handed over a
-// different storage type (a view of a coerced temporary would dangle). Views
-// are taken on the main thread at the .Call boundary; the array outlives the
-// call. See BigIRTOwnedVector in laplace_backend.cpp for why not copies.
-template <typename T>
-struct FbVec {
-  std::shared_ptr< std::vector<T> > v;
-  const T* p = nullptr;
-  std::size_t len = 0;
-  int nr = 0, nc = 0;
-  FbVec() : v(std::make_shared< std::vector<T> >()) {}
-  inline const T& operator[](std::size_t i) const { return p[i]; }
-  inline const T& operator()(int i, int j) const {
-    return p[static_cast<std::size_t>(i) + static_cast<std::size_t>(nr) * static_cast<std::size_t>(j)];
-  }
-  inline std::size_t count() const { return len; }
-  inline int size() const { return static_cast<int>(len); }
-};
-inline FbVec<double> FbVec_d(SEXP x) {
-  FbVec<double> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == REALSXP) { if (o.len) o.p = REAL(x); }
-  else { Rcpp::NumericVector r(x); o.v = std::make_shared< std::vector<double> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-inline FbVec<int> FbVec_i(SEXP x) {
-  FbVec<int> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == INTSXP) { if (o.len) o.p = INTEGER(x); }
-  else if (TYPEOF(x) == LGLSXP) { if (o.len) o.p = LOGICAL(x); }
-  else { Rcpp::IntegerVector r(x); o.v = std::make_shared< std::vector<int> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-inline FbVec<double> fb_d(SEXP x) { return FbVec_d(x); }
-inline FbVec<int> fb_i(SEXP x) { return FbVec_i(x); }
 
 // Everything a row contributes: its item, its derivative entries against
 // free parameters (0-based global index, value in optimiser coordinates) and
@@ -103,29 +53,29 @@ inline FbVec<int> fb_i(SEXP x) { return FbVec_i(x); }
 struct FbRow { int item; std::vector<std::pair<int, double> > v; VectorXd w; };
 
 struct FbData {
-  FbVec<int> items, fixed_ability, A_ref, B_ref, C_ref, D_ref;
+  BigIRTView<int> items, fixed_ability, A_ref, B_ref, C_ref, D_ref;
   // 1 where a free loading takes the identity link rather than softplus
   // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
-  FbVec<int> A_signed;
-  FbVec<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
+  BigIRTView<int> A_signed;
+  BigIRTView<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
     B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred,
     Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta, ps;
-  FbVec<int> lay_A, lay_B, lay_C, lay_D, lay_Ab, lay_Bb, lay_Cb, lay_Db, lay_abil;
+  BigIRTView<int> lay_A, lay_B, lay_C, lay_D, lay_Ab, lay_Bb, lay_Cb, lay_Db, lay_abil;
   int K = 1, P = 0;
 
-  inline double beta_term(int o, const FbVec<double>& pred, const FbVec<double>& beta, int brow) const {
+  inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
     double s = 0.0;
     for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
     return s;
   }
-  inline void push(FbRow& row, const FbVec<int>& lay, int ix0, double val) const {
+  inline void push(FbRow& row, const BigIRTView<int>& lay, int ix0, double val) const {
     if (ix0 < 0 || ix0 >= lay.size()) return;
     const int g = lay[ix0] - 1;
     if (g >= 0 && std::isfinite(val)) row.v.push_back(std::make_pair(g, val * ps[g]));
   }
-  inline void push_beta(FbRow& row, const FbVec<int>& lay, const FbVec<double>& pred,
-                        const FbVec<double>& beta, int o, int brow, double base) const {
+  inline void push_beta(FbRow& row, const BigIRTView<int>& lay, const BigIRTView<double>& pred,
+                        const BigIRTView<double>& beta, int o, int brow, double base) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0 || lay.size() == 0) return;
     for (int m = 0; m < pred.nc; ++m) push(row, lay, m * beta.nr + brow - 1, base * pred(o, m));
   }
@@ -133,13 +83,13 @@ struct FbData {
   // The parameters row o touches, without their values: what the ownership
   // pass needs. It depends on the data and layout only, so it costs index
   // lookups where evaluating every row's derivatives, serially, did not.
-  inline void touch_one(std::vector<int>& out, const FbVec<int>& lay, int ix0) const {
+  inline void touch_one(std::vector<int>& out, const BigIRTView<int>& lay, int ix0) const {
     if (ix0 < 0 || ix0 >= lay.size()) return;
     const int g = lay[ix0] - 1;
     if (g >= 0) out.push_back(g);
   }
-  inline void touch_beta(std::vector<int>& out, const FbVec<int>& lay, const FbVec<double>& pred,
-                         const FbVec<double>& beta, int brow) const {
+  inline void touch_beta(std::vector<int>& out, const BigIRTView<int>& lay, const BigIRTView<double>& pred,
+                         const BigIRTView<double>& beta, int brow) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0 || lay.size() == 0) return;
     for (int m = 0; m < pred.nc; ++m) touch_one(out, lay, m * beta.nr + brow - 1);
   }
@@ -165,11 +115,11 @@ struct FbData {
     const double b = B_ref[o] > 0 ? Bpars[B_ref[o] - 1] + beta_term(o, B_pred, Bbeta, bb) : B_fixed_value[o];
     double c = C_fixed_value[o], cm = 0.0;
     const int cb = C_ref[o] > 0 ? (logitCbeta.nr == 1 ? 1 : C_ref[o]) : 0;
-    if (C_ref[o] > 0) { const double sg = fb_inv_logit(logitCpars[C_ref[o] - 1] + beta_term(o, C_pred, logitCbeta, cb));
+    if (C_ref[o] > 0) { const double sg = bigirt_inv_logit(logitCpars[C_ref[o] - 1] + beta_term(o, C_pred, logitCbeta, cb));
       c = 0.5 * sg; cm = 0.5 * sg * (1.0 - sg); }
     double d = D_fixed_value[o], dm = 0.0;
     const int db = D_ref[o] > 0 ? (logitDbeta.nr == 1 ? 1 : D_ref[o]) : 0;
-    if (D_ref[o] > 0) { const double sg = fb_inv_logit(logitDpars[D_ref[o] - 1] + beta_term(o, D_pred, logitDbeta, db));
+    if (D_ref[o] > 0) { const double sg = bigirt_inv_logit(logitDpars[D_ref[o] - 1] + beta_term(o, D_pred, logitDbeta, db));
       d = 0.5 * sg + 0.5; dm = 0.5 * sg * (1.0 - sg); }
     VectorXd a(K), am(K), ab(K);
     double eta = -b;
@@ -178,15 +128,14 @@ struct FbData {
       if (A_ref(o, k) > 0) {
         const int abx = invspAbeta.nr == 1 ? 1 : A_ref(o, k);
         const double raw = invspApars[A_ref(o, k) - 1] + beta_term(o, A_pred, invspAbeta, abx);
-        if (A_signed[A_ref(o, k) - 1] != 0) { a(k) = raw; am(k) = 1.0; }   // identity link
-        else { a(k) = fb_softplus(raw); am(k) = fb_inv_logit(raw); }
+        bigirt_loading(raw, A_signed[A_ref(o, k) - 1] != 0, a(k), am(k));
       }
       double of = 0.0;
       if (fixed_ability(o, k) == 0) for (int j = 0; j < P; ++j) of += person_pred(o, j) * Abilitybeta(k, j);
       ab(k) = fixed_ability(o, k) != 0 ? fixed_ability_value(o, k) : theta_mode(subj, k) + of;
       eta += a(k) * ab(k);
     }
-    const double g = fb_inv_logit(eta);
+    const double g = bigirt_inv_logit(eta);
     double p = c + (d - c) * g;
     p = std::min(std::max(p, 1e-12), 1.0 - 1e-12);
     const double s = (d - c) * g * (1.0 - g);
@@ -385,24 +334,24 @@ static SEXP fb_impl(const bool dense,
   const int Nobs = id.size(), N = theta_mode.nrow(), K = theta_mode.ncol();
   const int n = item_par.size();
   FbData D;
-  D.items = fb_i(itemsSEXP); D.fixed_ability = fb_i(fixed_abilitySEXP);
-  D.A_ref = fb_i(A_refSEXP); D.B_ref = fb_i(B_refSEXP); D.C_ref = fb_i(C_refSEXP); D.D_ref = fb_i(D_refSEXP);
-  D.theta_mode = fb_d(theta_modeSEXP); D.person_pred = fb_d(person_predSEXP);
-  D.fixed_ability_value = fb_d(fixed_ability_valueSEXP);
-  D.A_fixed_value = fb_d(A_fixed_valueSEXP); D.A_pred = fb_d(A_predSEXP);
-  D.B_fixed_value = fb_d(B_fixed_valueSEXP); D.B_pred = fb_d(B_predSEXP);
-  D.C_fixed_value = fb_d(C_fixed_valueSEXP); D.C_pred = fb_d(C_predSEXP);
-  D.D_fixed_value = fb_d(D_fixed_valueSEXP); D.D_pred = fb_d(D_predSEXP);
-  D.Abilitybeta = fb_d(AbilitybetaSEXP); D.invspApars = fb_d(invspAparsSEXP); D.invspAbeta = fb_d(invspAbetaSEXP);
-  D.Bpars = fb_d(BparsSEXP); D.Bbeta = fb_d(BbetaSEXP); D.logitCpars = fb_d(logitCparsSEXP);
-  D.logitCbeta = fb_d(logitCbetaSEXP); D.logitDpars = fb_d(logitDparsSEXP); D.logitDbeta = fb_d(logitDbetaSEXP);
-  D.ps = fb_d(psSEXP);
-  D.A_signed = fb_i(A_signedSEXP);
+  D.items = bigirt_view_i(itemsSEXP); D.fixed_ability = bigirt_view_i(fixed_abilitySEXP);
+  D.A_ref = bigirt_view_i(A_refSEXP); D.B_ref = bigirt_view_i(B_refSEXP); D.C_ref = bigirt_view_i(C_refSEXP); D.D_ref = bigirt_view_i(D_refSEXP);
+  D.theta_mode = bigirt_view_d(theta_modeSEXP); D.person_pred = bigirt_view_d(person_predSEXP);
+  D.fixed_ability_value = bigirt_view_d(fixed_ability_valueSEXP);
+  D.A_fixed_value = bigirt_view_d(A_fixed_valueSEXP); D.A_pred = bigirt_view_d(A_predSEXP);
+  D.B_fixed_value = bigirt_view_d(B_fixed_valueSEXP); D.B_pred = bigirt_view_d(B_predSEXP);
+  D.C_fixed_value = bigirt_view_d(C_fixed_valueSEXP); D.C_pred = bigirt_view_d(C_predSEXP);
+  D.D_fixed_value = bigirt_view_d(D_fixed_valueSEXP); D.D_pred = bigirt_view_d(D_predSEXP);
+  D.Abilitybeta = bigirt_view_d(AbilitybetaSEXP); D.invspApars = bigirt_view_d(invspAparsSEXP); D.invspAbeta = bigirt_view_d(invspAbetaSEXP);
+  D.Bpars = bigirt_view_d(BparsSEXP); D.Bbeta = bigirt_view_d(BbetaSEXP); D.logitCpars = bigirt_view_d(logitCparsSEXP);
+  D.logitCbeta = bigirt_view_d(logitCbetaSEXP); D.logitDpars = bigirt_view_d(logitDparsSEXP); D.logitDbeta = bigirt_view_d(logitDbetaSEXP);
+  D.ps = bigirt_view_d(psSEXP);
+  D.A_signed = bigirt_view_i(A_signedSEXP);
   if (D.A_signed.count() != D.invspApars.count())
     Rcpp::stop("Fisher information: A_signed must hold one entry per free loading.");
-  D.lay_A = fb_i(lay_ASEXP); D.lay_B = fb_i(lay_BSEXP); D.lay_C = fb_i(lay_CSEXP); D.lay_D = fb_i(lay_DSEXP);
-  D.lay_Ab = fb_i(lay_AbSEXP); D.lay_Bb = fb_i(lay_BbSEXP); D.lay_Cb = fb_i(lay_CbSEXP); D.lay_Db = fb_i(lay_DbSEXP);
-  D.lay_abil = fb_i(lay_abilSEXP);
+  D.lay_A = bigirt_view_i(lay_ASEXP); D.lay_B = bigirt_view_i(lay_BSEXP); D.lay_C = bigirt_view_i(lay_CSEXP); D.lay_D = bigirt_view_i(lay_DSEXP);
+  D.lay_Ab = bigirt_view_i(lay_AbSEXP); D.lay_Bb = bigirt_view_i(lay_BbSEXP); D.lay_Cb = bigirt_view_i(lay_CbSEXP); D.lay_Db = bigirt_view_i(lay_DbSEXP);
+  D.lay_abil = bigirt_view_i(lay_abilSEXP);
   D.K = K;
   D.P = (D.person_pred.nc > 0 && D.Abilitybeta.nc == D.person_pred.nc) ? D.person_pred.nc : 0;
   Rcpp::IntegerVector lay_amean(lay_ameanSEXP);

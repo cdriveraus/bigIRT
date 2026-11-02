@@ -46,6 +46,7 @@
 #include <cmath>
 #include <algorithm>
 #include "bigirt_obsindex.h"
+#include "bigirt_common.h"
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
@@ -65,17 +66,13 @@ inline Dual operator-(double s, Dual a) { return Dual(s - a.v, -a.d); }
 inline double val(double x) { return x; }
 inline double val(const Dual& x) { return x.v; }
 
-inline double l2_sig(const double x) {
-  if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
-  const double z = std::exp(x); return z / (1.0 + z);
-}
 
 // Derivatives 1..5 of a response's log-likelihood in eta, for the 3PL/4PL
 // link p = c + (d - c) sigma(eta), as cumulants of f = p (y = 1) or 1 - p.
 // T is double or Dual (carrying a derivative in c or d).
 template <typename T>
 void l2_tower(const double y, const double eta, const T& c, const T& d, T out[6]) {
-  const double s = l2_sig(eta);
+  const double s = bigirt_inv_logit(eta);
   const double s1 = s * (1 - s);
   const double sd[6] = { s, s1, s1 * (1 - 2 * s), s1 * (1 - 6 * s + 6 * s * s),
     s1 * (1 - 2 * s) * (1 - 12 * s + 12 * s * s),
@@ -99,62 +96,19 @@ void l2_tower(const double y, const double eta, const T& c, const T& d, T out[6]
     + 24.0 * r[1] * r[1] * r[1] * r[1] * r[1];
 }
 
-// A read-only view of an R array, or an owned copy when R handed over a
-// different storage type (a view of a coerced temporary would dangle). Views
-// are taken on the main thread at the .Call boundary; the array outlives the
-// call. See BigIRTOwnedVector in laplace_backend.cpp for why not copies.
-template <typename T>
-struct L2Vec {
-  std::shared_ptr< std::vector<T> > v;
-  const T* p = nullptr;
-  std::size_t len = 0;
-  int nr = 0, nc = 0;
-  L2Vec() : v(std::make_shared< std::vector<T> >()) {}
-  inline const T& operator[](std::size_t i) const { return p[i]; }
-  inline const T& operator()(int i, int j) const {
-    return p[static_cast<std::size_t>(i) + static_cast<std::size_t>(nr) * static_cast<std::size_t>(j)];
-  }
-  inline std::size_t count() const { return len; }
-  inline int size() const { return static_cast<int>(len); }
-};
-inline L2Vec<double> L2Vec_d(SEXP x) {
-  L2Vec<double> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == REALSXP) { if (o.len) o.p = REAL(x); }
-  else { Rcpp::NumericVector r(x); o.v = std::make_shared< std::vector<double> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-inline L2Vec<int> L2Vec_i(SEXP x) {
-  L2Vec<int> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == INTSXP) { if (o.len) o.p = INTEGER(x); }
-  else if (TYPEOF(x) == LGLSXP) { if (o.len) o.p = LOGICAL(x); }
-  else { Rcpp::IntegerVector r(x); o.v = std::make_shared< std::vector<int> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-inline L2Vec<double> l2_d(SEXP x) { return L2Vec_d(x); }
-inline L2Vec<int> l2_i(SEXP x) { return L2Vec_i(x); }
 
 struct L2Data {
-  L2Vec<int> score, fixed_ability, A_ref, B_ref, C_ref, D_ref, free_mask;
+  BigIRTView<int> score, fixed_ability, A_ref, B_ref, C_ref, D_ref, free_mask;
   // 1 where a free loading takes the identity link rather than softplus
   // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
-  L2Vec<int> A_signed;
-  L2Vec<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
+  BigIRTView<int> A_signed;
+  BigIRTView<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
     B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred,
     Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
     prior_mean, prior_precision;
   int K = 1, P = 0;
   double kappa = 0;     // curvature floor, as a share of the Fisher information (off)
-  double beta_term(int o, const L2Vec<double>& pred, const L2Vec<double>& beta, int brow) const {
+  double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
     double s = 0; for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
     return s;
@@ -180,7 +134,7 @@ struct L2Worker : public RcppParallel::Worker {
     gCb.assign(o.gCb.size(), 0); gDb.assign(o.gDb.size(), 0); gAbil.assign(o.gAbil.size(), 0);
     gMean.assign(o.gMean.size(), 0); gP0.assign(o.gP0.size(), 0);
   }
-  void beta_grad(std::vector<double>& g, const L2Vec<double>& pred, const L2Vec<double>& beta,
+  void beta_grad(std::vector<double>& g, const BigIRTView<double>& pred, const BigIRTView<double>& beta,
                  int o, int brow, double v) {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return;
     for (int j = 0; j < pred.nc; ++j) g[static_cast<std::size_t>(brow - 1 + beta.nr * j)] += v * pred(o, j);
@@ -217,18 +171,17 @@ struct L2Worker : public RcppParallel::Worker {
         const double b = D.B_ref[o] > 0 ? D.Bpars[D.B_ref[o] - 1] + D.beta_term(o, D.B_pred, D.Bbeta, bb) : D.B_fixed_value[o];
         double c = D.C_fixed_value[o], dd = D.D_fixed_value[o];
         if (D.C_ref[o] > 0) { const int cb = D.logitCbeta.nr == 1 ? 1 : D.C_ref[o];
-          const double sg = l2_sig(D.logitCpars[D.C_ref[o] - 1] + D.beta_term(o, D.C_pred, D.logitCbeta, cb));
+          const double sg = bigirt_inv_logit(D.logitCpars[D.C_ref[o] - 1] + D.beta_term(o, D.C_pred, D.logitCbeta, cb));
           c = 0.5 * sg; cmul[oi] = 0.5 * sg * (1 - sg); }
         if (D.D_ref[o] > 0) { const int db = D.logitDbeta.nr == 1 ? 1 : D.D_ref[o];
-          const double sg = l2_sig(D.logitDpars[D.D_ref[o] - 1] + D.beta_term(o, D.D_pred, D.logitDbeta, db));
+          const double sg = bigirt_inv_logit(D.logitDpars[D.D_ref[o] - 1] + D.beta_term(o, D.D_pred, D.logitDbeta, db));
           dd = 0.5 * sg + 0.5; dmul[oi] = 0.5 * sg * (1 - sg); }
         double eta = -b;
         for (int k = 0; k < K; ++k) {
           double a = D.A_fixed_value(o, k), am = 0;
           if (D.A_ref(o, k) > 0) { const int abx = D.invspAbeta.nr == 1 ? 1 : D.A_ref(o, k);
             const double raw = D.invspApars[D.A_ref(o, k) - 1] + D.beta_term(o, D.A_pred, D.invspAbeta, abx);
-            if (D.A_signed[D.A_ref(o, k) - 1] != 0) { a = raw; am = 1.0; }   // identity link
-            else { a = raw > 0 ? raw + std::log1p(std::exp(-raw)) : std::log1p(std::exp(raw)); am = l2_sig(raw); } }
+            bigirt_loading(raw, D.A_signed[D.A_ref(o, k) - 1] != 0, a, am); }
           double of = 0;
           if (D.fixed_ability(o, k) == 0) for (int j = 0; j < D.P; ++j) of += D.person_pred(o, j) * D.Abilitybeta(k, j);
           TH(oi, k) = D.fixed_ability(o, k) != 0 ? D.fixed_ability_value(o, k) : m(k) + of;
@@ -243,7 +196,7 @@ struct L2Worker : public RcppParallel::Worker {
         l1[oi] = t[1]; l2[oi] = t[2]; l3[oi] = t[3]; l4[oi] = t[4]; l5[oi] = t[5];
         {
           // Fisher information in eta, w_F = u^2 s1^2 / (p (1 - p)).
-          const double sg = l2_sig(eta), s1 = sg * (1 - sg), u = dd - c;
+          const double sg = bigirt_inv_logit(eta), s1 = sg * (1 - sg), u = dd - c;
           double pp = c + u * sg; pp = std::min(std::max(pp, 1e-12), 1 - 1e-12);
           const double rr = std::max(pp * (1 - pp), 1e-12), q2 = u * u * s1 * s1;
           const double wF = q2 / rr;
@@ -434,20 +387,20 @@ extern "C" SEXP _bigIRT_laplace2_fg_cpp_impl(
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
   const int Nobs = id.size(), N = theta_mode.nrow(), K = theta_mode.ncol();
   L2Data D;
-  D.score = l2_i(scoreSEXP); D.fixed_ability = l2_i(fixed_abilitySEXP);
-  D.A_ref = l2_i(A_refSEXP); D.B_ref = l2_i(B_refSEXP); D.C_ref = l2_i(C_refSEXP); D.D_ref = l2_i(D_refSEXP);
-  D.free_mask = l2_i(free_maskSEXP);
-  D.theta_mode = l2_d(theta_modeSEXP); D.person_pred = l2_d(person_predSEXP);
-  D.fixed_ability_value = l2_d(fixed_ability_valueSEXP);
-  D.A_fixed_value = l2_d(A_fixed_valueSEXP); D.A_pred = l2_d(A_predSEXP);
-  D.B_fixed_value = l2_d(B_fixed_valueSEXP); D.B_pred = l2_d(B_predSEXP);
-  D.C_fixed_value = l2_d(C_fixed_valueSEXP); D.C_pred = l2_d(C_predSEXP);
-  D.D_fixed_value = l2_d(D_fixed_valueSEXP); D.D_pred = l2_d(D_predSEXP);
-  D.Abilitybeta = l2_d(AbilitybetaSEXP); D.invspApars = l2_d(invspAparsSEXP); D.invspAbeta = l2_d(invspAbetaSEXP);
-  D.Bpars = l2_d(BparsSEXP); D.Bbeta = l2_d(BbetaSEXP); D.logitCpars = l2_d(logitCparsSEXP);
-  D.logitCbeta = l2_d(logitCbetaSEXP); D.logitDpars = l2_d(logitDparsSEXP); D.logitDbeta = l2_d(logitDbetaSEXP);
-  D.prior_mean = l2_d(prior_meanSEXP); D.prior_precision = l2_d(prior_precisionSEXP);
-  D.A_signed = l2_i(A_signedSEXP);
+  D.score = bigirt_view_i(scoreSEXP); D.fixed_ability = bigirt_view_i(fixed_abilitySEXP);
+  D.A_ref = bigirt_view_i(A_refSEXP); D.B_ref = bigirt_view_i(B_refSEXP); D.C_ref = bigirt_view_i(C_refSEXP); D.D_ref = bigirt_view_i(D_refSEXP);
+  D.free_mask = bigirt_view_i(free_maskSEXP);
+  D.theta_mode = bigirt_view_d(theta_modeSEXP); D.person_pred = bigirt_view_d(person_predSEXP);
+  D.fixed_ability_value = bigirt_view_d(fixed_ability_valueSEXP);
+  D.A_fixed_value = bigirt_view_d(A_fixed_valueSEXP); D.A_pred = bigirt_view_d(A_predSEXP);
+  D.B_fixed_value = bigirt_view_d(B_fixed_valueSEXP); D.B_pred = bigirt_view_d(B_predSEXP);
+  D.C_fixed_value = bigirt_view_d(C_fixed_valueSEXP); D.C_pred = bigirt_view_d(C_predSEXP);
+  D.D_fixed_value = bigirt_view_d(D_fixed_valueSEXP); D.D_pred = bigirt_view_d(D_predSEXP);
+  D.Abilitybeta = bigirt_view_d(AbilitybetaSEXP); D.invspApars = bigirt_view_d(invspAparsSEXP); D.invspAbeta = bigirt_view_d(invspAbetaSEXP);
+  D.Bpars = bigirt_view_d(BparsSEXP); D.Bbeta = bigirt_view_d(BbetaSEXP); D.logitCpars = bigirt_view_d(logitCparsSEXP);
+  D.logitCbeta = bigirt_view_d(logitCbetaSEXP); D.logitDpars = bigirt_view_d(logitDparsSEXP); D.logitDbeta = bigirt_view_d(logitDbetaSEXP);
+  D.prior_mean = bigirt_view_d(prior_meanSEXP); D.prior_precision = bigirt_view_d(prior_precisionSEXP);
+  D.A_signed = bigirt_view_i(A_signedSEXP);
   if (D.A_signed.count() != D.invspApars.count())
     Rcpp::stop("Second-order Laplace: A_signed must hold one entry per free loading.");
   D.K = K;

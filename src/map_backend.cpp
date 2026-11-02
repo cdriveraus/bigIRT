@@ -73,64 +73,12 @@
 #include <numeric>
 #include <chrono>
 #include "bigirt_obsindex.h"
+#include "bigirt_common.h"
 #include "bigirt_item_blocks.h"
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
 namespace {
-
-inline double map_inv_logit(const double x) {
-  if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
-  const double z = std::exp(x); return z / (1.0 + z);
-}
-inline double map_softplus(const double x) {
-  return x > 0.0 ? x + std::log1p(std::exp(-x)) : std::log1p(std::exp(x));
-}
-
-// A read-only view of an R array taken on the main thread at the .Call
-// boundary, or an owned copy when R handed over another storage type (a view
-// of a coerced temporary would dangle). See BigIRTOwnedVector in
-// laplace_backend.cpp for why views rather than copies.
-template <typename T>
-struct MapVec {
-  std::shared_ptr< std::vector<T> > own;
-  const T* p = nullptr;
-  std::size_t len = 0;
-  int nr = 0, nc = 0;
-  inline const T& operator[](std::size_t i) const { return p[i]; }
-  inline const T& operator()(int i, int j) const {
-    return p[static_cast<std::size_t>(i) + static_cast<std::size_t>(nr) * static_cast<std::size_t>(j)];
-  }
-};
-inline MapVec<double> map_d(SEXP x) {
-  MapVec<double> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == REALSXP) { if (o.len) o.p = REAL(x); }
-  else {
-    Rcpp::NumericVector r(x);
-    o.own = std::make_shared< std::vector<double> >(r.begin(), r.end());
-    o.p = o.own->data();
-  }
-  return o;
-}
-inline MapVec<int> map_i(SEXP x) {
-  MapVec<int> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == INTSXP) { if (o.len) o.p = INTEGER(x); }
-  else if (TYPEOF(x) == LGLSXP) { if (o.len) o.p = LOGICAL(x); }
-  else {
-    Rcpp::IntegerVector r(x);
-    o.own = std::make_shared< std::vector<int> >(r.begin(), r.end());
-    o.p = o.own->data();
-  }
-  return o;
-}
 
 // One response's log-likelihood and its first two derivatives in the linear
 // predictor, at the clamped probability the Laplace kernels use, plus the
@@ -139,12 +87,11 @@ inline MapVec<int> map_i(SEXP x) {
 struct MapRow { double ll, ge, gc, gd, w, wl, g, p, coeff; };
 inline MapRow map_row(const double y, const double eta, const double c, const double d) {
   MapRow o;
-  o.g = map_inv_logit(eta);
+  o.g = bigirt_inv_logit(eta);
   const double q = o.g * (1.0 - o.g);
   const double u = d - c;
   double p = c + u * o.g;
-  if (p < 1e-12) p = 1e-12;
-  if (p > 1.0 - 1e-12) p = 1.0 - 1e-12;
+  p = bigirt_clamp_prob(p);
   o.p = p;
   const double s = u * q;
   const double r = std::max(p * (1.0 - p), 1e-12);
@@ -165,20 +112,20 @@ inline MapRow map_row(const double y, const double eta, const double c, const do
 
 struct MapWorker : public RcppParallel::Worker {
   const BigIRTObsIndex& obs_by_subj;
-  MapVec<int> score;
-  MapVec<double> theta_init, person_pred;
-  MapVec<int> fixed_ability;
-  MapVec<double> fixed_ability_value;
-  MapVec<int> A_ref;
-  MapVec<double> A_fixed_value, A_pred;
-  MapVec<int> A_signed;
-  MapVec<int> B_ref, C_ref, D_ref;
-  MapVec<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;
-  MapVec<double> Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta,
+  BigIRTView<int> score;
+  BigIRTView<double> theta_init, person_pred;
+  BigIRTView<int> fixed_ability;
+  BigIRTView<double> fixed_ability_value;
+  BigIRTView<int> A_ref;
+  BigIRTView<double> A_fixed_value, A_pred;
+  BigIRTView<int> A_signed;
+  BigIRTView<int> B_ref, C_ref, D_ref;
+  BigIRTView<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;
+  BigIRTView<double> Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta,
     logitDpars, logitDbeta;
-  MapVec<double> prior_mean, prior_precision;
-  MapVec<int> free_mask;
-  MapVec<int> block_items;
+  BigIRTView<double> prior_mean, prior_precision;
+  BigIRTView<int> free_mask;
+  BigIRTView<int> block_items;
   const int K, P;
   const double jitter, tol;
   const int max_attempts, max_iter;
@@ -236,16 +183,16 @@ struct MapWorker : public RcppParallel::Worker {
 
   // A covariate coefficient row: one shared row, or the row of the item's
   // own free parameter (itemSpecificBetas). 0 for a fixed parameter.
-  static inline int beta_row(const int ref, const MapVec<double>& beta) {
+  static inline int beta_row(const int ref, const BigIRTView<double>& beta) {
     return ref > 0 ? (beta.nr == 1 ? 1 : ref) : 0;
   }
-  inline double beta_term(int o, const MapVec<double>& pred, const MapVec<double>& beta, int brow) const {
+  inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
     double out = 0.0;
     for (int j = 0; j < pred.nc; ++j) out += pred(o, j) * beta(brow - 1, j);
     return out;
   }
-  inline void beta_grad(std::vector<double>& g, const MapVec<double>& pred, const MapVec<double>& beta,
+  inline void beta_grad(std::vector<double>& g, const BigIRTView<double>& pred, const BigIRTView<double>& beta,
                         int o, int brow, double v) {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0 || v == 0.0) return;
     for (int j = 0; j < pred.nc; ++j)
@@ -286,13 +233,13 @@ struct MapWorker : public RcppParallel::Worker {
                               : B_fixed_value[o];
         c_[oi] = C_fixed_value[o]; cm_[oi] = 0.0;
         if (C_ref[o] > 0) {
-          const double sg = map_inv_logit(logitCpars[C_ref[o] - 1] +
+          const double sg = bigirt_inv_logit(logitCpars[C_ref[o] - 1] +
             beta_term(o, C_pred, logitCbeta, beta_row(C_ref[o], logitCbeta)));
           c_[oi] = 0.5 * sg; cm_[oi] = 0.5 * sg * (1.0 - sg);
         }
         d_[oi] = D_fixed_value[o]; dm_[oi] = 0.0;
         if (D_ref[o] > 0) {
-          const double sg = map_inv_logit(logitDpars[D_ref[o] - 1] +
+          const double sg = bigirt_inv_logit(logitDpars[D_ref[o] - 1] +
             beta_term(o, D_pred, logitDbeta, beta_row(D_ref[o], logitDbeta)));
           d_[oi] = 0.5 * sg + 0.5; dm_[oi] = 0.5 * sg * (1.0 - sg);
         }
@@ -305,8 +252,7 @@ struct MapWorker : public RcppParallel::Worker {
             const double raw = invspApars[q - 1] + beta_term(o, A_pred, invspAbeta, beta_row(q, invspAbeta));
             // The loading link: softplus, or the identity for a signed
             // loading (see the note at the top of laplace_backend.cpp).
-            if (A_signed[q - 1] != 0) { a = raw; am = 1.0; }
-            else { a = map_softplus(raw); am = map_inv_logit(raw); }
+            bigirt_loading(raw, A_signed[q - 1] != 0, a, am);
           }
           a_[ik] = a; am_[ik] = am;
           if (fixed_ability(o, k) != 0) {
@@ -678,28 +624,28 @@ extern "C" SEXP _bigIRT_map_fg_cpp_impl(
 
   const int P = Rf_ncols(person_predSEXP);
   MapWorker w(ix, K, P, jitter, tol, max_attempts, max_iter, keep_covariance);
-  w.score = map_i(scoreSEXP);
-  w.theta_init = map_d(theta_initSEXP);
-  w.person_pred = map_d(person_predSEXP);
-  w.fixed_ability = map_i(fixed_abilitySEXP);
-  w.fixed_ability_value = map_d(fixed_ability_valueSEXP);
-  w.A_ref = map_i(A_refSEXP); w.A_fixed_value = map_d(A_fixed_valueSEXP); w.A_pred = map_d(A_predSEXP);
-  w.A_signed = map_i(A_signedSEXP);
-  w.B_ref = map_i(B_refSEXP); w.B_fixed_value = map_d(B_fixed_valueSEXP); w.B_pred = map_d(B_predSEXP);
-  w.C_ref = map_i(C_refSEXP); w.C_fixed_value = map_d(C_fixed_valueSEXP); w.C_pred = map_d(C_predSEXP);
-  w.D_ref = map_i(D_refSEXP); w.D_fixed_value = map_d(D_fixed_valueSEXP); w.D_pred = map_d(D_predSEXP);
-  w.Abilitybeta = map_d(AbilitybetaSEXP);
-  w.invspApars = map_d(invspAparsSEXP); w.invspAbeta = map_d(invspAbetaSEXP);
-  w.Bpars = map_d(BparsSEXP); w.Bbeta = map_d(BbetaSEXP);
-  w.logitCpars = map_d(logitCparsSEXP); w.logitCbeta = map_d(logitCbetaSEXP);
-  w.logitDpars = map_d(logitDparsSEXP); w.logitDbeta = map_d(logitDbetaSEXP);
-  w.prior_mean = map_d(prior_meanSEXP); w.prior_precision = map_d(prior_precisionSEXP);
-  w.free_mask = map_i(free_maskSEXP);
-  w.block_items = map_i(block_itemsSEXP);
+  w.score = bigirt_view_i(scoreSEXP);
+  w.theta_init = bigirt_view_d(theta_initSEXP);
+  w.person_pred = bigirt_view_d(person_predSEXP);
+  w.fixed_ability = bigirt_view_i(fixed_abilitySEXP);
+  w.fixed_ability_value = bigirt_view_d(fixed_ability_valueSEXP);
+  w.A_ref = bigirt_view_i(A_refSEXP); w.A_fixed_value = bigirt_view_d(A_fixed_valueSEXP); w.A_pred = bigirt_view_d(A_predSEXP);
+  w.A_signed = bigirt_view_i(A_signedSEXP);
+  w.B_ref = bigirt_view_i(B_refSEXP); w.B_fixed_value = bigirt_view_d(B_fixed_valueSEXP); w.B_pred = bigirt_view_d(B_predSEXP);
+  w.C_ref = bigirt_view_i(C_refSEXP); w.C_fixed_value = bigirt_view_d(C_fixed_valueSEXP); w.C_pred = bigirt_view_d(C_predSEXP);
+  w.D_ref = bigirt_view_i(D_refSEXP); w.D_fixed_value = bigirt_view_d(D_fixed_valueSEXP); w.D_pred = bigirt_view_d(D_predSEXP);
+  w.Abilitybeta = bigirt_view_d(AbilitybetaSEXP);
+  w.invspApars = bigirt_view_d(invspAparsSEXP); w.invspAbeta = bigirt_view_d(invspAbetaSEXP);
+  w.Bpars = bigirt_view_d(BparsSEXP); w.Bbeta = bigirt_view_d(BbetaSEXP);
+  w.logitCpars = bigirt_view_d(logitCparsSEXP); w.logitCbeta = bigirt_view_d(logitCbetaSEXP);
+  w.logitDpars = bigirt_view_d(logitDparsSEXP); w.logitDbeta = bigirt_view_d(logitDbetaSEXP);
+  w.prior_mean = bigirt_view_d(prior_meanSEXP); w.prior_precision = bigirt_view_d(prior_precisionSEXP);
+  w.free_mask = bigirt_view_i(free_maskSEXP);
+  w.block_items = bigirt_view_i(block_itemsSEXP);
 
   // Shape checks, on the main thread where an error can be raised.
-  auto rows_ok = [&](const MapVec<int>& v, int nc) { return v.nr == Nobs && v.nc == nc; };
-  auto drows_ok = [&](const MapVec<double>& v, int nc) { return v.nr == Nobs && v.nc == nc; };
+  auto rows_ok = [&](const BigIRTView<int>& v, int nc) { return v.nr == Nobs && v.nc == nc; };
+  auto drows_ok = [&](const BigIRTView<double>& v, int nc) { return v.nr == Nobs && v.nc == nc; };
   if (static_cast<int>(w.score.len) != Nobs || !rows_ok(w.fixed_ability, K) || !drows_ok(w.fixed_ability_value, K) ||
       !rows_ok(w.A_ref, K) || !drows_ok(w.A_fixed_value, K) ||
       static_cast<int>(w.B_ref.len) != Nobs || static_cast<int>(w.C_ref.len) != Nobs ||
@@ -713,7 +659,7 @@ extern "C" SEXP _bigIRT_map_fg_cpp_impl(
     Rcpp::stop("MAP: Abilitybeta must be K x (number of person predictors).");
   // Every index the workers follow is checked here, so no worker can read
   // out of bounds.
-  auto check_ref = [&](const MapVec<int>& ref, std::size_t npar, const char* what) {
+  auto check_ref = [&](const BigIRTView<int>& ref, std::size_t npar, const char* what) {
     for (std::size_t i = 0; i < ref.len; ++i)
       if (ref[i] < 0 || static_cast<std::size_t>(ref[i]) > npar) Rcpp::stop("MAP: %s index out of range.", what);
   };
@@ -721,7 +667,7 @@ extern "C" SEXP _bigIRT_map_fg_cpp_impl(
   check_ref(w.B_ref, w.Bpars.len, "difficulty");
   check_ref(w.C_ref, w.logitCpars.len, "lower asymptote");
   check_ref(w.D_ref, w.logitDpars.len, "upper asymptote");
-  auto check_beta = [&](const MapVec<int>& ref, const MapVec<double>& beta, const MapVec<double>& pred, const char* what) {
+  auto check_beta = [&](const BigIRTView<int>& ref, const BigIRTView<double>& beta, const BigIRTView<double>& pred, const char* what) {
     if (pred.nc == 0) return;
     if (pred.nr != Nobs || beta.nc != pred.nc) Rcpp::stop("MAP: %s covariates do not match their coefficients.", what);
     for (std::size_t i = 0; i < ref.len; ++i)
