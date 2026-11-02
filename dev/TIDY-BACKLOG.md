@@ -29,6 +29,60 @@ Also done:
   objects)
 - simIRT.R dead block removed
 
+### Second round (branch `triage`, 2026-11-02)
+
+Each of the [R] reports below was tested before it was believed.
+
+Confirmed and fixed, each with a test that fails on the old code:
+- simIRT personPars at K > 1, and the legacy item-predictor merge
+- scoreTest row-level ability tests with whole-person holdouts, and the DTF
+  flag set
+- improveModel with NA covariates, and the checkpoint fingerprint (data
+  digest plus build)
+- normalise at K > 1 losing labels, and its SEs, which now refuse
+- estMeans validation
+- AbilityStd and AStd divisors
+- vcov(item) shape; IRTcurve's return; glanceIRT's repeated logLik; looIRT
+  and the RNG (bigIRT_local_seed)
+- the fixed-ability logLik constant, -7.25 per fixed person (C++)
+- the clipped-person log-determinant slope, 85 per cent beta-gradient error
+  (C++ plus R)
+
+Reported but NOT a bug:
+- "Fully fixed item bank has no logLik": logLik equals the free fit's, with
+  df = 0.
+
+Removed:
+- the legacy C++ item objective and the ungrouped fused kernel
+- the adjoint/logdet scale knobs
+- BIGIRT_LOCALITY_ORDER
+- the alternating-backend diagnostics fields
+- bigIRT.debug.direct
+- three dev-only options (now constants)
+- marginalApprox aliases
+- 'stan_corsqrt', now 'cpc'
+
+Still open (as below unless struck):
+- The `*_beta_row` arrays are passed to every kernel and never read. They
+  are worth 0.5 to 1.9 GB on Mindsteps, but removing them is a positional
+  argument change to four entry points. Do it after the `threading` branch
+  is merged or dropped.
+- direct_block_fg calls two guarded entry points, whose R error longjmps
+  over its C++ objects. Split them into plain C++ functions plus thin
+  wrappers.
+- Partial clipping at K > 1 is still the documented approximation: the
+  gradient zeroes the whole log-determinant term.
+- Restructuring: split fitIRT() (1,240 lines), one context constructor, one
+  kernel-argument bundle, split the large files, shared C++ headers.
+- API: group fitIRT's 72 arguments into priors/control lists. This would
+  break every analysis script, so it wants the user's go-ahead.
+- Tests: testthat 3e plus skip_on_cran instead of the 45 file-level NOT_CRAN
+  guards; a golden-output fixture before the refactors.
+- External scripts still using the removed aliases (they now fail loudly):
+  - paper/Submission2/R/{install_cluster,thread_check,validate_extraction_layer}.R
+  - rscripts/{bigmirt_scaling_fitcode,normaliseMIRTtest}.R
+  - dles_testscript_simple{,2}.R
+
 New findings from this work:
 - test-laplace-direct-predictors.R is gated on
   `BIGIRT_ENABLE_EXPERIMENTAL_DIRECT_PREDICTORS`, which nothing sets, so its
