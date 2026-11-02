@@ -2,6 +2,9 @@
 #   Rscript rprof_fit.R <regime> <seed> <cores>
 args <- commandArgs(TRUE); regime <- args[1]; seed <- as.integer(args[2]); cores <- as.integer(args[3])
 lib <- Sys.getenv("BIGIRT_LIB"); if(nzchar(lib)) .libPaths(c(lib, .libPaths()))
+## BENCH_QOS=<path to qos.dll>: declare the process HighQoS (see bench_threads.R).
+if(nzchar(Sys.getenv("BENCH_QOS"))) { dyn.load(Sys.getenv("BENCH_QOS"))
+  message(sprintf("qos rc %d", .Call("bigirt_set_high_qos"))) }
 suppressPackageStartupMessages({library(bigIRT); library(data.table)})
 here <- Sys.getenv("BENCH_DIR", ".")
 source(file.path(here, "models.R")); source(file.path(here, "scale_models.R"))

@@ -27,7 +27,7 @@ bigIRT_laplace_row_terms_debug <- function(y, eta, c, d = 1)
 
 ## Pass an array through when it is already in the form .Call needs.
 ##
-## The item context stores A_ref and A_beta_row as integer matrices of exactly
+## The item context stores A_ref as an integer matrix of exactly
 ## the right shape, but the wrapper below rebuilt them with
 ## matrix(as.integer(x), nrow, ncol) on every call: as.integer() drops the dims
 ## and allocates, then matrix() allocates again. Two full copies of an
@@ -67,12 +67,22 @@ bigIRT_signed_loading_matrix <- function(sdat){
     ncol = as.integer(sdat$Nscales), byrow = TRUE)
 }
 
+## Which row of a block's coefficient matrix each response uses: its own
+## parameter's with item-specific betas, the one shared row otherwise, 0 where
+## the parameter is fixed or the block has no predictors. Worked out where it
+## is needed: the row context used to store it per response, Nobs x (K + 3)
+## integers (about 1.9 GB at 80 million responses) that the kernels never read.
+bigIRT_beta_row <- function(ref, sdat, block){
+  if(!isTRUE(as.integer(sdat[[paste0("N", block, "itemPreds")]]) > 0L)) return(integer(length(ref)))
+  if(identical(as.integer(sdat$itemSpecificBetas)[1], 1L)) as.integer(ref) else as.integer(ref > 0L)
+}
+
 bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
   person_pred, fixed_ability, fixed_ability_value,
-  A_ref, A_fixed_value, A_beta_row, A_pred, A_signed,
-  B_ref, B_fixed_value, B_beta_row, B_pred,
-  C_ref, C_fixed_value, C_beta_row, C_pred,
-  D_ref, D_fixed_value, D_beta_row, D_pred,
+  A_ref, A_fixed_value, A_pred, A_signed,
+  B_ref, B_fixed_value, B_pred,
+  C_ref, C_fixed_value, C_pred,
+  D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
   jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L,
@@ -87,20 +97,16 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
     as.matrix(fixed_ability_value),
     bigirt_int_matrix(A_ref, nrow(person_pred), ncol(theta_init)),
     as.matrix(A_fixed_value),
-    bigirt_int_matrix(A_beta_row, nrow(person_pred), ncol(theta_init)),
     as.matrix(A_pred),
     as.integer(A_signed),
     as.integer(B_ref),
     as.numeric(B_fixed_value),
-    as.integer(B_beta_row),
     as.matrix(B_pred),
     as.integer(C_ref),
     as.numeric(C_fixed_value),
-    as.integer(C_beta_row),
     as.matrix(C_pred),
     as.integer(D_ref),
     as.numeric(D_fixed_value),
-    as.integer(D_beta_row),
     as.matrix(D_pred),
     as.matrix(Abilitybeta),
     as.numeric(invspApars),
@@ -418,7 +424,6 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
   fixed_A <- matrix(FALSE, nrow = nrows, ncol = K)
   fixed_A_value <- matrix(0, nrow = nrows, ncol = K)
   A_ref <- matrix(0L, nrow = nrows, ncol = K)
-  A_beta_row <- matrix(0L, nrow = nrows, ncol = K)
 
   for(si in seq_len(K)){
     fixed_ability[, si] <- sdat$fixedAbilityLogical[ids, si] == 1L
@@ -430,14 +435,6 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
     ref <- sdat$freeAref[aidx]
     ref[fixed_A[, si]] <- 0L
     A_ref[, si] <- ref
-    if(sdat$NAitemPreds > 0){
-      ## `ifelse` is vectorised over its condition, so a scalar condition here
-      ## returns a length-one result that is then recycled: every response gets
-      ## the first item's coefficient index. With item-specific betas that
-      ## pointed every row at one coefficient, which absorbed every item's
-      ## gradient and diverged to a non-finite difficulty. It needs `if`.
-      A_beta_row[, si] <- if(sdat$itemSpecificBetas == 1L) ref else ifelse(ref > 0L, 1L, 0L)
-    }
   }
 
   B_ref <- sdat$freeBref[items]
@@ -456,27 +453,17 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
     fixed_A = fixed_A,
     fixed_A_value = fixed_A_value,
     A_ref = A_ref,
-    A_beta_row = A_beta_row,
     ## Per free loading, indexed by A_ref: 1 for the identity link.
     A_signed = bigIRT_laplace_signed_A(sdat),
     B_ref = B_ref,
     B_fixed = sdat$fixedB[items] == 1L,
     B_fixed_value = sdat$Bdata[items],
-    B_beta_row = if(sdat$NBitemPreds > 0) {
-      if(sdat$itemSpecificBetas == 1L) B_ref else ifelse(B_ref > 0L, 1L, 0L)
-    } else integer(nrows),
     C_ref = C_ref,
     C_fixed = sdat$fixedClogit[items] == 1L,
     C_fixed_value = sdat$Cdata[items],
-    C_beta_row = if(sdat$NCitemPreds > 0) {
-      if(sdat$itemSpecificBetas == 1L) C_ref else ifelse(C_ref > 0L, 1L, 0L)
-    } else integer(nrows),
     D_ref = D_ref,
     D_fixed = sdat$fixedDlogit[items] == 1L,
     D_fixed_value = sdat$Ddata[items],
-    D_beta_row = if(sdat$NDitemPreds > 0) {
-      if(sdat$itemSpecificBetas == 1L) D_ref else ifelse(D_ref > 0L, 1L, 0L)
-    } else integer(nrows),
     person_pred = person_pred,
     ## Constant for the life of the fit; see the note on the accessor.
     person_pred_varies = person_pred_varies,
@@ -553,7 +540,7 @@ bigIRT_laplace_row_effective <- function(state, sdat, thetaBase = state$AbilityB
     raw <- numeric(nrows)
     if(any(ref > 0L)) raw[ref > 0L] <- state$invspApars[ref[ref > 0L]]
     if(sdat$NAitemPreds > 0){
-      beta_row <- context$A_beta_row[, si]
+      beta_row <- bigIRT_beta_row(context$A_ref[, si], sdat, "A")
       keep <- beta_row > 0L
       if(any(keep)){
         raw[keep] <- raw[keep] + rowSums(context$A_pred[keep,, drop = FALSE] * state$invspAbeta[beta_row[keep],, drop = FALSE])
@@ -576,7 +563,7 @@ bigIRT_laplace_row_effective <- function(state, sdat, thetaBase = state$AbilityB
   if(any(keepB)){
     b_row[keepB] <- as.numeric(state$Bpars)[as.integer(context$B_ref[keepB])]
     if(sdat$NBitemPreds > 0){
-      brow <- context$B_beta_row[keepB]
+      brow <- bigIRT_beta_row(context$B_ref[keepB], sdat, "B")
       bpred <- context$B_pred[keepB,, drop = FALSE]
       beta_effect <- if(sdat$itemSpecificBetas == 0L) {
         as.numeric(bpred %*% as.numeric(state$Bbeta[1L,, drop = TRUE]))
@@ -593,7 +580,7 @@ bigIRT_laplace_row_effective <- function(state, sdat, thetaBase = state$AbilityB
   if(any(keepC)){
     rawC <- state$logitCpars[context$C_ref[keepC]]
     if(sdat$NCitemPreds > 0){
-      crow <- context$C_beta_row[keepC]
+      crow <- bigIRT_beta_row(context$C_ref[keepC], sdat, "C")
       rawC <- rawC + rowSums(context$C_pred[keepC,, drop = FALSE] * state$logitCbeta[crow,, drop = FALSE])
     }
     c_row[keepC] <- cfunc(rawC)
@@ -606,7 +593,7 @@ bigIRT_laplace_row_effective <- function(state, sdat, thetaBase = state$AbilityB
   if(any(keepD)){
     rawD <- state$logitDpars[context$D_ref[keepD]]
     if(sdat$NDitemPreds > 0){
-      drow <- context$D_beta_row[keepD]
+      drow <- bigIRT_beta_row(context$D_ref[keepD], sdat, "D")
       rawD <- rawD + rowSums(context$D_pred[keepD,, drop = FALSE] * state$logitDbeta[drow,, drop = FALSE])
     }
     d_row[keepD] <- dfunc(rawD)
@@ -689,17 +676,13 @@ bigIRT_laplace_item_context <- function(sdat, layout = bigIRT_laplace_item_layou
     grain_size = 64L,
     items = row_context$items,
     A_ref = row_context$A_ref,
-    A_beta_row = row_context$A_beta_row,
     A_pred = row_context$A_pred,
     A_signed = row_context$A_signed,
     B_ref = row_context$B_ref,
-    B_beta_row = row_context$B_beta_row,
     B_pred = row_context$B_pred,
     C_ref = row_context$C_ref,
-    C_beta_row = row_context$C_beta_row,
     C_pred = row_context$C_pred,
     D_ref = row_context$D_ref,
-    D_beta_row = row_context$D_beta_row,
     D_pred = row_context$D_pred,
     row_context = row_context
   )
@@ -1175,10 +1158,10 @@ bigIRT_laplace_ability_mean_contribution <- function(state, sdat, posterior, pri
 
 bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
   person_pred, fixed_ability, fixed_ability_value,
-  A_ref, A_fixed_value, A_beta_row, A_pred, A_signed,
-  B_ref, B_fixed_value, B_beta_row, B_pred,
-  C_ref, C_fixed_value, C_beta_row, C_pred,
-  D_ref, D_fixed_value, D_beta_row, D_pred,
+  A_ref, A_fixed_value, A_pred, A_signed,
+  B_ref, B_fixed_value, B_pred,
+  C_ref, C_fixed_value, C_pred,
+  D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
   jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L){
@@ -1192,20 +1175,16 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
     as.matrix(fixed_ability_value),
     bigirt_int_matrix(A_ref, nrow(person_pred), ncol(theta_init)),
     as.matrix(A_fixed_value),
-    bigirt_int_matrix(A_beta_row, nrow(person_pred), ncol(theta_init)),
     as.matrix(A_pred),
     as.integer(A_signed),
     as.integer(B_ref),
     as.numeric(B_fixed_value),
-    as.integer(B_beta_row),
     as.matrix(B_pred),
     as.integer(C_ref),
     as.numeric(C_fixed_value),
-    as.integer(C_beta_row),
     as.matrix(C_pred),
     as.integer(D_ref),
     as.numeric(D_fixed_value),
-    as.integer(D_beta_row),
     as.matrix(D_pred),
     as.matrix(Abilitybeta),
     as.numeric(invspApars),
@@ -1308,13 +1287,13 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       theta_init = theta_init, person_pred = person_pred,
       fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability, fixed_ability_value = row_context$fixed_ability_value,
       A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value,
-      A_beta_row = row_context$A_beta_row, A_pred = row_context$A_pred, A_signed = A_signed,
+      A_pred = row_context$A_pred, A_signed = A_signed,
       B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value,
-      B_beta_row = row_context$B_beta_row, B_pred = row_context$B_pred,
+      B_pred = row_context$B_pred,
       C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value,
-      C_beta_row = row_context$C_beta_row, C_pred = row_context$C_pred,
+      C_pred = row_context$C_pred,
       D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value,
-      D_beta_row = row_context$D_beta_row, D_pred = row_context$D_pred,
+      D_pred = row_context$D_pred,
       Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
       Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
       logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
@@ -1329,13 +1308,13 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       person_pred = person_pred, fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability,
       fixed_ability_value = row_context$fixed_ability_value,
       A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value,
-      A_beta_row = row_context$A_beta_row, A_pred = row_context$A_pred, A_signed = A_signed,
+      A_pred = row_context$A_pred, A_signed = A_signed,
       B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value,
-      B_beta_row = row_context$B_beta_row, B_pred = row_context$B_pred,
+      B_pred = row_context$B_pred,
       C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value,
-      C_beta_row = row_context$C_beta_row, C_pred = row_context$C_pred,
+      C_pred = row_context$C_pred,
       D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value,
-      D_beta_row = row_context$D_beta_row, D_pred = row_context$D_pred,
+      D_pred = row_context$D_pred,
       Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
       Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
       logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
@@ -1357,20 +1336,16 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     fixed_ability_value = row_context$fixed_ability_value,
     A_ref = row_context$A_ref,
     A_fixed_value = row_context$fixed_A_value,
-    A_beta_row = row_context$A_beta_row,
     A_pred = row_context$A_pred,
     A_signed = A_signed,
     B_ref = row_context$B_ref,
     B_fixed_value = row_context$B_fixed_value,
-    B_beta_row = row_context$B_beta_row,
     B_pred = row_context$B_pred,
     C_ref = row_context$C_ref,
     C_fixed_value = row_context$C_fixed_value,
-    C_beta_row = row_context$C_beta_row,
     C_pred = row_context$C_pred,
     D_ref = row_context$D_ref,
     D_fixed_value = row_context$D_fixed_value,
-    D_beta_row = row_context$D_beta_row,
     D_pred = row_context$D_pred,
     Abilitybeta = ability_beta,
     invspApars = curState$invspApars,
