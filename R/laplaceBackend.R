@@ -954,7 +954,10 @@ bigIRT_laplace_par_scale <- function(sdat, layout){
     per_pred <- max(length(idx) %/% npred, 1L)
     sdk <- rep(1, npred)
     if(!is.null(ipred) && length(prednames)){
-      cols <- intersect(prednames, colnames(ipred))
+      ## sdat stores these as column indices, and itemPreds without dimnames,
+      ## so the name lookup this once was never matched and every SD was 1.
+      cols <- if(is.numeric(prednames)) as.integer(prednames[prednames >= 1 & prednames <= ncol(ipred)])
+        else intersect(prednames, colnames(ipred))
       if(length(cols) == npred){
         v <- apply(ipred[, cols, drop = FALSE], 2, stats::sd)
         v[!is.finite(v) | v <= 0] <- 1
