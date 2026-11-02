@@ -376,7 +376,7 @@ test_that("standard errors come from the exact covariance the certificate kept",
   ii <- itemInformation(f)
   expect_equal(ii$method, "exact")
   V <- f$laplaceStatus$certificate$covariance$items
-  expect_equal(ii$se, t(sqrt(apply(V, 3, diag))), check.attributes = FALSE)
+  expect_equal(ii$se, t(sqrt(apply(V, 3, diag))), ignore_attr = TRUE)
   ## Computed afresh it is the same matrix, and without internals the stored
   ## one still serves; with neither, it says what is missing.
   f2 <- f; f2$laplaceStatus$certificate$covariance <- NULL
@@ -391,10 +391,10 @@ test_that("standard errors come from the exact covariance the certificate kept",
   ## the certificate's, named param[item].
   vc <- vcov(f)
   expect_equal(sqrt(Matrix::diag(vc)), as.numeric(t(ii$se))[!is.na(as.numeric(t(ii$se)))],
-    check.attributes = FALSE)
+    ignore_attr = TRUE)
   j <- 2L; f_j <- which(ii$free[j, ])
   nm <- paste0(colnames(ii$free)[f_j], "[", as.character(f$itemPars[[1]])[j], "]")
-  expect_equal(as.matrix(vc[nm, nm]), V[f_j, f_j, j], check.attributes = FALSE)
+  expect_equal(as.matrix(vc[nm, nm]), V[f_j, f_j, j], ignore_attr = TRUE)
   td <- suppressMessages(tidyIRT(f, conf.int = TRUE))
   b <- td[td$term == "B", ]
   expect_equal(b$std.error, ii$se[match(b$item, as.character(f$itemPars$Item)), "B"])
@@ -463,7 +463,7 @@ test_that("by default a fit is certified by the fast route, and its errors come 
   expect_equal(summary(f)$se_method, "exact")
   expect_equal(itemInformation(f)$method, "exact")
   expect_equal(itemInformation(f)$se, t(sqrt(apply(ce$covariance$items, 3, diag))),
-    check.attributes = FALSE)
+    ignore_attr = TRUE)
 })
 
 ## The fast route's item blocks come from the quadrature kernel by the Louis

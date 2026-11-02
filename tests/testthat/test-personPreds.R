@@ -60,9 +60,6 @@ test_that("personPreds2PL", {
 
   lmf=lm(fit$pars$Abilitypars ~ fit$prepared$personPreds[!duplicated(fit$prepared$id),])
   lm(parstrue$Ability ~ fit$prepared$personPreds[!duplicated(fit$prepared$id),])
-  testthat::expect_equivalent(
-    c(predBetaStd),
-    c(fit$covariateEffects$AbilityStd),
-    tol=.1)
+  expect_within(c(fit$covariateEffects$AbilityStd), c(predBetaStd), tolerance = .1)
 })
 

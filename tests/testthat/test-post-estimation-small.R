@@ -13,7 +13,7 @@ test_that("vcov(what = 'item') is a named matrix over the free item parameters",
   expect_equal(dim(v), c(16L, 16L))
   expect_true(all(c("B[1]", "A[1]", "B[8]") %in% rownames(v)))
   expect_equal(sqrt(Matrix::diag(v))[c("B[3]", "A[3]")],
-    c(ii$se[3, "B"], ii$se[3, "A"]), check.attributes = FALSE)
+    c(ii$se[3, "B"], ii$se[3, "A"]), ignore_attr = TRUE)
   ## Block diagonal: nothing between items.
   expect_equal(as.numeric(v["B[1]", "B[2]"]), 0)
 })

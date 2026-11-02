@@ -75,10 +75,10 @@ test_that("1D normaliseMIRT resolves reference sign ambiguity and preserves curv
   p_ref <- response_surface(list(A = ref_norm$A, B = ref_norm$B, C = C, D = D, Ability = ref_norm$Ability))
   p_alt <- response_surface(list(A = alt_norm$A, B = alt_norm$B, C = C, D = D, Ability = alt_norm$Ability))
 
-  expect_equal(alt_norm$A, ref_norm$A, tolerance = 1e-8, scale = 1)
-  expect_equal(alt_norm$B, ref_norm$B, tolerance = 1e-8, scale = 1)
-  expect_equal(alt_norm$Ability, ref_norm$Ability, tolerance = 1e-8, scale = 1)
-  expect_equal(p_alt, p_ref, tolerance = 1e-8, scale = 1)
+  expect_equal_abs(alt_norm$A, ref_norm$A, tolerance = 1e-8)
+  expect_equal_abs(alt_norm$B, ref_norm$B, tolerance = 1e-8)
+  expect_equal_abs(alt_norm$Ability, ref_norm$Ability, tolerance = 1e-8)
+  expect_equal_abs(p_alt, p_ref, tolerance = 1e-8)
 })
 
 test_that("normaliseIRT preserves 1D response curves with unequal discriminations", {
@@ -89,7 +89,7 @@ test_that("normaliseIRT preserves 1D response curves with unequal discrimination
   after <- normaliseIRT(B=B, Ability=Ability, A=A, normaliseScale=1.3,
     normaliseMean=-0.2, robust=FALSE)
   after_curve <- IRTcurve(A=after$A, B=after$B, theta=after$Ability, plot=FALSE)
-  expect_equal(after_curve, before, tolerance=1e-10, scale=1)
+  expect_equal_abs(after_curve, before, tolerance=1e-10)
 })
 
 test_that("3D 4PL response curves are invariant to normaliseMIRT for bigIRT and mirt", {
@@ -184,6 +184,6 @@ test_that("3D 4PL response curves are invariant to normaliseMIRT for bigIRT and 
 
   expect_equal(dim(p_bigirt_raw), c(nrow(bigirt_state$Ability), n_items))
   expect_equal(dim(p_mirt_raw), c(nrow(mirt_state$Ability), n_items))
-  expect_equal(p_bigirt_norm, p_bigirt_raw, tolerance = 1e-8, scale = 1)
-  expect_equal(p_mirt_norm, p_mirt_raw, tolerance = 1e-8, scale = 1)
+  expect_equal_abs(p_bigirt_norm, p_bigirt_raw, tolerance = 1e-8)
+  expect_equal_abs(p_mirt_norm, p_mirt_raw, tolerance = 1e-8)
 })

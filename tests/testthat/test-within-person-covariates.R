@@ -44,7 +44,7 @@ test_that("a within-person ability covariate is recovered, not just a between on
   expect_equal(as.numeric(f$pars$Abilitybeta), 0.5, tolerance = 0.12)
 
   g <- fit_within(sim_within(seed = 12, beta_b = 0.5), "zb")
-  expect_equal(as.numeric(g$pars$Abilitybeta), 0.5, tolerance = 0.12)
+  expect_within(g$pars$Abilitybeta, 0.5, tolerance = 0.12)
 
   ## Fitted together, a wrong within-person gradient also dragged the
   ## between-person estimate with it, so check the pair rather than each alone.
