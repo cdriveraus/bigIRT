@@ -1627,8 +1627,17 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       MatrixXd L = llt.matrixL();
       double logdet = 0.0;
       for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(L(k, k), 1e-12));
-      objective += loglik + 0.5 * static_cast<double>(K) * std::log(2.0 * M_PI)
-        - logdet_scale * 0.5 * logdet;
+      // As in the direct value: the Laplace term counts the free abilities
+      // only, so a pinned one's log 2pi and 1/jitter entry are left out.
+      double logdet_free = logdet;
+      int n_free = K;
+      for (int k = 0; k < K; ++k) {
+        if (is_free[static_cast<std::size_t>(k)]) continue;
+        --n_free;
+        logdet_free -= 2.0 * std::log(std::max(L(k, k), 1e-12));
+      }
+      objective += loglik + 0.5 * static_cast<double>(n_free) * std::log(2.0 * M_PI)
+        - logdet_scale * 0.5 * logdet_free;
 
       // The direct optimizer differentiates a Laplace objective whose modes
       // depend on item parameters.  The original frozen-mode gradient omitted
@@ -2615,11 +2624,27 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
 
   Rcpp::NumericVector objective_by_subj = posterior["objective"];
   Rcpp::NumericVector logdet_precision = posterior["logdet_precision"];
+  Rcpp::NumericVector precision_chol = posterior["precision_chol"];
+  Rcpp::IntegerMatrix free_mask_v(free_maskSEXP);
+  const bool has_mask = free_mask_v.nrow() > 0;
   double direct_value = 0.0;
   for (int subj = 0; subj < objective_by_subj.size(); ++subj) {
+    // The Laplace term integrates the free abilities only. A fixed one is
+    // pinned out of the precision at 1/jitter, and both its log 2pi and that
+    // pinned entry used to enter here, so every fixed person-dimension moved
+    // the value by about -6 nats (-7.2 per fixed person in a 1D check). The
+    // pinned block is decoupled, so its Cholesky diagonal is exactly
+    // sqrt(1/jitter + chol jitter) and can be taken back out.
+    double logdet_free = logdet_precision[subj];
+    int n_free = K;
+    if (has_mask) for (int k = 0; k < K; ++k) {
+      if (free_mask_v(subj, k) != 0) continue;
+      --n_free;
+      logdet_free -= 2.0 * std::log(std::max(precision_chol[k + K * k + K * K * subj], 1e-12));
+    }
     direct_value += objective_by_subj[subj] +
-      0.5 * static_cast<double>(K) * std::log(2.0 * M_PI) -
-      0.5 * logdet_precision[subj];
+      0.5 * static_cast<double>(n_free) * std::log(2.0 * M_PI) -
+      0.5 * logdet_free;
   }
   const auto t4_total = Clock::now();
   const auto duration_sec = [](const Clock::time_point& a, const Clock::time_point& b) -> double {
