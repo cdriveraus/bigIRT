@@ -26,7 +26,10 @@
 #'
 #' @param fit A fitted object from [fitIRT()].
 #' @param theta Numeric vector of ability points.
-#' @param scale Optional scale name to restrict to.
+#' @param scale The dimension the information is about, by name or index.
+#'   Required when the fit has more than one: the curve is then along that
+#'   dimension with the others at zero, over the items that load on it, each
+#'   through its loading on that dimension.
 #' @param items Optional item index to restrict to.
 #'
 #' @return An object of class `bigIRT_information`, carrying `theta`,
@@ -36,8 +39,30 @@
 testInformation <- function(fit, theta = seq(-4, 4, 0.05), scale = NULL, items = NULL){
   ip <- as.data.frame(fit$itemPars)
   if(!nrow(ip)) stop("This fit carries no item parameters.")
-  if(!is.null(scale) && "Scale" %in% names(ip)) ip <- ip[ip$Scale %in% scale, , drop = FALSE]
+  K <- as.integer(fit$prepared$Nscales %||% 1L)
+  ## Until November 2026 `scale` was matched against an itemPars$Scale column
+  ## that never exists, so it was ignored, and at K > 1 the result summed every
+  ## item's information about its own dimension on one theta axis.
+  if(K > 1L){
+    Amat <- fit$pars$A
+    scale_names <- colnames(Amat)
+    if(is.null(scale))
+      stop(sprintf("This fit has %d dimensions; `scale` says which one the information is about (%s).",
+        K, paste(scale_names, collapse = ", ")), call. = FALSE)
+    k <- if(is.numeric(scale)) as.integer(scale) else match(as.character(scale), scale_names)
+    if(length(k) != 1L || is.na(k) || k < 1L || k > K)
+      stop("`scale` must name one of the fit's dimensions: ",
+        paste(scale_names, collapse = ", "), call. = FALSE)
+    ip$A <- as.numeric(Amat[, k])
+  } else if(!is.null(scale)){
+    scale_names <- colnames(fit$pars$Ability)
+    ok <- if(is.numeric(scale)) identical(as.integer(scale), 1L) else
+      is.null(scale_names) || as.character(scale) %in% scale_names
+    if(!ok) stop("`scale` does not name this fit's dimension.", call. = FALSE)
+  }
   if(!is.null(items)) ip <- ip[items, , drop = FALSE]
+  if(K > 1L) ip <- ip[!is.na(ip$A) & ip$A != 0, , drop = FALSE]
+  if(!nrow(ip)) stop("No items load on that dimension.", call. = FALSE)
   a <- if("A" %in% names(ip)) as.numeric(ip$A) else rep(1, nrow(ip))
   b <- if("B" %in% names(ip)) as.numeric(ip$B) else rep(0, nrow(ip))
   cc <- if("C" %in% names(ip)) as.numeric(ip$C) else rep(0, nrow(ip))
@@ -288,7 +313,8 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
   if(identical(type, "convergence")) return(plotLaplaceDiagnostics(x))
 
   if(identical(type, "information")){
-    ti <- testInformation(x, theta = theta)
+    ti <- testInformation(x, theta = theta,
+      scale = if(isTRUE(x$prepared$Nscales > 1L)) scale_index else NULL)
     op <- graphics::par(mar = c(4.2, 4.2, 2, 4.2)); on.exit(graphics::par(op))
     plot(ti$theta, ti$test_information, type = "l", lwd = 2,
       xlab = expression(theta), ylab = "Test information",
