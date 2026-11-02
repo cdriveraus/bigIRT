@@ -120,9 +120,10 @@ test_that("no person is reported less certain than the prior", {
 
 test_that("partial curvature clipping stays incidental and is counted", {
   skip_on_cran()
-  ## Full clipping leaves log|H| exactly constant in the item parameters, so
-  ## zeroing its gradient contribution is exact -- always the case at K = 1.
-  ## Partial clipping needs K > 1 and makes that zeroing an approximation.
+  ## Full clipping leaves log|H| exactly constant in the item parameters --
+  ## always the case at K = 1. Partial clipping needs K > 1; its gradient is
+  ## the clip's own derivative since November 2026 (test-laplace-clip-gradient.R),
+  ## and before that was an approximation.
   ##
   ## It does occur: a few person-evaluations per fit at three dimensions. A
   ## scan of converged fits said zero, which was misleading, because the

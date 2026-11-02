@@ -172,16 +172,6 @@ bigIRT_fit_status_warnings <- function(status, sdat, backend){
   certificate <- status$certificate
   cert_converged <- if(is.null(certificate)) NA else bigIRT_certificate_converged(certificate$status)
   diverged <- status$diverged
-  ## Partial clipping pervasive at the fitted point of a Laplace fit, where it
-  ## zeroes part of the log-determinant gradient. A Laplace evaluation clips
-  ## each such person twice (mode solve, item kernel), hence the halving.
-  ## Quadrature and MAP fits do not use that gradient.
-  clip_persons <- status$clipped_partial / 2
-  if(identical(status$marginal, "laplace") && isTRUE(clip_persons > max(10, 0.01 * sdat$Nsubs)))
-    warning(sprintf(paste0("Laplace curvature is partially clipped for %d of %d persons at the ",
-      "fitted point, where the log-determinant gradient is then approximate; treat item ",
-      "standard errors and convergence diagnostics with care, or refit with ",
-      "control = irtControl(refine = \"agq\")."), as.integer(clip_persons), as.integer(sdat$Nsubs)), call. = FALSE)
   ## The certificate's verdict, in its own words: a gradient means nothing
   ## to anyone reading it, the objective still available does.
   if(isFALSE(cert_converged))
@@ -412,7 +402,9 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   Where the data's own contribution to the curvature is not positive
 #'   semidefinite, it is clipped to the nearest matrix that is, rather than
 #'   swapped for Fisher: swapping is discontinuous in the item parameters and
-#'   a line search cannot cope with it. A consequence worth knowing is that
+#'   a line search cannot cope with it. The gradient carries the clip's own
+#'   derivative, so it stays the derivative of the value where the clip binds
+#'   for some dimensions and not others. A consequence worth knowing is that
 #'   the reported person posterior SD can never exceed the ability prior SD.
 #'
 #'   \code{"map"}: the joint posterior mode over item parameters and abilities.
@@ -689,20 +681,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     trainingRows = trainingRows,
     predictors = unique(c(personPreds, AitemPreds, BitemPreds, CitemPreds, DitemPreds)))
 
-  ## Partial eigenvalue clipping is the one place where the log-determinant
-  ## gradient is zeroed without log|H| being exactly flat. It needs K > 1,
-  ## and it does happen during fitting -- a few person-evaluations per fit at
-  ## three dimensions -- but it is harmless at that rate: with it active for
-  ## 2 of 300 persons the item gradient still matched central differences at
-  ## 1.7e-7, indistinguishable from the unclipped 1e-7.
-  ##
-  ## So the count is recorded rather than warned about, and the warning is
-  ## reserved for clipping being pervasive at the fitted point. It used to
-  ## count along the whole optimisation path, line-search trials included, so
-  ## the verdict depended on the optimiser (3,944 clips under one, 17,652
-  ## under another, for the same 3D 4PL fit). The optimiser now counts at its
-  ## final evaluation only; see laplaceStatus$clipped_partial and the warning
-  ## after the fit. bigIRT_laplace_clip_counts() still has running totals.
+  ## Persons whose data curvature is clipped to positive semidefinite are
+  ## counted (laplaceStatus$clipped_partial, clipped_full) at the fitted
+  ## point only; the optimiser resets the count before its final evaluation.
+  ## The gradient takes the clip's own derivative (bigirt_clip_inverses), so
+  ## the count is a diagnostic, not a warning. bigIRT_laplace_clip_counts()
+  ## still has running totals.
   bigIRT_laplace_clip_counts(reset = TRUE)
   marginalApprox <- match.arg(marginalApprox)
   ## Two estimators. (The aliases "none", for "map", and "laplace_fast" and

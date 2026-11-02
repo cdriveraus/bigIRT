@@ -8,6 +8,7 @@ test_that("the correlation gradient kernel raises an R error on bad input", {
   expect_error(.Call(bigIRT:::`_bigIRT_laplace_corr_grad_cpp_impl`,
     matrix(0, N, K),               # theta_mode
     array(0, c(K, K, N - 1L)),     # covariance: one person short
+    array(0, c(K, K, N - 1L)),     # its mode-adjoint counterpart
     array(0, c(K, K, N)),          # precision
     c(0, 0), c(1, 1), 0.3,         # prior_mean, ability_sd, corr_par
     matrix(0, N, K), 1L, 1e-6),    # logdet_slope, paramization, jitter
