@@ -67,7 +67,7 @@ bigIRT_laplace_row_derivatives <- function(ev, sdat, context, layout){
   keepB <- which(!rc$B_fixed & rc$B_ref > 0L)
   if(length(layout$B)) add(keepB, layout$B[rc$B_ref[keepB]], -s[keepB] * w[keepB])
   if(length(layout$B_beta)) for(m in seq_len(ncol(rc$B_pred)))
-    add(keepB, beta_col(layout$B_beta, st$Bbeta, rc$B_beta_row[keepB], m),
+    add(keepB, beta_col(layout$B_beta, st$Bbeta, bigIRT_beta_row(rc$B_ref[keepB], sdat, "B"), m),
       -s[keepB] * rc$B_pred[keepB, m] * w[keepB])
   ## Discrimination: loading = softplus(raw), raw = invspA + item-covariate
   ## term, so d loading / d raw = plogis(raw), times the row ability. A signed
@@ -82,7 +82,7 @@ bigIRT_laplace_row_derivatives <- function(ev, sdat, context, layout){
     vA <- s[keep] * slope * rab[keep, k] * w[keep]
     if(length(layout$A)) add(keep, layout$A[ref[keep]], vA)
     if(length(layout$A_beta)) for(m in seq_len(ncol(rc$A_pred)))
-      add(keep, beta_col(layout$A_beta, st$invspAbeta, rc$A_beta_row[keep, k], m),
+      add(keep, beta_col(layout$A_beta, st$invspAbeta, bigIRT_beta_row(rc$A_ref[keep, k], sdat, "A"), m),
         vA * rc$A_pred[keep, m])
   }
   ## Asymptotes, through their links' own chain-rule factors.
@@ -90,12 +90,12 @@ bigIRT_laplace_row_derivatives <- function(ev, sdat, context, layout){
   vC <- (1 - gg[keepC]) * bigIRT_dc_dx(cr[keepC]) * w[keepC]
   if(length(layout$C)) add(keepC, layout$C[rc$C_ref[keepC]], vC)
   if(length(layout$C_beta)) for(m in seq_len(ncol(rc$C_pred)))
-    add(keepC, beta_col(layout$C_beta, st$logitCbeta, rc$C_beta_row[keepC], m), vC * rc$C_pred[keepC, m])
+    add(keepC, beta_col(layout$C_beta, st$logitCbeta, bigIRT_beta_row(rc$C_ref[keepC], sdat, "C"), m), vC * rc$C_pred[keepC, m])
   keepD <- which(!rc$D_fixed & rc$D_ref > 0L)
   vD <- gg[keepD] * bigIRT_dd_dx(dr[keepD]) * w[keepD]
   if(length(layout$D)) add(keepD, layout$D[rc$D_ref[keepD]], vD)
   if(length(layout$D_beta)) for(m in seq_len(ncol(rc$D_pred)))
-    add(keepD, beta_col(layout$D_beta, st$logitDbeta, rc$D_beta_row[keepD], m), vD * rc$D_pred[keepD, m])
+    add(keepD, beta_col(layout$D_beta, st$logitDbeta, bigIRT_beta_row(rc$D_ref[keepD], sdat, "D"), m), vD * rc$D_pred[keepD, m])
   ## Person covariates enter each row's ability: Abilitybeta is K x npred,
   ## packed column major, each entry drawing on its free coefficient (a
   ## shared one collects every entry it stands for: the sparse assembly sums

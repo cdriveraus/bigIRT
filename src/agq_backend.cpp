@@ -193,12 +193,12 @@ struct AgqWorker : public RcppParallel::Worker {
   AgqVec<double> theta_mode, precision, person_pred;
   AgqVec<int> fixed_ability;
   AgqVec<double> fixed_ability_value;
-  AgqVec<int> A_ref, A_beta_row;
+  AgqVec<int> A_ref;
   AgqVec<double> A_fixed_value, A_pred;
   // 1 where a free loading takes the identity link rather than softplus
   // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
   AgqVec<int> A_signed;
-  AgqVec<int> B_ref, B_beta_row, C_ref, C_beta_row, D_ref, D_beta_row;
+  AgqVec<int> B_ref, C_ref, D_ref;
   AgqVec<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;
   AgqVec<double> Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta;
   AgqVec<double> prior_mean, prior_precision;
@@ -275,10 +275,10 @@ struct AgqWorker : public RcppParallel::Worker {
   AgqWorker(const AgqWorker& o, RcppParallel::Split)
     : obs_by_subj(o.obs_by_subj), score(o.score), theta_mode(o.theta_mode), precision(o.precision),
       person_pred(o.person_pred), fixed_ability(o.fixed_ability), fixed_ability_value(o.fixed_ability_value),
-      A_ref(o.A_ref), A_beta_row(o.A_beta_row), A_fixed_value(o.A_fixed_value), A_pred(o.A_pred),
+      A_ref(o.A_ref), A_fixed_value(o.A_fixed_value), A_pred(o.A_pred),
       A_signed(o.A_signed),
-      B_ref(o.B_ref), B_beta_row(o.B_beta_row), C_ref(o.C_ref), C_beta_row(o.C_beta_row),
-      D_ref(o.D_ref), D_beta_row(o.D_beta_row), B_fixed_value(o.B_fixed_value), B_pred(o.B_pred),
+      B_ref(o.B_ref), C_ref(o.C_ref), 
+      D_ref(o.D_ref), B_fixed_value(o.B_fixed_value), B_pred(o.B_pred),
       C_fixed_value(o.C_fixed_value), C_pred(o.C_pred), D_fixed_value(o.D_fixed_value), D_pred(o.D_pred),
       Abilitybeta(o.Abilitybeta), invspApars(o.invspApars), invspAbeta(o.invspAbeta), Bpars(o.Bpars),
       Bbeta(o.Bbeta), logitCpars(o.logitCpars), logitCbeta(o.logitCbeta), logitDpars(o.logitDpars),
@@ -836,10 +836,10 @@ static SEXP blocks_out(const AgqWorker& w) {
 extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
     SEXP idSEXP, SEXP scoreSEXP, SEXP theta_modeSEXP, SEXP precisionSEXP,
     SEXP person_predSEXP, SEXP fixed_abilitySEXP, SEXP fixed_ability_valueSEXP,
-    SEXP A_refSEXP, SEXP A_fixed_valueSEXP, SEXP A_beta_rowSEXP, SEXP A_predSEXP, SEXP A_signedSEXP,
-    SEXP B_refSEXP, SEXP B_fixed_valueSEXP, SEXP B_beta_rowSEXP, SEXP B_predSEXP,
-    SEXP C_refSEXP, SEXP C_fixed_valueSEXP, SEXP C_beta_rowSEXP, SEXP C_predSEXP,
-    SEXP D_refSEXP, SEXP D_fixed_valueSEXP, SEXP D_beta_rowSEXP, SEXP D_predSEXP,
+    SEXP A_refSEXP, SEXP A_fixed_valueSEXP, SEXP A_predSEXP, SEXP A_signedSEXP,
+    SEXP B_refSEXP, SEXP B_fixed_valueSEXP, SEXP B_predSEXP,
+    SEXP C_refSEXP, SEXP C_fixed_valueSEXP, SEXP C_predSEXP,
+    SEXP D_refSEXP, SEXP D_fixed_valueSEXP, SEXP D_predSEXP,
     SEXP AbilitybetaSEXP, SEXP invspAparsSEXP, SEXP invspAbetaSEXP, SEXP BparsSEXP, SEXP BbetaSEXP,
     SEXP logitCparsSEXP, SEXP logitCbetaSEXP, SEXP logitDparsSEXP, SEXP logitDbetaSEXP,
     SEXP prior_meanSEXP, SEXP prior_precisionSEXP, SEXP free_maskSEXP,
@@ -905,14 +905,14 @@ extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
   w.person_pred = cp_d(person_predSEXP); w.fixed_ability = cp_i(fixed_abilitySEXP);
   w.fixed_ability_value = cp_d(fixed_ability_valueSEXP);
   w.A_ref = cp_i(A_refSEXP); w.A_fixed_value = cp_d(A_fixed_valueSEXP);
-  w.A_beta_row = cp_i(A_beta_rowSEXP); w.A_pred = cp_d(A_predSEXP);
+  w.A_pred = cp_d(A_predSEXP);
   w.A_signed = cp_i(A_signedSEXP);
   w.B_ref = cp_i(B_refSEXP); w.B_fixed_value = cp_d(B_fixed_valueSEXP);
-  w.B_beta_row = cp_i(B_beta_rowSEXP); w.B_pred = cp_d(B_predSEXP);
+  w.B_pred = cp_d(B_predSEXP);
   w.C_ref = cp_i(C_refSEXP); w.C_fixed_value = cp_d(C_fixed_valueSEXP);
-  w.C_beta_row = cp_i(C_beta_rowSEXP); w.C_pred = cp_d(C_predSEXP);
+  w.C_pred = cp_d(C_predSEXP);
   w.D_ref = cp_i(D_refSEXP); w.D_fixed_value = cp_d(D_fixed_valueSEXP);
-  w.D_beta_row = cp_i(D_beta_rowSEXP); w.D_pred = cp_d(D_predSEXP);
+  w.D_pred = cp_d(D_predSEXP);
   w.Abilitybeta = cp_d(AbilitybetaSEXP);
   w.invspApars = cp_d(invspAparsSEXP); w.invspAbeta = cp_d(invspAbetaSEXP);
   w.Bpars = cp_d(BparsSEXP); w.Bbeta = cp_d(BbetaSEXP);

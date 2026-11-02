@@ -336,8 +336,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_true(is.finite(f$optim$logLik))
     rc <- bigIRT:::bigIRT_laplace_row_context(f$internals$sdat)
     ## The whole point: one coefficient per item, not one for all of them.
-    expect_equal(as.integer(rc$B_beta_row), as.integer(rc$B_ref))
-    expect_gt(length(unique(rc$B_beta_row)), 1L)
+    br <- bigIRT:::bigIRT_beta_row(rc$B_ref, f$internals$sdat, "B")
+    expect_equal(br, as.integer(rc$B_ref))
+    expect_gt(length(unique(br)), 1L)
     ## And they must actually estimate the effect, not merely run.
     bb <- as.numeric(f$pars$Bbeta)
     expect_equal(length(bb), as.integer(f$prepared$Nitems))

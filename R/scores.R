@@ -187,11 +187,11 @@ bigIRT_score_setup <- function(fit, cores = 1L, jitter = 1e-6, person_tol = 1e-1
     person_pred = person_pred,
     fixed_ability = rc$fixed_ability_int %||% rc$fixed_ability,
     fixed_ability_value = rc$fixed_ability_value,
-    A_ref = rc$A_ref, A_fixed_value = rc$fixed_A_value, A_beta_row = rc$A_beta_row,
+    A_ref = rc$A_ref, A_fixed_value = rc$fixed_A_value,
     A_pred = rc$A_pred, A_signed = A_signed,
-    B_ref = rc$B_ref, B_fixed_value = rc$B_fixed_value, B_beta_row = rc$B_beta_row, B_pred = rc$B_pred,
-    C_ref = rc$C_ref, C_fixed_value = rc$C_fixed_value, C_beta_row = rc$C_beta_row, C_pred = rc$C_pred,
-    D_ref = rc$D_ref, D_fixed_value = rc$D_fixed_value, D_beta_row = rc$D_beta_row, D_pred = rc$D_pred,
+    B_ref = rc$B_ref, B_fixed_value = rc$B_fixed_value, B_pred = rc$B_pred,
+    C_ref = rc$C_ref, C_fixed_value = rc$C_fixed_value, C_pred = rc$C_pred,
+    D_ref = rc$D_ref, D_fixed_value = rc$D_fixed_value, D_pred = rc$D_pred,
     Abilitybeta = ability_beta, invspApars = state$invspApars, invspAbeta = mat0(state$invspAbeta, 1L),
     Bpars = state$Bpars, Bbeta = mat0(state$Bbeta, 1L),
     logitCpars = state$logitCpars, logitCbeta = mat0(state$logitCbeta, 1L),
@@ -235,9 +235,8 @@ bigIRT_score_setup <- function(fit, cores = 1L, jitter = 1e-6, person_tol = 1e-1
 ## The per-row kernel arguments restricted to some rows.
 bigIRT_score_args_rows <- function(args, keep){
   rowwise <- c("id", "score", "person_pred", "fixed_ability", "fixed_ability_value",
-    "A_ref", "A_fixed_value", "A_beta_row", "A_pred", "B_ref", "B_fixed_value", "B_beta_row",
-    "B_pred", "C_ref", "C_fixed_value", "C_beta_row", "C_pred", "D_ref", "D_fixed_value",
-    "D_beta_row", "D_pred")
+    "A_ref", "A_fixed_value", "A_pred", "B_ref", "B_fixed_value", "B_pred", "C_ref", "C_fixed_value", "C_pred", "D_ref", "D_fixed_value",
+    "D_pred")
   for(nm in rowwise){
     x <- args[[nm]]
     args[[nm]] <- if(is.matrix(x)) x[keep, , drop = FALSE] else x[keep]

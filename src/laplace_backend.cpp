@@ -53,17 +53,8 @@ struct BigIRTOwnedMatrix {
   }
 };
 
-extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP);
-extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
-    SEXP, SEXP, SEXP, SEXP);
+extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 inline double bigirt_softplus_scalar(const double x) {
   if (x > 0.0) return x + std::log1p(std::exp(-x));
@@ -886,21 +877,17 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
   BigIRTOwnedMatrix<double> row_ability;
   BigIRTOwnedMatrix<int> A_ref;
   BigIRTOwnedMatrix<double> A_fixed_value;
-  BigIRTOwnedMatrix<int> A_beta_row;
   BigIRTOwnedMatrix<double> A_pred;
   // 1 where a free loading takes the identity link (see the note at the top).
   BigIRTOwnedVector<int> A_signed;
   BigIRTOwnedVector<int> B_ref;
   BigIRTOwnedVector<double> B_fixed_value;
-  BigIRTOwnedVector<int> B_beta_row;
   BigIRTOwnedMatrix<double> B_pred;
   BigIRTOwnedVector<int> C_ref;
   BigIRTOwnedVector<double> C_fixed_value;
-  BigIRTOwnedVector<int> C_beta_row;
   BigIRTOwnedMatrix<double> C_pred;
   BigIRTOwnedVector<int> D_ref;
   BigIRTOwnedVector<double> D_fixed_value;
-  BigIRTOwnedVector<int> D_beta_row;
   BigIRTOwnedMatrix<double> D_pred;
   BigIRTOwnedVector<double> invspApars;
   BigIRTOwnedMatrix<double> invspAbeta;
@@ -966,20 +953,16 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       Rcpp::NumericMatrix row_ability,
       Rcpp::IntegerMatrix A_ref,
       Rcpp::NumericMatrix A_fixed_value,
-      Rcpp::IntegerMatrix A_beta_row,
       Rcpp::NumericMatrix A_pred,
       Rcpp::IntegerVector A_signed,
       Rcpp::IntegerVector B_ref,
       Rcpp::NumericVector B_fixed_value,
-      Rcpp::IntegerVector B_beta_row,
       Rcpp::NumericMatrix B_pred,
       Rcpp::IntegerVector C_ref,
       Rcpp::NumericVector C_fixed_value,
-      Rcpp::IntegerVector C_beta_row,
       Rcpp::NumericMatrix C_pred,
       Rcpp::IntegerVector D_ref,
       Rcpp::NumericVector D_fixed_value,
-      Rcpp::IntegerVector D_beta_row,
       Rcpp::NumericMatrix D_pred,
       Rcpp::NumericVector invspApars,
       Rcpp::NumericMatrix invspAbeta,
@@ -994,11 +977,11 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       const double jitter,
       const int max_attempts)
     : obs_by_subj(obs_by_subj), score(score), row_ability(row_ability),
-      A_ref(A_ref), A_fixed_value(A_fixed_value), A_beta_row(A_beta_row), A_pred(A_pred),
+      A_ref(A_ref), A_fixed_value(A_fixed_value), A_pred(A_pred),
       A_signed(A_signed),
-      B_ref(B_ref), B_fixed_value(B_fixed_value), B_beta_row(B_beta_row), B_pred(B_pred),
-      C_ref(C_ref), C_fixed_value(C_fixed_value), C_beta_row(C_beta_row), C_pred(C_pred),
-      D_ref(D_ref), D_fixed_value(D_fixed_value), D_beta_row(D_beta_row), D_pred(D_pred),
+      B_ref(B_ref), B_fixed_value(B_fixed_value), B_pred(B_pred),
+      C_ref(C_ref), C_fixed_value(C_fixed_value), C_pred(C_pred),
+      D_ref(D_ref), D_fixed_value(D_fixed_value), D_pred(D_pred),
       invspApars(invspApars), invspAbeta(invspAbeta), Bpars(Bpars), Bbeta(Bbeta),
       logitCpars(logitCpars), logitCbeta(logitCbeta), logitDpars(logitDpars), logitDbeta(logitDbeta),
       prior_precision(prior_precision), K(K), nA(invspApars.length()), nB(Bpars.length()),
@@ -1017,11 +1000,11 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   BigIRTLaplaceItemBlockWorker(const BigIRTLaplaceItemBlockWorker& other, RcppParallel::Split)
     : obs_by_subj(other.obs_by_subj), score(other.score), row_ability(other.row_ability),
-      A_ref(other.A_ref), A_fixed_value(other.A_fixed_value), A_beta_row(other.A_beta_row), A_pred(other.A_pred),
+      A_ref(other.A_ref), A_fixed_value(other.A_fixed_value), A_pred(other.A_pred),
       A_signed(other.A_signed),
-      B_ref(other.B_ref), B_fixed_value(other.B_fixed_value), B_beta_row(other.B_beta_row), B_pred(other.B_pred),
-      C_ref(other.C_ref), C_fixed_value(other.C_fixed_value), C_beta_row(other.C_beta_row), C_pred(other.C_pred),
-      D_ref(other.D_ref), D_fixed_value(other.D_fixed_value), D_beta_row(other.D_beta_row), D_pred(other.D_pred),
+      B_ref(other.B_ref), B_fixed_value(other.B_fixed_value), B_pred(other.B_pred),
+      C_ref(other.C_ref), C_fixed_value(other.C_fixed_value), C_pred(other.C_pred),
+      D_ref(other.D_ref), D_fixed_value(other.D_fixed_value), D_pred(other.D_pred),
       invspApars(other.invspApars), invspAbeta(other.invspAbeta), Bpars(other.Bpars), Bbeta(other.Bbeta),
       logitCpars(other.logitCpars), logitCbeta(other.logitCbeta), logitDpars(other.logitDpars), logitDbeta(other.logitDbeta),
       prior_precision(other.prior_precision), K(other.K), nA(other.nA), nB(other.nB),
@@ -1330,20 +1313,16 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
     SEXP row_abilitySEXP,
     SEXP A_refSEXP,
     SEXP A_fixed_valueSEXP,
-    SEXP A_beta_rowSEXP,
     SEXP A_predSEXP,
     SEXP A_signedSEXP,
     SEXP B_refSEXP,
     SEXP B_fixed_valueSEXP,
-    SEXP B_beta_rowSEXP,
     SEXP B_predSEXP,
     SEXP C_refSEXP,
     SEXP C_fixed_valueSEXP,
-    SEXP C_beta_rowSEXP,
     SEXP C_predSEXP,
     SEXP D_refSEXP,
     SEXP D_fixed_valueSEXP,
-    SEXP D_beta_rowSEXP,
     SEXP D_predSEXP,
     SEXP invspAparsSEXP,
     SEXP invspAbetaSEXP,
@@ -1366,20 +1345,16 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
   Rcpp::NumericMatrix row_ability(row_abilitySEXP);
   Rcpp::IntegerMatrix A_ref(A_refSEXP);
   Rcpp::NumericMatrix A_fixed_value(A_fixed_valueSEXP);
-  Rcpp::IntegerMatrix A_beta_row(A_beta_rowSEXP);
   Rcpp::NumericMatrix A_pred(A_predSEXP);
   Rcpp::IntegerVector A_signed(A_signedSEXP);
   Rcpp::IntegerVector B_ref(B_refSEXP);
   Rcpp::NumericVector B_fixed_value(B_fixed_valueSEXP);
-  Rcpp::IntegerVector B_beta_row(B_beta_rowSEXP);
   Rcpp::NumericMatrix B_pred(B_predSEXP);
   Rcpp::IntegerVector C_ref(C_refSEXP);
   Rcpp::NumericVector C_fixed_value(C_fixed_valueSEXP);
-  Rcpp::IntegerVector C_beta_row(C_beta_rowSEXP);
   Rcpp::NumericMatrix C_pred(C_predSEXP);
   Rcpp::IntegerVector D_ref(D_refSEXP);
   Rcpp::NumericVector D_fixed_value(D_fixed_valueSEXP);
-  Rcpp::IntegerVector D_beta_row(D_beta_rowSEXP);
   Rcpp::NumericMatrix D_pred(D_predSEXP);
   Rcpp::NumericVector invspApars(invspAparsSEXP);
   Rcpp::NumericMatrix invspAbeta(invspAbetaSEXP);
@@ -1398,8 +1373,7 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
   const int K = row_ability.ncol();
   const int Nsubs = Rcpp::as<Rcpp::IntegerVector>(prior_precision.attr("dim"))[2];
   if (row_ability.nrow() != Nobs || A_ref.nrow() != Nobs || A_ref.ncol() != K ||
-      A_fixed_value.nrow() != Nobs || A_fixed_value.ncol() != K ||
-      A_beta_row.nrow() != Nobs || A_beta_row.ncol() != K) {
+      A_fixed_value.nrow() != Nobs || A_fixed_value.ncol() != K) {
     Rcpp::stop("A context matrices must have dimensions Nobs x K.");
   }
   if (B_ref.size() != Nobs || C_ref.size() != Nobs || D_ref.size() != Nobs) {
@@ -1411,10 +1385,10 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
   if (!obs_by_subj.build(id, Nobs, Nsubs)) Rcpp::stop("id must be coded from 1 to Nsubs.");
 
   BigIRTLaplaceItemBlockWorker worker(
-    obs_by_subj, score, row_ability, A_ref, A_fixed_value, A_beta_row, A_pred, A_signed,
-    B_ref, B_fixed_value, B_beta_row, B_pred,
-    C_ref, C_fixed_value, C_beta_row, C_pred,
-    D_ref, D_fixed_value, D_beta_row, D_pred,
+    obs_by_subj, score, row_ability, A_ref, A_fixed_value, A_pred, A_signed,
+    B_ref, B_fixed_value, B_pred,
+    C_ref, C_fixed_value, C_pred,
+    D_ref, D_fixed_value, D_pred,
     invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
     prior_precision, K, jitter, max_attempts
   );
@@ -1501,20 +1475,16 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     SEXP fixed_ability_valueSEXP,
     SEXP A_refSEXP,
     SEXP A_fixed_valueSEXP,
-    SEXP A_beta_rowSEXP,
     SEXP A_predSEXP,
     SEXP A_signedSEXP,
     SEXP B_refSEXP,
     SEXP B_fixed_valueSEXP,
-    SEXP B_beta_rowSEXP,
     SEXP B_predSEXP,
     SEXP C_refSEXP,
     SEXP C_fixed_valueSEXP,
-    SEXP C_beta_rowSEXP,
     SEXP C_predSEXP,
     SEXP D_refSEXP,
     SEXP D_fixed_valueSEXP,
-    SEXP D_beta_rowSEXP,
     SEXP D_predSEXP,
     SEXP AbilitybetaSEXP,
     SEXP invspAparsSEXP,
@@ -1544,20 +1514,16 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
   Rcpp::NumericMatrix fixed_ability_value(fixed_ability_valueSEXP);
   Rcpp::IntegerMatrix A_ref(A_refSEXP);
   Rcpp::NumericMatrix A_fixed_value(A_fixed_valueSEXP);
-  Rcpp::IntegerMatrix A_beta_row(A_beta_rowSEXP);
   Rcpp::NumericMatrix A_pred(A_predSEXP);
   Rcpp::IntegerVector A_signed(A_signedSEXP);
   Rcpp::IntegerVector B_ref(B_refSEXP);
   Rcpp::NumericVector B_fixed_value(B_fixed_valueSEXP);
-  Rcpp::IntegerVector B_beta_row(B_beta_rowSEXP);
   Rcpp::NumericMatrix B_pred(B_predSEXP);
   Rcpp::IntegerVector C_ref(C_refSEXP);
   Rcpp::NumericVector C_fixed_value(C_fixed_valueSEXP);
-  Rcpp::IntegerVector C_beta_row(C_beta_rowSEXP);
   Rcpp::NumericMatrix C_pred(C_predSEXP);
   Rcpp::IntegerVector D_ref(D_refSEXP);
   Rcpp::NumericVector D_fixed_value(D_fixed_valueSEXP);
-  Rcpp::IntegerVector D_beta_row(D_beta_rowSEXP);
   Rcpp::NumericMatrix D_pred(D_predSEXP);
   Rcpp::NumericMatrix Abilitybeta(AbilitybetaSEXP);
   Rcpp::NumericVector invspApars(invspAparsSEXP);
@@ -1584,7 +1550,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
   if (person_pred.nrow() != Nobs || fixed_ability.nrow() != Nobs || fixed_ability.ncol() != K ||
       fixed_ability_value.nrow() != Nobs || fixed_ability_value.ncol() != K ||
       A_ref.nrow() != Nobs || A_ref.ncol() != K || A_fixed_value.nrow() != Nobs || A_fixed_value.ncol() != K ||
-      A_beta_row.nrow() != Nobs || A_beta_row.ncol() != K || prior_mean.nrow() != Nsubs || prior_mean.ncol() != K) {
+      prior_mean.nrow() != Nsubs || prior_mean.ncol() != K) {
     Rcpp::stop("Unexpected dimensions in Laplace person-step block inputs.");
   }
   bigirt_check_signed(A_signed, invspApars.size());
@@ -1618,20 +1584,16 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     BigIRTOwnedMatrix<double> fixed_ability_value;
     BigIRTOwnedMatrix<int> A_ref;
     BigIRTOwnedMatrix<double> A_fixed_value;
-    BigIRTOwnedMatrix<int> A_beta_row;
     BigIRTOwnedMatrix<double> A_pred;
     BigIRTOwnedVector<int> A_signed;
     BigIRTOwnedVector<int> B_ref;
     BigIRTOwnedVector<double> B_fixed_value;
-    BigIRTOwnedVector<int> B_beta_row;
     BigIRTOwnedMatrix<double> B_pred;
     BigIRTOwnedVector<int> C_ref;
     BigIRTOwnedVector<double> C_fixed_value;
-    BigIRTOwnedVector<int> C_beta_row;
     BigIRTOwnedMatrix<double> C_pred;
     BigIRTOwnedVector<int> D_ref;
     BigIRTOwnedVector<double> D_fixed_value;
-    BigIRTOwnedVector<int> D_beta_row;
     BigIRTOwnedMatrix<double> D_pred;
     BigIRTOwnedMatrix<double> Abilitybeta;
     BigIRTOwnedVector<double> invspApars;
@@ -1671,20 +1633,16 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::NumericMatrix fixed_ability_value,
       Rcpp::IntegerMatrix A_ref,
       Rcpp::NumericMatrix A_fixed_value,
-      Rcpp::IntegerMatrix A_beta_row,
       Rcpp::NumericMatrix A_pred,
       Rcpp::IntegerVector A_signed,
       Rcpp::IntegerVector B_ref,
       Rcpp::NumericVector B_fixed_value,
-      Rcpp::IntegerVector B_beta_row,
       Rcpp::NumericMatrix B_pred,
       Rcpp::IntegerVector C_ref,
       Rcpp::NumericVector C_fixed_value,
-      Rcpp::IntegerVector C_beta_row,
       Rcpp::NumericMatrix C_pred,
       Rcpp::IntegerVector D_ref,
       Rcpp::NumericVector D_fixed_value,
-      Rcpp::IntegerVector D_beta_row,
       Rcpp::NumericMatrix D_pred,
       Rcpp::NumericMatrix Abilitybeta,
       Rcpp::NumericVector invspApars,
@@ -1716,11 +1674,11 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::NumericVector covariance)
       : obs_by_subj(obs_by_subj), score(score), theta_init(theta_init), person_pred(person_pred),
         fixed_ability(fixed_ability), fixed_ability_value(fixed_ability_value),
-        A_ref(A_ref), A_fixed_value(A_fixed_value), A_beta_row(A_beta_row), A_pred(A_pred),
+        A_ref(A_ref), A_fixed_value(A_fixed_value), A_pred(A_pred),
         A_signed(A_signed),
-        B_ref(B_ref), B_fixed_value(B_fixed_value), B_beta_row(B_beta_row), B_pred(B_pred),
-        C_ref(C_ref), C_fixed_value(C_fixed_value), C_beta_row(C_beta_row), C_pred(C_pred),
-        D_ref(D_ref), D_fixed_value(D_fixed_value), D_beta_row(D_beta_row), D_pred(D_pred),
+        B_ref(B_ref), B_fixed_value(B_fixed_value), B_pred(B_pred),
+        C_ref(C_ref), C_fixed_value(C_fixed_value), C_pred(C_pred),
+        D_ref(D_ref), D_fixed_value(D_fixed_value), D_pred(D_pred),
         Abilitybeta(Abilitybeta), invspApars(invspApars), invspAbeta(invspAbeta),
         Bpars(Bpars), Bbeta(Bbeta), logitCpars(logitCpars), logitCbeta(logitCbeta),
         logitDpars(logitDpars), logitDbeta(logitDbeta), prior_mean(prior_mean),
@@ -2085,10 +2043,10 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
 
   BigIRTLaplacePersonBlockWorker worker(
     obs_by_subj, score, theta_init, person_pred, fixed_ability, fixed_ability_value,
-    A_ref, A_fixed_value, A_beta_row, A_pred, A_signed,
-    B_ref, B_fixed_value, B_beta_row, B_pred,
-    C_ref, C_fixed_value, C_beta_row, C_pred,
-    D_ref, D_fixed_value, D_beta_row, D_pred,
+    A_ref, A_fixed_value, A_pred, A_signed,
+    B_ref, B_fixed_value, B_pred,
+    C_ref, C_fixed_value, C_pred,
+    D_ref, D_fixed_value, D_pred,
     Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
     prior_mean, prior_precision, free_mask, K, jitter, max_attempts, max_iter, tol,
     keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, clipped, objective, covariance
@@ -2152,20 +2110,16 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
     SEXP fixed_ability_valueSEXP,
     SEXP A_refSEXP,
     SEXP A_fixed_valueSEXP,
-    SEXP A_beta_rowSEXP,
     SEXP A_predSEXP,
     SEXP A_signedSEXP,
     SEXP B_refSEXP,
     SEXP B_fixed_valueSEXP,
-    SEXP B_beta_rowSEXP,
     SEXP B_predSEXP,
     SEXP C_refSEXP,
     SEXP C_fixed_valueSEXP,
-    SEXP C_beta_rowSEXP,
     SEXP C_predSEXP,
     SEXP D_refSEXP,
     SEXP D_fixed_valueSEXP,
-    SEXP D_beta_rowSEXP,
     SEXP D_predSEXP,
     SEXP AbilitybetaSEXP,
     SEXP invspAparsSEXP,
@@ -2193,10 +2147,10 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
   Rcpp::List posterior = Rcpp::as<Rcpp::List>(_bigIRT_laplace_person_step_block_cpp_impl(
     idSEXP, scoreSEXP, theta_initSEXP, person_predSEXP,
     fixed_abilitySEXP, fixed_ability_valueSEXP,
-    A_refSEXP, A_fixed_valueSEXP, A_beta_rowSEXP, A_predSEXP, A_signedSEXP,
-    B_refSEXP, B_fixed_valueSEXP, B_beta_rowSEXP, B_predSEXP,
-    C_refSEXP, C_fixed_valueSEXP, C_beta_rowSEXP, C_predSEXP,
-    D_refSEXP, D_fixed_valueSEXP, D_beta_rowSEXP, D_predSEXP,
+    A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP,
+    B_refSEXP, B_fixed_valueSEXP, B_predSEXP,
+    C_refSEXP, C_fixed_valueSEXP, C_predSEXP,
+    D_refSEXP, D_fixed_valueSEXP, D_predSEXP,
     AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP,
     logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP,
     prior_meanSEXP, prior_precisionSEXP, free_maskSEXP,
@@ -2224,10 +2178,10 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
 
   Rcpp::List item_fg = Rcpp::as<Rcpp::List>(_bigIRT_laplace_item_block_objective_cpp_impl(
     idSEXP, scoreSEXP, row_ability,
-    A_refSEXP, A_fixed_valueSEXP, A_beta_rowSEXP, A_predSEXP, A_signedSEXP,
-    B_refSEXP, B_fixed_valueSEXP, B_beta_rowSEXP, B_predSEXP,
-    C_refSEXP, C_fixed_valueSEXP, C_beta_rowSEXP, C_predSEXP,
-    D_refSEXP, D_fixed_valueSEXP, D_beta_rowSEXP, D_predSEXP,
+    A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP,
+    B_refSEXP, B_fixed_valueSEXP, B_predSEXP,
+    C_refSEXP, C_fixed_valueSEXP, C_predSEXP,
+    D_refSEXP, D_fixed_valueSEXP, D_predSEXP,
     invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP,
     logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP,
     prior_precisionSEXP, jitterSEXP, max_attemptsSEXP,
