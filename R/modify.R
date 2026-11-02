@@ -221,7 +221,7 @@ bigIRT_modify_asymptotes <- function(fit, sc, sides = c("lower", "upper"), minN 
 ## one side than the other. Returns item, n, LM, df, p, the one-step gammas,
 ## and dP: the largest change they make in the probability of a correct
 ## response over t in [-2.5, 2.5] along the item's fitted curve.
-bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L){
+bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L, repeat_cov = TRUE){
   st <- bigIRT_score_setup(fit, cores = cores)
   sdat <- st$sdat; K <- st$K
   slots <- bigIRT_score_free_slots(sdat)
