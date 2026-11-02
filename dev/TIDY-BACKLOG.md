@@ -79,16 +79,49 @@ Removed:
 - File-level NOT_CRAN guards became top-level or per-test skip_on_cran().
   CRAN mode now reports 81 skips and no empty tests.
 
-Still open after round three:
-- The testthat edition is still 2. Edition 3 would change expect_equal
-  semantics and deprecate expect_equivalent, which is used throughout.
-- The direct_block_fg nested-guard longjmp.
+### Fourth round (branch `structure`, 2026-11-02, "do the still open too")
+
+Every item gives bit-identical results on the seven golden fits.
+
+- The fitIRT status is decided once (bigIRT_fit_status_finalise) and
+  reported once (bigIRT_fit_status_warnings).
+- bigIRT_laplace_context() is the one context constructor. The objective
+  builds one kernel-argument list per evaluation.
+- The direct_block_fg longjmp is fixed: the person step and the item block
+  are static C++ functions, with a thin guarded wrapper for R where R calls
+  them.
+- src/bigirt_common.h holds inv_logit, softplus, the clamp, the loading
+  link and the R-array view.
+- optimize_direct is now an evaluator environment, bigIRT_laplace_polish and
+  bigIRT_laplace_refine, with no `<<-`.
+- File splits, verified as pure moves by a multiset of deparsed top-level
+  expressions:
+  - laplaceBackend.R gave up laplaceLayout.R, laplaceFit.R and laplaceEB.R.
+  - fitIRT.R gave up links.R, normalise.R, compare.R and fitMethods.R, and
+    dropPerfectScores went to prepare.R.
+  - scoreTest.R and improveModel.R came out of scores.R and modify.R.
+- testthat edition 3:
+  - expect_equivalent became expect_equal(ignore_attr = TRUE), and
+    check.attributes became ignore_attr.
+  - `tol =` became `tolerance =`. Under 3e, `tolerance` comes after `...`,
+    so `tol` would have been ignored and the comparison run at 1.5e-8.
+  - The `scale = 1` absolute comparisons use a helper,
+    expect_equal_abs(). 3e drops `scale` with only a warning, which would
+    have made them relative.
+  - Under 3e, `x <- expect_warning(f())` gives x the warning, not f()'s
+    value. The three such calls became `expect_warning(x <- f())`.
+  - 2e's compare.numeric also passed any pair whose elements all differed
+    by less than `tolerance` in absolute terms, whatever the relative
+    difference. Seven recovery checks depended on that fallback: on main's
+    build as on this branch, each passes under 2e and fails under 3e. They
+    now state the absolute bound they were enforcing, expect_within().
+    The fits themselves were unchanged.
+
+Still open after round four:
 - Partial clipping at K > 1 is still the documented approximation.
-- One context constructor and one kernel-argument bundle.
-- The refinement controller still lives inside optimize_direct.
-- The fitIRT status logic still assembles its result twice.
-- The large R files are not yet split into smaller ones.
-- The shared C++ headers are not written yet.
+- fitIRT() itself is still about 860 lines.
+- The B/A/C/D parameter-block table (C) and the hidden options (D) are as
+  listed below.
 
 Still open after round two (as below unless struck, and above):
 - The `*_beta_row` arrays are passed to every kernel and never read. They

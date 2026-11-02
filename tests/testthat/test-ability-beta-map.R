@@ -1,5 +1,5 @@
 ## abilityBetaMap: person-predictor coefficients shared across dimensions or
-## held at zero on one (R/laplaceBackend.R, bigIRT_beta_*).
+## held at zero on one (R/laplaceLayout.R, bigIRT_beta_*).
 ##
 ## The map changes which coefficients the optimiser carries, so every path
 ## that assembles their gradient is checked against central differences, at

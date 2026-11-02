@@ -56,15 +56,15 @@ test_that("itemPreds1PL", {
   ## correct. A tolerance of .05 passes three of those five, which makes it a
   ## test of the seed. This bound still catches a sign flip or a gross scaling
   ## error, and it matches the calibration the AStd check below already uses.
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     c(BpredBetaStd),
     c(fit$covariateEffects$BStd),
-    tol=.2)
+    tolerance = .2, ignore_attr = TRUE)
 
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     c(ApredBetaStd),
     c(fit$covariateEffects$AStd),
-    tol=.35)
+    tolerance = .35, ignore_attr = TRUE)
 })
 
 
@@ -112,15 +112,8 @@ test_that("itemPreds2PL", {
   # abline(0,1)
 
 
-  testthat::expect_equivalent(
-    c(fit$pars$Bbeta),
-    c(predBeta),
-    tol=.05)
-
-  testthat::expect_equivalent(
-    c(fit$pars$Abeta),
-    c(predBeta),
-    tol=.1)
+  expect_within(c(fit$pars$Bbeta), c(predBeta), tolerance = .05)
+  expect_within(c(fit$pars$Abeta), c(predBeta), tolerance = .1)
 })
 
 

@@ -21,20 +21,20 @@ test_that("looSimple", {
 
   # plot(fit$pars$p, fit2$pars$p)
 
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     exp((sum(log(fit2$pars$p[-trainingSet]))-(-fit2$optim$logLik))/fit$prepared$Nobs),
     exp(fit$optim$logLik/fit$prepared$Nobs),
-    tol=1e-4)
+    tolerance = 1e-4, ignore_attr = TRUE)
 
 
   #parallel check
   fit <- fitIRT(dat$dat,cores=2,pl=1,verbose=0,priors=T,marginalApprox = "map",ebayes=TRUE)
   fit2 <- fitIRT(dat$dat,cores=2,pl=1,verbose=0,priors=T,trainingRows = trainingSet,marginalApprox = "map",ebayes=TRUE)
 
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     exp((sum(log(fit2$pars$p[-trainingSet]))-(-fit2$optim$logLik))/fit$prepared$Nobs),
     exp(fit$optim$logLik/fit$prepared$Nobs),
-    tol=1e-4)
+    tolerance = 1e-4, ignore_attr = TRUE)
 
 
 

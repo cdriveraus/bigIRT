@@ -267,6 +267,12 @@ No compatibility shims; each fails loudly on old calls.
   stability criteria and streaks, `recent*`).
 * `vignettes/laplace-objective.Rmd`, written for the withdrawn alternating
   backend, moved to `dev/`.
+* `laplaceStatus$initialized_from` says what the fit started from,
+  `"prior"` or `"startFrom"` (it read `"prior_anchored"` even under
+  `startFrom`). `direct_objective` (always `TRUE`) and the aliases
+  `strict_convergence` and `frozen_effects` are gone; use `converged` and
+  `beta_frozen`.
+* The tests run under testthat's third edition.
 
 ## Performance and internals (November 2026)
 
@@ -284,6 +290,32 @@ No compatibility shims; each fails loudly on old calls.
 * Tests that need `NOT_CRAN` skip with `skip_on_cran()` instead of sitting
   inside a file-level `if (NOT_CRAN)`, which in CRAN mode defined nothing and
   reported nothing (42 "empty tests"). Needs testthat >= 3.0.
+* The convergence status is decided once, where it is built, and only then
+  reported. It used to be revised some 400 lines later, after the
+  certificate's warning had already gone out under the earlier reason.
+* One constructor builds the evaluation context everywhere
+  (`bigIRT_laplace_context()`). The four hand-built copies disagreed about
+  the correlation parameterisation's default. Inside the objective the 30
+  arguments shared by the four native kernels are one list per evaluation.
+* `direct_block_fg` calls the person step and the item block as plain C++
+  functions. As guarded R entry points, an error in either became an R
+  longjmp out of the caller, skipping its destructors.
+* `src/bigirt_common.h` holds what every kernel shares: one inverse logit,
+  softplus, probability clamp, loading link and R-array view, where there
+  were five inverse logits, four softplus functions and four identical view
+  structs.
+* `bigIRT_laplace_optimize_direct()` (600 lines, with closures sharing state
+  through `<<-`) is an evaluator object, a polish function and the
+  refinement controller (`bigIRT_laplace_refine()`). No `<<-` is left in
+  them.
+* The four largest R files are split by topic, as pure moves:
+  `laplaceLayout.R`, `laplaceFit.R` and `laplaceEB.R` out of
+  `laplaceBackend.R`; `links.R`, `normalise.R`, `compare.R` and
+  `fitMethods.R` out of `fitIRT.R`; `scoreTest.R` out of `scores.R`;
+  `improveModel.R` out of `modify.R`.
+* Every change in this list gives results identical to the last bit on
+  seven reference fits (2PL, 3PL, 4PL, and 2-D fits with covariates, fixed
+  abilities, signed loadings and an estimated correlation).
 
 ## Fixes
 

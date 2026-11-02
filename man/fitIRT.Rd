@@ -351,10 +351,10 @@ response vectors, fixed-value maps and prior hyperparameters.}
 \item{\code{backend}}{\code{"laplace"} or \code{"map"}.}
 }
 
-The frozen-effect flags, \code{beta_frozen} and its alias
-\code{frozen_effects}, are TRUE only when \code{personPreds} were supplied
-\emph{and} their ability coefficients were held out of the optimised
-parameter vector. Both estimators always estimate them, so these read
+The frozen-effect flag, \code{beta_frozen}, is TRUE only when
+\code{personPreds} were supplied \emph{and} their ability coefficients
+were held out of the optimised parameter vector (an all-zero
+\code{abilityBetaMap} does this). Both estimators otherwise estimate them, so it reads
 FALSE on any fit that has person predictors; a fit with none reports FALSE
 too, because there is nothing that could be frozen. (Before this was
 corrected the flag was set from the presence of person predictors alone,

@@ -370,3 +370,79 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
     restore_input_row_order = restore_input_row_order,
     apply_fit_dimnames = apply_fit_dimnames)
 }
+
+#' Drop subjects and items with all perfect scores
+#'
+#' This function drops variables/items and subjects that have all perfect scores (either all 0's or all 1's) in a data table.
+#'
+#' @param dat The input data table
+#' @param scoreref. The column name of the score variable in \code{dat}
+#' @param itemref. The column name of the item variable in \code{dat}
+#' @param idref. The column name of the id variable in \code{dat}
+#' @param tol. Tolerance level for checking perfect scores -- .01 would drop subjects with less than 1% correct or incorrect
+#' @param trainref. Optional name of a 0/1 column marking training rows. When
+#'   given, whether a person or item is perfect is decided from its training
+#'   rows only, and all its rows (held-out ones too) are dropped; a person or
+#'   item with no training rows is kept. \code{fitIRT} passes its
+#'   \code{trainingRows} this way, so held-out responses never decide who is
+#'   fitted.
+#'
+#' @return The input data table (\code{dat}) without variables/items and subjects with all perfect scores.
+#'
+#' @import data.table
+#' @export
+#'
+#' @examples
+#' dat <- data.table(id=c(1,1,1,2,2,2,3,3,3), Item=c('I1','I2','I3','I1','I2','I3','I1','I2','I3'),
+#'    score=c(1,0,1,0,0,0,0,1,1))
+#' print(dropPerfectScores(dat))
+## `trainref.` names a 0/1 column marking training rows; when given, the means
+## that decide what is dropped are taken over training rows only, and every
+## row (held-out ones too) of a dropped person or item goes. Until October
+## 2026 the means ran over all rows, so held-out responses decided who was
+## dropped: a person correct on every training response was kept or dropped
+## according to their held-out answers. A person or item with no training
+## rows has no mean and is kept (a whole-person holdout is predicted from the
+## prior).
+## The means are taken on plain vectors and a row mask, and the caller's table
+## is only ever subset, never written to. Until November 2026 the working
+## columns were added to it by reference before the first subset, so a direct
+## caller got `__bigIRT_counts__`, itemMean and personMean left behind in its
+## own table.
+dropPerfectScores <- function(dat,scoreref.='score',itemref.='Item',idref.='id',tol.=.001,trainref.=NULL){
+  if(!'data.table' %in% class(dat)) stop('Not a data.table!')
+  train <- if(!is.null(trainref.) && trainref. %in% names(dat)) as.logical(dat[[trainref.]]) else rep(TRUE, nrow(dat))
+  s <- as.numeric(dat[[scoreref.]])
+  item <- match(dat[[itemref.]], unique(dat[[itemref.]]))
+  id <- match(dat[[idref.]], unique(dat[[idref.]]))
+  extreme <- function(m) !is.na(m) & (abs(m - .5) + tol.) >= .5
+  ## Mean training score of each group over the rows still kept; NA for a
+  ## group with no such rows (and, as before, for one with a missing score).
+  group_mean <- function(g, keep){
+    w <- keep & train
+    tot <- n <- numeric(max(g, 0L))
+    if(any(w)){
+      agg <- rowsum(cbind(s[w], 1), g[w])
+      at <- as.integer(rownames(agg))
+      tot[at] <- agg[, 1]; n[at] <- agg[, 2]
+    }
+    ifelse(n > 0, tot / pmax(n, 1), NA_real_)
+  }
+
+  keep <- rep(TRUE, length(s))
+  repeat{
+    dropping <- FALSE
+    bad <- keep & extreme(group_mean(item, keep))[item]
+    if(any(bad)){
+      warning('Dropping items with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    bad <- keep & extreme(group_mean(id, keep))[id]
+    if(any(bad)){
+      warning('Dropping subjects with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    if(!dropping) break
+  }
+  if(all(keep)) dat else dat[keep]
+}

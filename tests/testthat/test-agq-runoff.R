@@ -1,5 +1,5 @@
 ## The quadrature refinement must not walk an item out along its own ray
-## (R/laplaceBackend.R, "Quadrature refinement").
+## (R/laplaceFit.R, bigIRT_laplace_refine).
 ##
 ## Held nodes are a fixed discrete ability distribution away from where they
 ## were placed, and an item made a step between two of them fits it better

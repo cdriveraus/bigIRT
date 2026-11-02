@@ -71,72 +71,22 @@
 #include <cmath>
 #include <algorithm>
 #include "bigirt_obsindex.h"
+#include "bigirt_common.h"
 #include "bigirt_item_blocks.h"
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
 namespace {
 
-inline double agq_inv_logit(const double x) {
-  if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
-  const double z = std::exp(x); return z / (1.0 + z);
-}
-inline double agq_softplus(const double x) {
-  return x > 0.0 ? x + std::log1p(std::exp(-x)) : std::log1p(std::exp(x));
-}
-
-// A read-only view of an R array, or an owned copy when R handed over a
-// different storage type (a view of a coerced temporary would dangle). Views
-// are taken on the main thread at the .Call boundary; the array outlives the
-// call. See BigIRTOwnedVector in laplace_backend.cpp for why not copies.
-template <typename T>
-struct AgqVec {
-  std::shared_ptr< std::vector<T> > v;
-  const T* p = nullptr;
-  std::size_t len = 0;
-  int nr = 0, nc = 0;
-  AgqVec() : v(std::make_shared< std::vector<T> >()) {}
-  inline const T& operator[](std::size_t i) const { return p[i]; }
-  inline const T& operator()(int i, int j) const {
-    return p[static_cast<std::size_t>(i) + static_cast<std::size_t>(nr) * static_cast<std::size_t>(j)];
-  }
-  inline std::size_t count() const { return len; }
-  inline int size() const { return static_cast<int>(len); }
-};
-inline AgqVec<double> AgqVec_d(SEXP x) {
-  AgqVec<double> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == REALSXP) { if (o.len) o.p = REAL(x); }
-  else { Rcpp::NumericVector r(x); o.v = std::make_shared< std::vector<double> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-inline AgqVec<int> AgqVec_i(SEXP x) {
-  AgqVec<int> o;
-  o.len = static_cast<std::size_t>(Rf_xlength(x));
-  o.nr = Rf_isMatrix(x) ? Rf_nrows(x) : static_cast<int>(o.len);
-  o.nc = Rf_isMatrix(x) ? Rf_ncols(x) : 1;
-  if (o.nr == 0) o.nc = 0;
-  if (TYPEOF(x) == INTSXP) { if (o.len) o.p = INTEGER(x); }
-  else if (TYPEOF(x) == LGLSXP) { if (o.len) o.p = LOGICAL(x); }
-  else { Rcpp::IntegerVector r(x); o.v = std::make_shared< std::vector<int> >(r.begin(), r.end());
-    o.p = o.v->data(); }
-  return o;
-}
-
 // Log-likelihood of one response and its derivatives with respect to the
 // linear predictor and the two asymptotes; the probability is clamped exactly
 // as the Laplace kernels clamp it, so the two objectives agree at a node.
 struct AgqRow { double ll, g_eta, g_c, g_d; };
 inline AgqRow agq_row(const double y, const double eta, const double c, const double d) {
-  const double g = agq_inv_logit(eta);
+  const double g = bigirt_inv_logit(eta);
   const double u = d - c;
   double p = c + u * g;
-  if (p < 1e-12) p = 1e-12;
-  if (p > 1.0 - 1e-12) p = 1.0 - 1e-12;
+  p = bigirt_clamp_prob(p);
   const double r = std::max(p * (1.0 - p), 1e-12);
   const double coeff = (y - p) / r;
   AgqRow out;
@@ -152,11 +102,10 @@ inline AgqRow agq_row(const double y, const double eta, const double c, const do
 // derivatives in eta, d/deta [(y - P) P' / (P(1 - P))]. In the 2PL this is
 // -P(1 - P), without y. Used by the group-variance scores below.
 inline double agq_row_h(const double y, const double eta, const double c, const double d) {
-  const double g = agq_inv_logit(eta);
+  const double g = bigirt_inv_logit(eta);
   const double u = d - c;
   double p = c + u * g;
-  if (p < 1e-12) p = 1e-12;
-  if (p > 1.0 - 1e-12) p = 1.0 - 1e-12;
+  p = bigirt_clamp_prob(p);
   const double r = std::max(p * (1.0 - p), 1e-12);
   const double p1 = u * g * (1.0 - g);
   const double p2 = p1 * (1.0 - 2.0 * g);
@@ -189,27 +138,27 @@ struct AgqRule {
 
 struct AgqWorker : public RcppParallel::Worker {
   const BigIRTObsIndex& obs_by_subj;
-  AgqVec<int> score;
-  AgqVec<double> theta_mode, precision, person_pred;
-  AgqVec<int> fixed_ability;
-  AgqVec<double> fixed_ability_value;
-  AgqVec<int> A_ref;
-  AgqVec<double> A_fixed_value, A_pred;
+  BigIRTView<int> score;
+  BigIRTView<double> theta_mode, precision, person_pred;
+  BigIRTView<int> fixed_ability;
+  BigIRTView<double> fixed_ability_value;
+  BigIRTView<int> A_ref;
+  BigIRTView<double> A_fixed_value, A_pred;
   // 1 where a free loading takes the identity link rather than softplus
   // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
-  AgqVec<int> A_signed;
-  AgqVec<int> B_ref, C_ref, D_ref;
-  AgqVec<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;
-  AgqVec<double> Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta;
-  AgqVec<double> prior_mean, prior_precision;
-  AgqVec<int> free_mask;
+  BigIRTView<int> A_signed;
+  BigIRTView<int> B_ref, C_ref, D_ref;
+  BigIRTView<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;
+  BigIRTView<double> Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta;
+  BigIRTView<double> prior_mean, prior_precision;
+  BigIRTView<int> free_mask;
   const std::vector<AgqRule>& rules;   // indexed by the number of free dimensions
   const int K, P;
   const bool want_person;
   // Item blocks of the Hessian (see the header): item of each row (1-based,
   // 0 skips the row), S = K + 3 slots an item, and E columns with its
   // covariate coefficients (src/bigirt_item_blocks.h).
-  AgqVec<int> block_items;
+  BigIRTView<int> block_items;
   int n_items = 0, S_slots = 0;
   BigirtBlockLayout bl;
   std::vector<double> blk;
@@ -228,15 +177,15 @@ struct AgqWorker : public RcppParallel::Worker {
   // posterior, the objective and the gradient, but still scored, with the
   // nodes reweighted by the row's own likelihood: each held-out row is scored
   // as if it were the person's only response beyond the rest. That is
-  // purification's anchoring (R/scores.R) in one pass.
-  AgqVec<int> row_hold;
+  // purification's anchoring (R/scoreTest.R) in one pass.
+  BigIRTView<int> row_hold;
   // Group-variance scores (modificationTests(), R/modify.R), on request: rows
   // labelled 1..vc_n by `vc_group` (0 for none) form candidate sets that may
   // share a person effect u ~ N(0, tau^2) in their linear predictors. Each
   // person's score in tau^2 at zero is 1/2 E[(sum_set g)^2 + sum_set h] over
   // the posterior, g and h the rows' first and second derivatives in eta
   // (Lin, 1997); written to vc_out (N x vc_n). Held-out rows are skipped.
-  AgqVec<int> vc_group;
+  BigIRTView<int> vc_group;
   int vc_n = 0;
   double* vc_out = nullptr;
   // The same scores for every direction at once, without forming the matrix:
@@ -246,7 +195,7 @@ struct AgqWorker : public RcppParallel::Worker {
   // weight v of each row's item, Nobs x mv_m), each row's contribution to
   // (Mv) for its item: E[g_r (sum_s v_s g_s)] + v_r E[h_r], over the person's
   // rows s (mv_out, Nobs x mv_m); summed by item in R (R/modify.R).
-  AgqVec<double> mv_v;
+  BigIRTView<double> mv_v;
   double* mv_out = nullptr;
   // Item-shape scores (modificationTests(), R/modify.R), on request: for each
   // row, E[g t^p | y] for p = 1, 2, 3 over the posterior (held-out rows with
@@ -301,13 +250,13 @@ struct AgqWorker : public RcppParallel::Worker {
     blk.assign(o.blk.size(), 0.0);
   }
 
-  inline double beta_term(int obs, const AgqVec<double>& pred, const AgqVec<double>& beta, int brow) const {
+  inline double beta_term(int obs, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
     double out = 0.0;
     for (int j = 0; j < pred.nc; ++j) out += pred(obs, j) * beta(brow - 1, j);
     return out;
   }
-  inline void beta_grad(std::vector<double>& g, const AgqVec<double>& pred, const AgqVec<double>& beta,
+  inline void beta_grad(std::vector<double>& g, const BigIRTView<double>& pred, const BigIRTView<double>& beta,
                         int obs, int brow, double v) {
     if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return;
     for (int j = 0; j < pred.nc; ++j)
@@ -341,13 +290,13 @@ struct AgqWorker : public RcppParallel::Worker {
         crow[oi] = C_fixed_value[o]; cmul[oi] = 0.0;
         if (C_ref[o] > 0) {
           const int cb = logitCbeta.nr == 1 ? 1 : C_ref[o];
-          const double sg = agq_inv_logit(logitCpars[C_ref[o] - 1] + beta_term(o, C_pred, logitCbeta, cb));
+          const double sg = bigirt_inv_logit(logitCpars[C_ref[o] - 1] + beta_term(o, C_pred, logitCbeta, cb));
           crow[oi] = 0.5 * sg; cmul[oi] = 0.5 * sg * (1.0 - sg);
         }
         drow[oi] = D_fixed_value[o]; dmul[oi] = 0.0;
         if (D_ref[o] > 0) {
           const int db = logitDbeta.nr == 1 ? 1 : D_ref[o];
-          const double sg = agq_inv_logit(logitDpars[D_ref[o] - 1] + beta_term(o, D_pred, logitDbeta, db));
+          const double sg = bigirt_inv_logit(logitDpars[D_ref[o] - 1] + beta_term(o, D_pred, logitDbeta, db));
           drow[oi] = 0.5 * sg + 0.5; dmul[oi] = 0.5 * sg * (1.0 - sg);
         }
         for (int k = 0; k < K; ++k) {
@@ -355,8 +304,7 @@ struct AgqWorker : public RcppParallel::Worker {
           if (A_ref(o, k) > 0) {
             const int ab = invspAbeta.nr == 1 ? 1 : A_ref(o, k);
             const double raw = invspApars[A_ref(o, k) - 1] + beta_term(o, A_pred, invspAbeta, ab);
-            if (A_signed[A_ref(o, k) - 1] != 0) { a = raw; am = 1.0; }
-            else { a = agq_softplus(raw); am = agq_inv_logit(raw); }
+            bigirt_loading(raw, A_signed[A_ref(o, k) - 1] != 0, a, am);
           }
           arow(oi, k) = a; amul(oi, k) = am;
           double of = 0.0;
@@ -420,7 +368,7 @@ struct AgqWorker : public RcppParallel::Worker {
           const AgqRow rt = agq_row(static_cast<double>(score[o]), eta, crow[oi], drow[oi]);
           if (want_curv) buf_etav[base + oi] = eta;
           if (row_score) {
-            double pc = crow[oi] + (drow[oi] - crow[oi]) * agq_inv_logit(eta);
+            double pc = crow[oi] + (drow[oi] - crow[oi]) * bigirt_inv_logit(eta);
             buf_p[base + oi] = std::min(std::max(pc, 1e-12), 1.0 - 1e-12);
           }
           if (!(has_hold && row_hold[o] != 0)) lp += rt.ll;
@@ -664,11 +612,10 @@ struct AgqWorker : public RcppParallel::Worker {
                         std::vector<double>& sv, std::vector<double>* hv) const {
     const int SS = S_slots;
     const double y = static_cast<double>(score[o]);
-    const double g = agq_inv_logit(eta);
+    const double g = bigirt_inv_logit(eta);
     const double c = crow[oi], dd = drow[oi], u = dd - c;
     double p = c + u * g;
-    if (p < 1e-12) p = 1e-12;
-    if (p > 1.0 - 1e-12) p = 1.0 - 1e-12;
+    p = bigirt_clamp_prob(p);
     const double coeff = (y - p) / std::max(p * (1.0 - p), 1e-12);
     const double lpp = -(y / (p * p) + (1.0 - y) / ((1.0 - p) * (1.0 - p)));
     const double sp = g * (1.0 - g), spp = sp * (1.0 - 2.0 * g);
@@ -899,8 +846,8 @@ extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
     }
   }
   AgqWorker w(obs_by_subj, rules, K, P, want_person);
-  auto cp_d = [](SEXP x) { return AgqVec_d(x); };
-  auto cp_i = [](SEXP x) { return AgqVec_i(x); };
+  auto cp_d = [](SEXP x) { return bigirt_view_d(x); };
+  auto cp_i = [](SEXP x) { return bigirt_view_i(x); };
   w.score = cp_i(scoreSEXP); w.theta_mode = cp_d(theta_modeSEXP); w.precision = cp_d(precisionSEXP);
   w.person_pred = cp_d(person_predSEXP); w.fixed_ability = cp_i(fixed_abilitySEXP);
   w.fixed_ability_value = cp_d(fixed_ability_valueSEXP);
@@ -955,19 +902,19 @@ extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
   Rcpp::NumericMatrix row_scores(row_out >= 1 ? Nobs : 0, row_out >= 1 ? ns_out + 2 : 0);
   Rcpp::NumericMatrix row_info(row_out >= 2 ? Nobs : 0, row_out >= 2 ? ns_out * (ns_out + 1) / 2 : 0);
   if (row_out >= 1) w.row_score = row_scores.begin();
-  w.row_hold = AgqVec_i(row_holdSEXP);
+  w.row_hold = bigirt_view_i(row_holdSEXP);
   if (w.row_hold.count() > 0 && (row_out < 1 || static_cast<int>(w.row_hold.count()) != Nobs))
     Rcpp::stop("AGQ: row_hold needs per-response output and one entry per row.");
   if (row_out >= 2 && ns_out > 0) w.row_info = row_info.begin();
   // Group-variance scores: a set label per row (0 none, 1..vc_n), N x vc_n out.
-  w.vc_group = AgqVec_i(vc_groupSEXP);
+  w.vc_group = bigirt_view_i(vc_groupSEXP);
   w.vc_n = Rcpp::as<int>(vc_nSEXP);
   if (w.vc_n > 0 && static_cast<int>(w.vc_group.count()) != Nobs)
     Rcpp::stop("AGQ: vc_group needs one entry per row.");
   Rcpp::NumericMatrix vc_scores(w.vc_n > 0 ? N : 0, std::max(w.vc_n, 0));
   if (w.vc_n > 0) w.vc_out = vc_scores.begin();
   // Residual-covariance products: row weights Nobs x m (0 x 0 for none).
-  w.mv_v = AgqVec_d(mv_vSEXP);
+  w.mv_v = bigirt_view_d(mv_vSEXP);
   if (w.mv_v.nr == 0) w.mv_v.nc = 0;
   if (w.mv_v.nc > 0 && w.mv_v.nr != Nobs) Rcpp::stop("AGQ: mv_v needs one row per response.");
   Rcpp::NumericMatrix mv_res(w.mv_v.nc > 0 ? Nobs : 0, w.mv_v.nc);

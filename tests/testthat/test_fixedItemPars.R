@@ -47,11 +47,11 @@ test_that("fixedItemPars", {
   p=checkP(fit)
 
   #check that output pars give same likelihood as computed likelihood
-  testthat::expect_equivalent(0, sum(p^2- fit$pars$p^2),tol=1e-8)
-  testthat::expect_equivalent(0, sum(pis^2- fitis$pars$p^2),tol=1e-8)
+  testthat::expect_equal(0, sum(p^2- fit$pars$p^2),tolerance = 1e-8, ignore_attr = TRUE)
+  testthat::expect_equal(0, sum(pis^2- fitis$pars$p^2),tolerance = 1e-8, ignore_attr = TRUE)
 
   #and that item specific betas give similar likelihood to non specific betas
-  testthat::expect_equivalent(0, mean(fitis$pars$p^2 - fit$pars$p^2),tol=1e-1)
+  testthat::expect_equal(0, mean(fitis$pars$p^2 - fit$pars$p^2),tolerance = 1e-1, ignore_attr = TRUE)
 
   # o=order(abs(p-pis),decreasing = T)
   #
@@ -72,9 +72,9 @@ test_that("fixedItemPars", {
 
   #check correlation between B and item preds
   corrs=round(cor(cbind(fit$pars$B,fitis$pars$B,dat$B, dat$dat[!duplicated(Item),itemPreds,with=FALSE])),2)
-  testthat::expect_equivalent(corrs[4:6,1],corrs[4:6,2],tol=.03)
+  testthat::expect_equal(corrs[4:6,1],corrs[4:6,2],tolerance = .03, ignore_attr = TRUE)
   #and between data
-  testthat::expect_equivalent(corrs[4:6,1],corrs[4:6,3],tol=.03)
+  testthat::expect_equal(corrs[4:6,1],corrs[4:6,3],tolerance = .03, ignore_attr = TRUE)
 
   #check correlation between A and item preds, against the data for each fit.
   ## Not shared against item-specific: under empirical Bayes those are two
@@ -83,21 +83,21 @@ test_that("fixedItemPars", {
   ## item-specific .08 .36 -.37; without empirical Bayes both match the old
   ## Stan fits to two decimals.
   corrs=round(cor(cbind(fit$pars$A,fitis$pars$A,dat$A, dat$dat[!duplicated(Item),itemPreds,with=FALSE])),2)
-  testthat::expect_equivalent(corrs[4:6,1],corrs[4:6,3],tol=.1)
-  testthat::expect_equivalent(corrs[4:6,2],corrs[4:6,3],tol=.1)
+  expect_within(corrs[4:6,1], corrs[4:6,3], tolerance = .1)
+  expect_within(corrs[4:6,2], corrs[4:6,3], tolerance = .1)
 
   #check regression weights between true and estimated
 
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     fit$pars$Bbeta,
     c(predBeta),
-    tol=.2)
+    tolerance = .2, ignore_attr = TRUE)
 
   if(F){ #doesn't work for unique item betas-- rely on correlations instead
-  testthat::expect_equivalent(
+  testthat::expect_equal(
     apply(fitis$pars$Bbeta,2,mean),
     c(predBeta),
-    tol=.1)
+    tolerance = .1, ignore_attr = TRUE)
   }
 
   #check pars between true and estimated
@@ -115,14 +115,14 @@ test_that("fixedItemPars", {
   testthat::expect_lt(rmseB(fit$pars$B,   c(dat$B)), .15)
   testthat::expect_lt(rmseB(fitis$pars$B, c(dat$B)), .15)
 
-  testthat::expect_equivalent(fit$pars$A, c(dat$A),  tol=.3)
-  testthat::expect_equivalent(fitis$pars$A, c(dat$A),  tol=.3)
+  testthat::expect_equal(fit$pars$A, c(dat$A),  tolerance = .3, ignore_attr = TRUE)
+  testthat::expect_equal(fitis$pars$A, c(dat$A),  tolerance = .3, ignore_attr = TRUE)
 
-  testthat::expect_equivalent(0, mean(fit$pars$B^2- c(dat$B)^2),  tol=.02)
-  testthat::expect_equivalent(0, mean(fitis$pars$B^2- c(dat$B)^2),  tol=.02)
+  testthat::expect_equal(0, mean(fit$pars$B^2- c(dat$B)^2),  tolerance = .02, ignore_attr = TRUE)
+  testthat::expect_equal(0, mean(fitis$pars$B^2- c(dat$B)^2),  tolerance = .02, ignore_attr = TRUE)
 
-  testthat::expect_equivalent(0, mean(fit$pars$A^2- c(dat$A)^2),  tol=.01)
-  testthat::expect_equivalent(0, mean(fitis$pars$A^2- c(dat$A)^2),  tol=.01)
+  testthat::expect_equal(0, mean(fit$pars$A^2- c(dat$A)^2),  tolerance = .01, ignore_attr = TRUE)
+  testthat::expect_equal(0, mean(fitis$pars$A^2- c(dat$A)^2),  tolerance = .01, ignore_attr = TRUE)
 })
 
 

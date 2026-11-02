@@ -35,7 +35,7 @@ test_that("a fit that moves Abilitybeta off its start does not report frozen eff
   expect_gt(abs(beta - 0), 0.3)
 
   expect_false(isTRUE(fit$laplaceStatus$beta_frozen))
-  expect_false(isTRUE(fit$laplaceStatus$frozen_effects))
+  expect_false(isTRUE(fit$laplaceStatus$beta_frozen))
   expect_false(any(grepl("held fixed", capture.output(print(fit)), fixed = TRUE)))
 })
 

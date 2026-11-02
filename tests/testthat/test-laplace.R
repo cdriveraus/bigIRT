@@ -122,7 +122,7 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
     loadingSparsity = 0.4
   )
 
-  fit <- expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+  expect_warning(fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
     control = irtControl(maxIter = 3)), "iteration limit")
 
@@ -134,9 +134,12 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
   ## status$reason == "stability_patience", which no code path sets, so it
   ## was always FALSE and has been removed (R/fitIRT.R) rather than kept as a
   ## field that can never be informative.
-  expect_true(all(c("strict_convergence", "iteration_limit",
-    "person_mode_failures", "numerical_failure", "frozen_effects",
-    "covariance_retained") %in% names(fit$laplaceStatus)))
+  expect_true(all(c("converged", "iteration_limit",
+    "person_mode_failures", "numerical_failure", "beta_frozen",
+    "covariance_retained", "stalled") %in% names(fit$laplaceStatus)))
+  ## (strict_convergence and frozen_effects were aliases of converged and
+  ## beta_frozen, and direct_objective was always TRUE; removed November 2026.)
+  expect_false(any(c("strict_convergence", "frozen_effects", "direct_objective") %in% names(fit$laplaceStatus)))
   expect_match(paste(capture.output(print(fit)), collapse = "\n"), "Laplace")
   expect_s3_class(summary(fit), "summary.bigIRT_fit")
   expect_true(is.matrix(fit$pars$A))
@@ -159,12 +162,12 @@ test_that("laplace reports the iteration limit it stopped at", {
     loadingSparsity = 0.5
   )
 
-  fit <- expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+  expect_warning(fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
     control = irtControl(maxIter = 1)), "iteration limit")
 
   expect_true(is.list(fit$personPosterior))
-  expect_identical(fit$laplaceStatus$initialized_from, "prior_anchored")
+  expect_identical(fit$laplaceStatus$initialized_from, "prior")
   expect_true(isTRUE(fit$laplaceStatus$iteration_limit))
 })
 
@@ -186,8 +189,7 @@ test_that("laplace returns posterior outputs", {
   expect_true(is.list(fit$personPosterior))
   expect_true(all(c("mode", "precision", "precision_chol", "logdet_precision") %in% names(fit$personPosterior)))
   expect_true(all(is.finite(fit$pars$A)))
-  expect_identical(fit$laplaceStatus$initialized_from, "prior_anchored")
-  expect_true(isTRUE(fit$laplaceStatus$direct_objective))
+  expect_identical(fit$laplaceStatus$initialized_from, "prior")
   ## approximate_gradient is gone, not FALSE: the direct-Laplace item gradient
   ## is exact now (CLAUDE.md, "The Laplace curvature, and the gradient test
   ## that proved nothing"), so there is no longer a fact for the field to

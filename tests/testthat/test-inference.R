@@ -461,7 +461,7 @@ test_that("the latent correlation is recovered rather than saturating", {
     est <- as.matrix(f$abilityPrior$corr)[1, 2]
     emp <- stats::cor(s$Ability[, 1], s$Ability[, 2])
     expect_lt(est, 0.999, label = sprintf("rho %.1f not saturated", rho))
-    expect_equal(est, emp, tolerance = 0.08,
+    expect_within(est, emp, tolerance = 0.08,
       info = sprintf("rho %.1f: estimated %.4f, sample %.4f", rho, est, emp))
   }
 })
