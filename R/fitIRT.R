@@ -2303,6 +2303,19 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     fixedAbilityMean=as.integer(!'Ability' %in% estMeans & !'ability' %in% estMeans),
     originalRow=array(as.integer(dat[["__bigIRT_input_row__"]]))
   )
+  ## estMeans was matched by %in% and never checked, so a misspelt entry
+  ## silently held that mean fixed, and the unidentified pair the docs warn
+  ## about was accepted.
+  bad_means <- setdiff(estMeans, c("A", "B", "C", "D", "Ability", "ability"))
+  if(length(bad_means))
+    stop("estMeans takes 'A', 'B', 'C', 'D' and 'ability'; not ",
+      paste0("'", bad_means, "'", collapse = ", "), ".", call. = FALSE)
+  if(sdat$fixedAbilityMean == 0L && sdat$fixedBMean == 0L &&
+     all(is.na(itemSetup$B)) && !any(sdat$fixedAbilityLogical == 1L))
+    stop("estMeans asks for both the ability mean and the difficulty (B) mean, and nothing ",
+      "else pins the location of the scale (no fixed difficulties or abilities): shifting ",
+      "every ability and every B by the same amount changes no probability. Drop 'B', or ",
+      "drop 'ability'.", call. = FALSE)
   if(!is.null(abilityBetaMap)) sdat$abilityBetaMap <- abilityBetaMap
 
   sdat$freeAref=array(as.integer(cumsum(1-as.numeric(sdat$fixedAlog))))
@@ -2959,6 +2972,9 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ))
 
   if(normalise){   #normalise pars
+    ## Marked, because the optimiser's state, the certificate and anything
+    ## computed from them (itemInformation) stay on the fitted metric.
+    fit$normalised <- TRUE
     ## Standardise by the latent distribution of the fitted metric (posterior
     ## modes plus posterior variance), not by the spread of the point
     ## estimates, which are shrunk: that flattened the discriminations by
@@ -2979,9 +2995,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         AbilitySD = latentMoments$sd,
         AbilityMean = latentMoments$mean
       )
-      fit$pars$Ability <- normpars$Ability
-      fit$pars$B <- normpars$B
-      fit$pars$A <- normpars$A
+      ## In place, so the item and person labels stay: assigning the
+      ## returned vector left pars$B unnamed, and itemPars, scoreTest and
+      ## improveModel then labelled the items 1..J.
+      fit$pars$Ability[] <- normpars$Ability
+      fit$pars$B[] <- normpars$B
+      fit$pars$A[] <- normpars$A
 
       ## The abilities moved as theta' = ((theta - center) inv_chol + shift)
       ## sign rotation (normaliseMIRT); the rest of the person side follows.
@@ -3091,7 +3110,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(fit$prepared$NpersonPreds > 0){
     colnames(fit$pars$Abilitybeta) <- person_pred_names
     fit$covariateEffects$Ability <- fit$pars$Abilitybeta
-    ability_sd <- apply(as.matrix(fit$pars$Ability), 2, sd)
+    ## Standardised by the latent SD (posterior modes plus posterior
+    ## variance), as normalise is. The SD of the shrunk point estimates is
+    ## smaller -- .75 against .98 at ten responses a person -- and divided
+    ## into the coefficient it inflated the standardised effect by as much.
+    lmom <- bigIRT_latent_moments(fit)
+    ability_sd <- if(!is.null(lmom)) lmom$sd else apply(as.matrix(fit$pars$Ability), 2, sd)
     ability_sd[!is.finite(ability_sd) | ability_sd == 0] <- 1
     pred_sd <- bigIRT_col_sd(fit$prepared$personPreds, seq_len(ncol(fit$prepared$personPreds)))
     fit$covariateEffects$AbilityStd <- sweep(fit$pars$Abilitybeta, 1, ability_sd, "/")
@@ -3100,7 +3124,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(fit$prepared$NAitemPreds > 0 && pl > 1){
     dimnames(fit$pars$Abeta)[[2]] <- (AitemPreds)
     fit$covariateEffects$A <- fit$pars$Abeta
-    fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(fit$pars$A))
+    ## Over the loadings the model has, not the structural zeros of a
+    ## multidimensional loading matrix, which used to be counted in.
+    a_live <- as.numeric(fit$pars$A); a_live <- a_live[is.finite(a_live) & a_live != 0]
+    fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(a_live))
   }
   if(fit$prepared$NBitemPreds > 0){
     dimnames(fit$pars$Bbeta)[[2]] <- (BitemPreds)

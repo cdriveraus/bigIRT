@@ -164,7 +164,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     sim <- simIRT(Nsubs = 700, Nitems = 50, Nscales = 2, NitemsAnswered = 25,
       AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0.4, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
-    d <- direct_evaluator(sim, list(estMeans = c("Ability", "B")))
+    d <- direct_evaluator(sim, list(estMeans = c("Ability", "A")))
     expect_gt(length(d$layout$ability_mean), 0L)
     expect_lt(slot_relerr(d, d$layout$ability_mean), 1e-6)
   })
