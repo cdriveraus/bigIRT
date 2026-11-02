@@ -215,6 +215,48 @@
 
 ## Fixes
 
+From a review of the whole package (November 2026). Each has a test that
+fails on the code before the fix.
+
+* `wleIRT()` solved Warm's equation in the difficulty form,
+  logistic(a (theta - b)), while `fitIRT()` reports B as an intercept
+  (a theta - b), and it dropped the upper asymptote. Every item with a != 1
+  was scored under the wrong model: on a 1D 2PL the estimate missed the
+  weighted-likelihood maximum by up to 0.34, by 1.1 with asymptotes. It now
+  uses each response's parameters as the fit reports them (item covariates
+  included), groups responses in one pass rather than a quadratic scan, and
+  warns when cross-loadings are ignored.
+* `testInformation(scale =)` was matched against a column `itemPars` never
+  has, so it was ignored, and a multidimensional fit's result summed every
+  item's information about its own dimension on one axis. `scale` (name or
+  index) is now honoured, and required when the fit has more than one.
+* Empirical Bayes updated its hyperparameters from every row, so held-out
+  responses added their design to the update (their scores did not enter,
+  which is why flipping them never showed it). With half of each person's
+  responses held out, the loadings of an EB fit differed from the fit to the
+  training rows alone by 0.11 on average. A `trainingRows` fit now equals the
+  fit to the training subset.
+* `itemDat` without a `C` column failed ("column C not found"); only the
+  columns given are fixed now.
+* A fit stopping on a non-finite objective or gradient warned "stopped with
+  person-mode failures" whether or not any mode had failed.
+* The optimiser's coordinates for item-covariate coefficients were meant to
+  be divided by each covariate's SD, but the lookup was by name on columns
+  stored by index, so every SD was 1. Conditioning only; values and
+  gradients were right.
+* `dropPerfectScores()` added its working columns to the caller's
+  data.table by reference and left them there, so a second call on the same
+  table could drop different persons.
+* Four native entry points had no `BEGIN_RCPP`/`END_RCPP`, so an input error
+  there terminated the R session instead of raising an error (the
+  correlation gradient, the person covariance kernel, the direct Laplace
+  evaluation and the legacy item objective).
+* The finite-difference gradient tests now cover the default correlation
+  parameterisation (`"stan_corsqrt"`); all of them used `"normalized_chol"`.
+  They pass, and a deliberately mismatched evaluator shows they can fail.
+* `src/Makevars`: objects depend on the package headers, so an in-place
+  `R CMD INSTALL .` can no longer link objects built against an older header.
+
 * A fit's stored call (`fit$call`) no longer carries its data, a previous
   fit passed as `startFrom`, or long vectors such as `trainingRows`: called
   through `do.call()`, as `improveModel()` calls `fitIRT()`, `match.call()`
