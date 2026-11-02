@@ -267,6 +267,15 @@ inline bool bigirt_like_curvature_ok(const MatrixXd& like) {
   return ldl.vectorD().minCoeff() >= 0.0;
 }
 
+// The same test with the factorisation supplied by the caller, so a worker
+// that holds one per chunk does not allocate it again for every person.
+inline bool bigirt_like_curvature_ok(const MatrixXd& like, Eigen::LDLT<MatrixXd>& ldl) {
+  if (like.rows() == 0) return true;
+  ldl.compute(like);
+  if (ldl.info() != Eigen::Success) return false;
+  return ldl.vectorD().minCoeff() >= 0.0;
+}
+
 // Nearest positive semidefinite matrix, by clipping negative eigenvalues.
 //
 // This replaces an earlier design that switched the whole person over to the
@@ -1056,27 +1065,41 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   void operator()(std::size_t begin, std::size_t end) {
     const MatrixXd eye = MatrixXd::Identity(K, K);
+    // Scratch for the whole chunk, reused by every subject in it. These were
+    // constructed inside the loops: per response, a VectorXd each for the
+    // loadings and their link slopes on the way in and two more (z, Sigma a)
+    // on the way out -- four heap allocations per response per evaluation,
+    // all from the one process heap that every worker thread shares.
+    std::vector<BigIRTRowTerms> row_terms;
+    std::vector<double> row_a, row_a_mult, row_c_mult, row_d_mult;
+    std::vector<double> Sa(static_cast<std::size_t>(K)), trace_by_theta(static_cast<std::size_t>(K)),
+      mode_adjoint(static_cast<std::size_t>(K));
+    MatrixXd Q(K, K), Q_prior(K, K), like(K, K), try_prec(K, K), Sigma(K, K);
+    Eigen::LLT<MatrixXd> llt(K);
+    Eigen::LDLT<MatrixXd> ldl(K);
     for (std::size_t s = begin; s < end; ++s) {
       const std::size_t subj = subject_order
         ? static_cast<std::size_t>((*subject_order)[s]) : s;
-      MatrixXd Q = MatrixXd::Zero(K, K);
       for (int r = 0; r < K; ++r) {
         for (int cidx = 0; cidx < K; ++cidx) {
           Q(r, cidx) = prior_precision[r + K * cidx + K * K * static_cast<int>(subj)];
         }
       }
-      const MatrixXd Q_prior = Q;
+      Q_prior = Q;
 
       const BigIRTObsSpan obs_idx = obs_by_subj[subj];
-      std::vector<BigIRTRowTerms> row_terms(obs_idx.size());
-      std::vector<VectorXd> row_a(obs_idx.size(), VectorXd::Zero(K));
-      std::vector<VectorXd> row_a_mult(obs_idx.size(), VectorXd::Zero(K));
-      std::vector<double> row_c_mult(obs_idx.size(), 0.0);
-      std::vector<double> row_d_mult(obs_idx.size(), 0.0);
+      const std::size_t nobs_s = obs_idx.size();
+      row_terms.resize(nobs_s);
+      row_a.assign(nobs_s * static_cast<std::size_t>(K), 0.0);
+      row_a_mult.assign(nobs_s * static_cast<std::size_t>(K), 0.0);
+      row_c_mult.assign(nobs_s, 0.0);
+      row_d_mult.assign(nobs_s, 0.0);
       double loglik = 0.0;
 
       for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
         const int obs = obs_idx[oi];
+        double* const a_oi = row_a.data() + oi * static_cast<std::size_t>(K);
+        double* const am_oi = row_a_mult.data() + oi * static_cast<std::size_t>(K);
         const int b_beta_idx = B_ref[obs] > 0 ? (nB_beta_row == 1 ? 1 : B_ref[obs]) : 0;
         const int c_beta_idx = C_ref[obs] > 0 ? (nC_beta_row == 1 ? 1 : C_ref[obs]) : 0;
         const int d_beta_idx = D_ref[obs] > 0 ? (nD_beta_row == 1 ? 1 : D_ref[obs]) : 0;
@@ -1110,14 +1133,14 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
             if (A_signed[A_ref(obs, k) - 1] != 0) {
               // Identity link: the loading is the raw value, slope one.
               a_val = raw_a;
-              row_a_mult[oi](k) = 1.0;
+              am_oi[k] = 1.0;
             } else {
               const double sig_a = bigirt_stable_inv_logit(raw_a);
               a_val = softplus(raw_a);
-              row_a_mult[oi](k) = sig_a;
+              am_oi[k] = sig_a;
             }
           }
-          row_a[oi](k) = a_val;
+          a_oi[k] = a_val;
           eta_obs += a_val * row_ability(obs, k);
         }
 
@@ -1128,17 +1151,17 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
           for (int k = 0; k < K; ++k)
             out_loadings[static_cast<std::size_t>(obs) +
                          static_cast<std::size_t>(out_nobs) * static_cast<std::size_t>(k)] =
-              row_a[oi](k);
+              a_oi[k];
         }
 
         BigIRTRowTerms rt = bigirt_row_terms(static_cast<double>(score[obs]), eta_obs, c_row, d_row);
         row_terms[oi] = rt;
         loglik += rt.ll;
         for (int r = 0; r < K; ++r) {
-          const double ar = row_a[oi](r);
+          const double ar = a_oi[r];
           if (ar == 0.0) continue;
           for (int cidx = 0; cidx < K; ++cidx) {
-            const double ac = row_a[oi](cidx);
+            const double ac = a_oi[cidx];
             if (ac == 0.0) continue;
             Q(r, cidx) += rt.wl * ar * ac;
           }
@@ -1158,7 +1181,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       bool any_fixed = false;
       if (free_mask.nrow() > 0) for (int k = 0; k < K; ++k)
         if (free_mask(static_cast<int>(subj), k) == 0) { is_free[static_cast<std::size_t>(k)] = 0; any_fixed = true; }
-      MatrixXd like = Q - Q_prior;
+      like = Q - Q_prior;
       const bool guarded = bigirt_guard_free_curvature(like, is_free);
       Q = Q_prior + like;
       if (any_fixed) for (int k = 0; k < K; ++k) {
@@ -1167,11 +1190,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         Q(k, k) = 1.0 / jitter;
       }
 
-      Eigen::LLT<MatrixXd> llt;
       double chol_jitter = jitter;
       bool success = false;
       for (int attempt = 0; attempt < max_attempts; ++attempt) {
-        MatrixXd try_prec = Q;
+        try_prec = Q;
         try_prec.diagonal().array() += chol_jitter;
         llt.compute(try_prec);
         if (llt.info() == Eigen::Success) {
@@ -1183,7 +1205,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       }
       if (!success) { failure_code = 1; return; }
 
-      MatrixXd Sigma = llt.solve(eye);
+      Sigma = llt.solve(eye);
       // A pinned block's log-determinant is constant in every parameter, so
       // it contributes no derivative, and its rows of Sigma go to exactly zero
       // rather than to the jitter: every gradient term below then runs over
@@ -1194,9 +1216,9 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
           Sigma.row(k).setZero(); Sigma.col(k).setZero();
         }
       }
-      MatrixXd L = llt.matrixL();
+      // The factor's diagonal, read in place rather than copied out as L.
       double logdet = 0.0;
-      for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(L(k, k), 1e-12));
+      for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(llt.matrixLLT()(k, k), 1e-12));
       // As in the direct value: the Laplace term counts the free abilities
       // only, so a pinned one's log 2pi and 1/jitter entry are left out.
       double logdet_free = logdet;
@@ -1204,10 +1226,22 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       for (int k = 0; k < K; ++k) {
         if (is_free[static_cast<std::size_t>(k)]) continue;
         --n_free;
-        logdet_free -= 2.0 * std::log(std::max(L(k, k), 1e-12));
+        logdet_free -= 2.0 * std::log(std::max(llt.matrixLLT()(k, k), 1e-12));
       }
       objective += loglik + 0.5 * static_cast<double>(n_free) * std::log(2.0 * M_PI)
         - 0.5 * logdet_free;
+
+      // a' Sigma a for one response, leaving Sigma a in Sa.
+      auto sigma_a = [&](const double* a) {
+        double aSa = 0.0;
+        for (int k = 0; k < K; ++k) {
+          double acc = 0.0;
+          for (int l = 0; l < K; ++l) acc += Sigma(k, l) * a[l];
+          Sa[k] = acc;
+          aSa += a[k] * acc;
+        }
+        return aSa;
+      };
 
       // The direct optimizer differentiates a Laplace objective whose modes
       // depend on item parameters.  The original frozen-mode gradient omitted
@@ -1215,26 +1249,27 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       // correction with one KxK solve per person rather than one per item
       // parameter: -1/2 u' d(score_theta)/d(psi), where
       // u = Sigma * d(log|H|)/d(theta).
-      VectorXd trace_by_theta = VectorXd::Zero(K);
+      std::fill(trace_by_theta.begin(), trace_by_theta.end(), 0.0);
       for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
-        const VectorXd& a = row_a[oi];
-        const VectorXd Sa = Sigma * a;
-        const double aSa = a.dot(Sa);
-        for (int k = 0; k < K; ++k) trace_by_theta(k) +=
-          (guarded ? 0.0 : row_terms[oi].dwl_deta) * a(k) * aSa;
+        const double* a = row_a.data() + oi * static_cast<std::size_t>(K);
+        const double aSa = sigma_a(a);
+        for (int k = 0; k < K; ++k) trace_by_theta[k] +=
+          (guarded ? 0.0 : row_terms[oi].dwl_deta) * a[k] * aSa;
       }
-      const VectorXd mode_adjoint = Sigma * trace_by_theta;
+      for (int k = 0; k < K; ++k) {
+        double acc = 0.0;
+        for (int l = 0; l < K; ++l) acc += Sigma(k, l) * trace_by_theta[l];
+        mode_adjoint[k] = acc;
+      }
 
       for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
         const int obs = obs_idx[oi];
         const int b_beta_idx = B_ref[obs] > 0 ? (nB_beta_row == 1 ? 1 : B_ref[obs]) : 0;
         const int c_beta_idx = C_ref[obs] > 0 ? (nC_beta_row == 1 ? 1 : C_ref[obs]) : 0;
         const int d_beta_idx = D_ref[obs] > 0 ? (nD_beta_row == 1 ? 1 : D_ref[obs]) : 0;
-        const VectorXd& a = row_a[oi];
-        VectorXd z(K);
-        for (int k = 0; k < K; ++k) z(k) = row_ability(obs, k);
-        const VectorXd Sa = Sigma * a;
-        const double aSa = a.dot(Sa);
+        const double* a = row_a.data() + oi * static_cast<std::size_t>(K);
+        const double* am = row_a_mult.data() + oi * static_cast<std::size_t>(K);
+        const double aSa = sigma_a(a);
         const BigIRTRowTerms& rt = row_terms[oi];
         // Where the curvature was clipped, log|H| is locally flat in the
         // item parameters, so its gradient contribution -- including the
@@ -1243,13 +1278,15 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         const double gdw_deta = guarded ? 0.0 : rt.dwl_deta;
         const double gdw_dc   = guarded ? 0.0 : rt.dwl_dc;
         const double gdw_dd   = guarded ? 0.0 : rt.dwl_dd;
-        const double ua = mode_adjoint.dot(a);
+        double ua = 0.0;
+        for (int k = 0; k < K; ++k) ua += mode_adjoint[k] * a[k];
 
         for (int k = 0; k < K; ++k) {
-          const double g_load = rt.grad_eta * z(k) -
-            0.5 * (gdw_deta * z(k) * aSa + 2.0 * gw * Sa(k)) -
-            0.5 * (mode_adjoint(k) * rt.grad_eta + ua * rt.dgrad_eta_deta * z(k));
-          const double g_raw = g_load * row_a_mult[oi](k);
+          const double zk = row_ability(obs, k);
+          const double g_load = rt.grad_eta * zk -
+            0.5 * (gdw_deta * zk * aSa + 2.0 * gw * Sa[k]) -
+            0.5 * (mode_adjoint[k] * rt.grad_eta + ua * rt.dgrad_eta_deta * zk);
+          const double g_raw = g_load * am[k];
           if (A_ref(obs, k) > 0) grad_A[static_cast<std::size_t>(A_ref(obs, k) - 1)] += g_raw;
           const int a_beta_idx = A_ref(obs, k) > 0 ? (nA_beta_row == 1 ? 1 : A_ref(obs, k)) : 0;
           add_beta_grad(grad_A_beta, nA_beta_row, pA, A_pred, obs, a_beta_idx, g_raw);
@@ -1710,15 +1747,28 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
 
     void operator()(std::size_t begin, std::size_t end) {
       const MatrixXd eye = MatrixXd::Identity(K, K);
+      // Scratch for the whole chunk, reused by every subject in it. These were
+      // constructed inside the loops: two VectorXd per response to hold its
+      // offset and loadings, another per response on every log-posterior
+      // evaluation (several per Newton solve), and some fifteen vectors and
+      // matrices per Newton iteration -- all heap allocations, from the one
+      // process heap every worker thread shares.
+      const std::size_t Ks = static_cast<std::size_t>(K);
+      VectorXd theta(K), mu(K), diff(K), grad(K), grad_o(K), grad_try(K);
+      VectorXd theta_o(K), theta_try(K), sub_grad(K), step_obs(K), step(K);
+      MatrixXd prior_prec(K, K), prec(K, K), prec_obs(K, K), prec_o(K, K), obs_o(K, K);
+      MatrixXd prec_try(K, K), prec_obs_try(K, K), sub_prec(K, K), sub_obs(K, K);
+      MatrixXd try_prec(K, K), like(K, K);
+      Eigen::LLT<MatrixXd> llt_obs(K), llt(K), llt_full(K);
+      Eigen::LDLT<MatrixXd> ldl(K);
+      std::vector<int> active;
+      active.reserve(Ks);
+      std::vector<double> ability_offset, loadings, b_row, c_row, d_row;
       for (std::size_t subj_idx = begin; subj_idx < end; ++subj_idx) {
         const int subj = static_cast<int>(subj_idx);
-        VectorXd theta(K);
-        VectorXd mu(K);
-        MatrixXd prior_prec(K, K);
         for (int r = 0; r < K; ++r) for (int c = 0; c < K; ++c)
           prior_prec(r, c) = prior_precision[r + K * c + K * K * subj];
-        std::vector<int> active;
-        active.reserve(K);
+        active.clear();
         for (int k = 0; k < K; ++k) {
           theta(k) = theta_init(subj, k);
           mu(k) = prior_mean(subj, k);
@@ -1726,11 +1776,12 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
         }
 
         const BigIRTObsSpan obs_idx = obs_by_subj[subj];
-        std::vector<VectorXd> ability_offset(obs_idx.size(), VectorXd::Zero(K));
-        std::vector<VectorXd> loadings(obs_idx.size(), VectorXd::Zero(K));
-        std::vector<double> b_row(obs_idx.size(), 0.0);
-        std::vector<double> c_row(obs_idx.size(), 0.0);
-        std::vector<double> d_row(obs_idx.size(), 1.0);
+        const std::size_t nobs_s = obs_idx.size();
+        ability_offset.assign(nobs_s * Ks, 0.0);
+        loadings.assign(nobs_s * Ks, 0.0);
+        b_row.assign(nobs_s, 0.0);
+        c_row.assign(nobs_s, 0.0);
+        d_row.assign(nobs_s, 1.0);
 
         for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
           const int obs = obs_idx[oi];
@@ -1740,7 +1791,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
             if (fixed_ability(obs, k) != 0) {
               off = 0.0;
             }
-            ability_offset[oi](k) = off;
+            ability_offset[oi * Ks + k] = off;
 
             double a_val = A_fixed_value(obs, k);
             if (A_ref(obs, k) > 0) {
@@ -1755,7 +1806,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
               // Identity link for a signed loading (see the note at the top).
               a_val = A_signed[A_ref(obs, k) - 1] != 0 ? raw_a : softplus(raw_a);
             }
-            loadings[oi](k) = a_val;
+            loadings[oi * Ks + k] = a_val;
           }
 
           b_row[oi] = B_fixed_value[obs];
@@ -1786,25 +1837,36 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
         auto logpost_and_grad = [&](const VectorXd& theta_eval, VectorXd& grad_out,
           MatrixXd& prec_out, double& lp_out, const bool laplace_curv,
           MatrixXd* obs_out = nullptr) {
-          grad_out = -prior_prec * (theta_eval - mu);
+          for (int k = 0; k < K; ++k) diff(k) = theta_eval(k) - mu(k);
+          lp_out = 0.0;
+          for (int r = 0; r < K; ++r) {
+            double acc = 0.0;
+            for (int cc = 0; cc < K; ++cc) acc += prior_prec(r, cc) * diff(cc);
+            grad_out(r) = -acc;
+            lp_out += diff(r) * acc;
+          }
+          lp_out *= -0.5;
           prec_out = prior_prec;
           if (obs_out) *obs_out = prior_prec;
-          lp_out = -0.5 * (theta_eval - mu).dot(prior_prec * (theta_eval - mu));
           for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
             const int obs = obs_idx[oi];
-            VectorXd ability = theta_eval + ability_offset[oi];
-            for (int k = 0; k < K; ++k) if (fixed_ability(obs, k) != 0) ability(k) = fixed_ability_value(obs, k);
+            const double* lo_oi = loadings.data() + oi * Ks;
+            const double* off_oi = ability_offset.data() + oi * Ks;
             double eta = -b_row[oi];
-            for (int k = 0; k < K; ++k) eta += loadings[oi](k) * ability(k);
+            for (int k = 0; k < K; ++k) {
+              const double ability_k = fixed_ability(obs, k) != 0 ?
+                fixed_ability_value(obs, k) : theta_eval(k) + off_oi[k];
+              eta += lo_oi[k] * ability_k;
+            }
             BigIRTRowTerms rt = bigirt_row_terms(static_cast<double>(score[obs]), eta, c_row[oi], d_row[oi]);
             lp_out += rt.ll;
             const double w_use = laplace_curv ? rt.wl : rt.w;
-            for (int k = 0; k < K; ++k) grad_out(k) += rt.grad_eta * loadings[oi](k);
+            for (int k = 0; k < K; ++k) grad_out(k) += rt.grad_eta * lo_oi[k];
             for (int r = 0; r < K; ++r) {
-              const double ar = loadings[oi](r);
+              const double ar = lo_oi[r];
               if (ar == 0.0) continue;
               for (int cc = 0; cc < K; ++cc) {
-                const double ac = loadings[oi](cc);
+                const double ac = lo_oi[cc];
                 if (ac == 0.0) continue;
                 prec_out(r, cc) += w_use * ar * ac;
                 if (obs_out) (*obs_out)(r, cc) += rt.wl * ar * ac;
@@ -1813,9 +1875,6 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           }
         };
 
-        VectorXd grad(K);
-        MatrixXd prec(K, K);
-        MatrixXd prec_obs(K, K);
         double lp = NA_REAL;
         logpost_and_grad(theta, grad, prec, lp, false, &prec_obs);
 
@@ -1837,9 +1896,10 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
             break;
           }
 
-          MatrixXd sub_prec(active.size(), active.size());
-          MatrixXd sub_obs(active.size(), active.size());
-          VectorXd sub_grad(active.size());
+          const Eigen::Index na = static_cast<Eigen::Index>(active.size());
+          sub_prec.resize(na, na);
+          sub_obs.resize(na, na);
+          sub_grad.resize(na);
           for (size_t r = 0; r < active.size(); ++r) {
             sub_grad(r) = grad(active[r]);
             for (size_t cc = 0; cc < active.size(); ++cc) {
@@ -1857,12 +1917,11 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           // ascent, the Fisher step below is taken instead -- the mode solved
           // for is the same either way, only the path to it changes.
           {
-            Eigen::LLT<MatrixXd> llt_obs(sub_obs);
+            llt_obs.compute(sub_obs);
             if (llt_obs.info() == Eigen::Success) {
-              const VectorXd step_obs = llt_obs.solve(sub_grad);
+              step_obs = llt_obs.solve(sub_grad);
               double damping_obs = 1.0;
-              VectorXd theta_o = theta, grad_o(K);
-              MatrixXd prec_o(K, K), obs_o(K, K);
+              theta_o = theta;
               double lp_o = lp;
               bool ok_obs = false;
               for (int bt = 0; bt < 4 && !ok_obs; ++bt) {
@@ -1878,11 +1937,10 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
             }
           }
 
-          Eigen::LLT<MatrixXd> llt;
           double chol_jitter = jitter;
           bool success = false;
           for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            MatrixXd try_prec = sub_prec;
+            try_prec = sub_prec;
             try_prec.diagonal().array() += chol_jitter;
             llt.compute(try_prec);
             if (llt.info() == Eigen::Success) {
@@ -1896,13 +1954,10 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           // undefined behaviour. Record it instead, as the serial kernel does.
           if (!success) { subj_status = 4; break; }
 
-          VectorXd step = llt.solve(sub_grad);
+          step = llt.solve(sub_grad);
           double damping = 1.0;
           bool accepted = false;
-          VectorXd theta_try = theta;
-          VectorXd grad_try(K);
-          MatrixXd prec_try(K, K);
-          MatrixXd prec_obs_try(K, K);
+          theta_try = theta;
           double lp_try = lp;
           for (int bt = 0; bt < 12; ++bt) {
             theta_try = theta;
@@ -1952,11 +2007,10 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           }
         }
 
-        Eigen::LLT<MatrixXd> llt_full;
         double chol_jitter = jitter;
         bool success = false;
         for (int attempt = 0; attempt < max_attempts; ++attempt) {
-          MatrixXd try_prec = prec;
+          try_prec = prec;
           try_prec.diagonal().array() += chol_jitter;
           llt_full.compute(try_prec);
           if (llt_full.info() == Eigen::Success) {
@@ -1982,7 +2036,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           }
           chol_jitter = jitter;
           for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            MatrixXd try_prec = prec;
+            try_prec = prec;
             try_prec.diagonal().array() += chol_jitter;
             llt_full.compute(try_prec);
             if (llt_full.info() == Eigen::Success) {
@@ -2005,15 +2059,17 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           llt_full.compute(prec);
         }
 
-        MatrixXd L = llt_full.matrixL();
+        // The factor read in place: its lower triangle is L, and the strict
+        // upper triangle of matrixL() is zero.
+        const MatrixXd& LL = llt_full.matrixLLT();
         double logdet = 0.0;
-        for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(L(k, k), 1e-12));
+        for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(LL(k, k), 1e-12));
         logdet_precision[subj] = logdet;
 
         for (int r = 0; r < K; ++r) {
           for (int cc = 0; cc < K; ++cc) {
             precision[r + K * cc + K * K * subj] = prec(r, cc);
-            precision_chol[r + K * cc + K * K * subj] = L(r, cc);
+            precision_chol[r + K * cc + K * K * subj] = r >= cc ? LL(r, cc) : 0.0;
           }
         }
 
