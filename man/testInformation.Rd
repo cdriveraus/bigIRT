@@ -11,7 +11,10 @@ testInformation(fit, theta = seq(-4, 4, 0.05), scale = NULL, items = NULL)
 
 \item{theta}{Numeric vector of ability points.}
 
-\item{scale}{Optional scale name to restrict to.}
+\item{scale}{The dimension the information is about, by name or index.
+Required when the fit has more than one: the curve is then along that
+dimension with the others at zero, over the items that load on it, each
+through its loading on that dimension.}
 
 \item{items}{Optional item index to restrict to.}
 }

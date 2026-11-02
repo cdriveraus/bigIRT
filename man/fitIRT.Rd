@@ -155,7 +155,10 @@ former names of \code{"laplace"}.}
 
 \item{personPreds}{Character vector. Names of predictors for person parameters found in data. Default is an empty character vector.}
 
-\item{itemDat}{Data frame. Any fixed item data. Default is NA.}
+\item{itemDat}{Data frame of item parameters to hold fixed: an item column
+(named as \code{item}) and any of \code{A}, \code{B}, \code{C}, \code{D}, on the scale fitIRT
+reports (\code{B} an intercept). Only the columns given are fixed, and an \code{NA}
+leaves that value free. Default is NA, nothing fixed.}
 
 \item{loadings}{Optional numeric matrix (\verb{Nitems x Nscales}) defining
 item-by-scale discrimination structure. Each cell can be:

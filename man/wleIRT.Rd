@@ -19,6 +19,15 @@ A list with:
 \description{
 Computes the WLE and SE for each subject and scale in a bigIRT model.
 }
+\details{
+The item parameters are the fit's own, in its parameterisation
+(\eqn{p = c + (d - c)\,\mathrm{logistic}(a\theta - b)}), per response, so
+item covariates are included. The estimate uses every response the person
+gave, held-out rows included, and neither the ability prior nor person
+covariates: it is a likelihood-based score, which is the point of a WLE.
+Each scale is estimated separately from the responses to its items; with
+cross-loadings only the loading on that scale is used, and a warning says so.
+}
 \examples{
 sim <- simIRT(Nsubs = 60, Nitems = 20, Nscales = 1)
 fit <- fitIRT(sim$dat, pl = 2, cores = 1, dropPerfectScores = FALSE)
