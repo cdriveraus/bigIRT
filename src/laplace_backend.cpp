@@ -53,8 +53,6 @@ struct BigIRTOwnedMatrix {
   }
 };
 
-extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
-extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 inline double bigirt_softplus_scalar(const double x) {
   if (x > 0.0) return x + std::log1p(std::exp(-x));
@@ -1307,7 +1305,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
   }
 };
 
-extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
+// A plain C++ function, not an R entry point: its errors are exceptions,
+// so a C++ caller (direct_block_fg) catches them in its own guard instead
+// of an R error jumping over the caller's live objects.
+static SEXP bigirt_item_block_objective(
     SEXP idSEXP,
     SEXP scoreSEXP,
     SEXP row_abilitySEXP,
@@ -1338,7 +1339,6 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
     SEXP grain_sizeSEXP,
     SEXP want_row_effectiveSEXP,
     SEXP free_maskSEXP) {
-  BEGIN_RCPP
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::IntegerVector score(scoreSEXP);
@@ -1463,10 +1463,12 @@ extern "C" SEXP _bigIRT_laplace_item_block_objective_cpp_impl(
     Rcpp::Named("grad_D_beta") = grad_D_beta,
     Rcpp::Named("row_effective") = re_out
   );
-  END_RCPP
 }
 
-extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
+// A plain C++ function, not an R entry point: its errors are exceptions,
+// so a C++ caller (direct_block_fg) catches them in its own guard instead
+// of an R error jumping over the caller's live objects.
+static SEXP bigirt_person_step_block(
     SEXP idSEXP,
     SEXP scoreSEXP,
     SEXP theta_initSEXP,
@@ -1504,7 +1506,6 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     SEXP tolSEXP,
     SEXP keep_covarianceSEXP,
     SEXP grain_sizeSEXP) {
-  BEGIN_RCPP
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::IntegerVector score(scoreSEXP);
@@ -2098,6 +2099,48 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::Named("status_code") = status_code,
       Rcpp::Named("clipped") = clipped
     );
+}
+
+extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
+    SEXP idSEXP,
+    SEXP scoreSEXP,
+    SEXP theta_initSEXP,
+    SEXP person_predSEXP,
+    SEXP fixed_abilitySEXP,
+    SEXP fixed_ability_valueSEXP,
+    SEXP A_refSEXP,
+    SEXP A_fixed_valueSEXP,
+    SEXP A_predSEXP,
+    SEXP A_signedSEXP,
+    SEXP B_refSEXP,
+    SEXP B_fixed_valueSEXP,
+    SEXP B_predSEXP,
+    SEXP C_refSEXP,
+    SEXP C_fixed_valueSEXP,
+    SEXP C_predSEXP,
+    SEXP D_refSEXP,
+    SEXP D_fixed_valueSEXP,
+    SEXP D_predSEXP,
+    SEXP AbilitybetaSEXP,
+    SEXP invspAparsSEXP,
+    SEXP invspAbetaSEXP,
+    SEXP BparsSEXP,
+    SEXP BbetaSEXP,
+    SEXP logitCparsSEXP,
+    SEXP logitCbetaSEXP,
+    SEXP logitDparsSEXP,
+    SEXP logitDbetaSEXP,
+    SEXP prior_meanSEXP,
+    SEXP prior_precisionSEXP,
+    SEXP free_maskSEXP,
+    SEXP jitterSEXP,
+    SEXP max_attemptsSEXP,
+    SEXP max_iterSEXP,
+    SEXP tolSEXP,
+    SEXP keep_covarianceSEXP,
+    SEXP grain_sizeSEXP) {
+  BEGIN_RCPP
+  return bigirt_person_step_block(idSEXP, scoreSEXP, theta_initSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, prior_meanSEXP, prior_precisionSEXP, free_maskSEXP, jitterSEXP, max_attemptsSEXP, max_iterSEXP, tolSEXP, keep_covarianceSEXP, grain_sizeSEXP);
   END_RCPP
 }
 
@@ -2144,7 +2187,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
   using Clock = std::chrono::steady_clock;
   const auto t0_total = Clock::now();
 
-  Rcpp::List posterior = Rcpp::as<Rcpp::List>(_bigIRT_laplace_person_step_block_cpp_impl(
+  Rcpp::List posterior = Rcpp::as<Rcpp::List>(bigirt_person_step_block(
     idSEXP, scoreSEXP, theta_initSEXP, person_predSEXP,
     fixed_abilitySEXP, fixed_ability_valueSEXP,
     A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP,
@@ -2176,7 +2219,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
   RcppParallel::parallelFor(static_cast<std::size_t>(0), static_cast<std::size_t>(Nobs), row_worker, grain_size);
   const auto t2_row = Clock::now();
 
-  Rcpp::List item_fg = Rcpp::as<Rcpp::List>(_bigIRT_laplace_item_block_objective_cpp_impl(
+  Rcpp::List item_fg = Rcpp::as<Rcpp::List>(bigirt_item_block_objective(
     idSEXP, scoreSEXP, row_ability,
     A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP,
     B_refSEXP, B_fixed_valueSEXP, B_predSEXP,
