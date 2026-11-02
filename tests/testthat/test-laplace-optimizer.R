@@ -400,10 +400,10 @@ test_that("forced to the block-diagonal metric, the optimiser still reaches the 
   }
 })
 
-test_that("an explicit laplacePolish under the fisher optimizer is refused, not silently ignored", {
+test_that("an explicit polish under the fisher optimizer is refused, not silently ignored", {
   ## The block-Newton polish only runs after mize (see the comment above the
   ## polish block in bigIRT_laplace_optimize_direct); under fisher it used
-  ## to be a silent no-op whatever laplacePolish was set to. A nonzero,
+  ## to be a silent no-op whatever polish was set to. A nonzero,
   ## explicitly requested value should now fail loudly by name instead.
   expect_error(
     opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", control = irtControl(polish = 4L)),
