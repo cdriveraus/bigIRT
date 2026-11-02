@@ -243,7 +243,8 @@ skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 ## The certificate is what these tests are about, so they ask for it: the
 ## default fit carries none.
 direct_fit <- function(sim, pl, ecorr = FALSE, priors = TRUE, modify = identity,
-                       certify = list(route = "fast", tolerance = 1e-3), tol = 1e-4){
+                       certify = list(route = "fast", tolerance = 1e-3), tol = 1e-4,
+                       corr_max = .999){
   f <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = 1, priors = priors, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
     keepInternals = TRUE, estimateAbilityCorr = ecorr,
@@ -255,7 +256,7 @@ direct_fit <- function(sim, pl, ecorr = FALSE, priors = TRUE, modify = identity,
   bigIRT:::bigIRT_laplace_optimize_direct(state = st, sdat = sdat, prior_precision = pp,
     niter = 200L, tol = tol, jitter = 1e-6, person_tol = 1e-6, keep_covariance = TRUE,
     cores = 1L, estimateAbilityCorr = ecorr, corr_paramization = "cpc",
-    certify = certify)
+    certify = certify, corr_max = corr_max)
 }
 
 test_that("a correlation parked at the bound with a zero gradient is not certified", {
@@ -276,9 +277,7 @@ test_that("a correlation parked at the bound with a zero gradient is not certifi
   back <- direct_fit(s, 2L, ecorr = TRUE, modify = park)
   expect_lt(abs(back$state$AbilityCorr[1, 2] - .6), .1)
   expect_equal(back$optim$certificate$status, "certified")
-  old <- options(bigIRT.corr_max = 1 - 1e-15); on.exit(options(old))
-  d <- direct_fit(s, 2L, ecorr = TRUE, modify = park)
-  options(old)
+  d <- direct_fit(s, 2L, ecorr = TRUE, modify = park, corr_max = 1 - 1e-15)
   expect_true(d$optim$terminate$what %in% c("gain", "noise_floor"))
   expect_equal(d$state$AbilityCorr[1, 2], 1)
   expect_equal(d$optim$grad[d$optim$layout$corr], 0)
@@ -623,22 +622,20 @@ test_that("a fast-route rejection on negative curvature is re-tested by the exac
     expect_identical(fd$laplaceStatus$certificate$status, "diverged")
     expect_false(fd$laplaceStatus$converged)
     dv <- fd$laplaceStatus$diverged
-    expect_true(all(abs(dv$value[dv$parameter == "A"]) > bigIRT:::bigIRT_runaway_slope()))
+    expect_true(all(abs(dv$value[dv$parameter == "A"]) > bigIRT:::bigIRT_runaway_slope(fd$prepared)))
   }
-  old_slope <- options(bigIRT.runaway_slope = Inf)
-  on.exit(options(old_slope), add = TRUE)
+  ## The run-off screen off, so each verdict is the curvature's own.
+  off <- function(...) irtControl(runawaySlope = Inf, ...)
   verdicts <- character(0)
   for(seed in c(18, 35, 3)){
-    old <- options(bigIRT.certify_escalate = 0)
-    f0 <- fit_seed(seed)
-    options(old)
+    f0 <- fit_seed(seed, control = off(certifyEscalate = 0))
     ## Asserted first, so the test cannot pass by the false alarm not
     ## reproducing.
     expect_equal(f0$laplaceStatus$certificate$status, "notmaximum")
     expect_gt(f0$laplaceStatus$certificate$nnegative, 0L)
-    expect_match(f0$laplaceStatus$certificate$reason, "bigIRT.certify_escalate")
-    f <- fit_seed(seed)
-    fx <- fit_seed(seed, control = irtControl(certify = "exact"))
+    expect_match(f0$laplaceStatus$certificate$reason, "certifyEscalate")
+    f <- fit_seed(seed, control = off())
+    fx <- fit_seed(seed, control = off(certify = "exact"))
     ce <- f$laplaceStatus$certificate
     expect_equal(f$itemPars, f0$itemPars)
     expect_equal(ce$status, fx$laplaceStatus$certificate$status)

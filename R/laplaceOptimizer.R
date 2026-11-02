@@ -201,8 +201,18 @@ bigIRT_laplace_fisher_parts <- function(ev, sdat, context, layout){
 ## Fisher information of the MINIMISED Laplace objective in the optimiser's
 ## coordinates, as a dense-pattern sparse matrix. Returns NULL when the
 ## coupling would be too dense to hold (`max_nnz`).
+## The metric settings the fit was given (irtControl: metric, metricDenseMax,
+## metricMaxNnz, corrMetric), from the context, with irtControl's defaults
+## for a context built without them.
+bigIRT_metric_setting <- function(context, name){
+  v <- context$metric[[name]]
+  if(!is.null(v)) return(v)
+  switch(name, type = "auto", dense_max = 1000, max_nnz = 5e7, corr = "analytic",
+    stop("unknown metric setting ", name))
+}
+
 bigIRT_laplace_fisher_info <- function(ev, sdat, context, layout,
-  max_nnz = getOption("bigIRT.fisher_max_nnz", 5e7), parts = NULL){
+  max_nnz = bigIRT_metric_setting(context, "max_nnz"), parts = NULL){
   n <- length(ev$approx_grad)
   if(as.numeric(n)^2 > max_nnz) return(NULL)
   P <- if(is.null(parts)) bigIRT_laplace_fisher_parts(ev, sdat, context, layout) else parts
@@ -424,8 +434,7 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
 ## of two (113 nats short). Inside .999 the derivative is still 2e-3, so the
 ## data can always pull a correlation back; a correlation that ends on the
 ## bound means dimensions the data do not tell apart, and fitIRT says so.
-bigIRT_laplace_corr_bounds <- function(layout, paramization,
-  rmax = getOption("bigIRT.corr_max", .999)){
+bigIRT_laplace_corr_bounds <- function(layout, paramization, rmax = .999){
   idx <- layout$corr
   if(!length(idx)) return(NULL)
   L <- if(identical(paramization, "cpc")) atanh(rmax) else rmax / sqrt(1 - rmax^2)
@@ -437,10 +446,10 @@ bigIRT_laplace_corr_bounds <- function(layout, paramization,
 ## Write the closed-form correlation block into a metric matrix M, whose rows
 ## and columns `pos` hold the correlation parameters in layout order, and
 ## zero their coupling to the rest. Returns M unchanged when the option asks
-## for finite differences or there are no correlations; `done` then says
+## (corrMetric = "fd") for finite differences or there are no correlations; `done` then says
 ## which parameters still need differencing.
 bigIRT_laplace_use_corr_block <- function(M, pos, ev, sdat, context, layout){
-  if(!length(pos) || identical(getOption("bigIRT.corr_metric", "analytic"), "fd"))
+  if(!length(pos) || identical(bigIRT_metric_setting(context, "corr"), "fd"))
     return(list(M = M, done = integer(0)))
   Fc <- tryCatch(bigIRT_laplace_corr_metric(ev, sdat, layout,
     paramization = context$corr_paramization %||% "normalized_chol"), error = function(e) NULL)
@@ -471,8 +480,9 @@ bigIRT_laplace_fisher_columns <- function(P, cols, x, g, gfun, h = 1e-4){
 
 ## Dense metric: F itself, with finite-difference rows and columns for the
 ## coordinates the construction does not describe. NULL if F cannot be built.
-bigIRT_laplace_fisher_solver <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4){
-  if(!identical(getOption("bigIRT.dense_impl", "cpp"), "R"))
+bigIRT_laplace_fisher_solver <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4,
+  impl = c("cpp", "R")){
+  if(identical(match.arg(impl), "cpp"))
     return(bigIRT_laplace_fisher_solver_cpp(ev, x, g, sdat, context, layout, gfun, h = h))
   H <- tryCatch(bigIRT_laplace_fisher_info(ev, sdat, context, layout), error = function(e) NULL)
   if(is.null(H)) return(NULL)
@@ -528,8 +538,9 @@ bigIRT_laplace_fisher_solver <- function(ev, x, g, sdat, context, layout, gfun, 
 ## at 5,000 to 10,000 items (dev1, dev/optim/): as few evaluations as the
 ## exact F applied matrix-free by conjugate gradients, at a fraction of the
 ## cost, and 2-4x fewer than mize.
-bigIRT_laplace_blockdiag_solver <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4){
-  if(!identical(getOption("bigIRT.blockdiag_impl", "cpp"), "R"))
+bigIRT_laplace_blockdiag_solver <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4,
+  impl = c("cpp", "R")){
+  if(identical(match.arg(impl), "cpp"))
     return(bigIRT_laplace_blockdiag_solver_cpp(ev, x, g, sdat, context, layout, gfun, h = h))
   P <- tryCatch(bigIRT_laplace_fisher_parts(ev, sdat, context, layout), error = function(e) NULL)
   if(is.null(P)) return(NULL)
@@ -558,7 +569,7 @@ bigIRT_laplace_blockdiag_solver <- function(ev, x, g, sdat, context, layout, gfu
   if(length(G)){
     cpos <- match(layout$corr, G)
     FG <- matrix(0, length(G), length(G))
-    fd_cols <- setdiff(G, if(identical(getOption("bigIRT.corr_metric", "analytic"), "fd")) integer(0) else layout$corr)
+    fd_cols <- setdiff(G, if(identical(bigIRT_metric_setting(context, "corr"), "fd")) integer(0) else layout$corr)
     if(length(fd_cols))
       FG[, match(fd_cols, G)] <- bigIRT_laplace_fisher_columns(P, fd_cols, x, g, gfun, h = h)[G, , drop = FALSE]
     FG <- bigIRT_laplace_use_corr_block(FG, cpos[!is.na(cpos)], ev, sdat, context, layout)$M
@@ -596,7 +607,7 @@ bigIRT_prior_curvature_cached <- function(sdat, layout, n, N, P0, context){
 ## pass over persons builds every item block and the exact shared block, with
 ## no sparse matrices, no factorisation of the person block and no
 ## Fisher-vector products. The R assembly above remains, selected by
-## options(bigIRT.blockdiag_impl = "R"), and the tests hold the two equal.
+## impl = "R" of bigIRT_laplace_blockdiag_solver, and the tests hold the two equal.
 ## Only the coordinates the construction does not describe (latent
 ## correlations) are still differenced, one gradient evaluation each.
 
@@ -636,10 +647,10 @@ bigIRT_fisher_kernel_call <- function(entry, ev, sdat, context, layout, ps, prio
 ## Dense metric, assembled in C++: the full F with its item-item coupling, in
 ## one parallel pass over persons, plus the priors and the closed-form
 ## correlation block. The R assembly (bigIRT_laplace_fisher_info) stays behind
-## options(bigIRT.dense_impl = "R"), and the tests hold the two equal.
+## impl = "R" of bigIRT_laplace_fisher_solver, and the tests hold the two equal.
 bigIRT_laplace_fisher_solver_cpp <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4){
   n <- length(ev$approx_grad); N <- as.integer(sdat$Nsubs)
-  if(as.numeric(n)^2 > getOption("bigIRT.fisher_max_nnz", 5e7)) return(NULL)
+  if(as.numeric(n)^2 > bigIRT_metric_setting(context, "max_nnz")) return(NULL)
   ps <- attr(layout, "par_scale"); if(length(ps) != n) ps <- rep(1, n)
   P0 <- as.matrix(ev$prior_mats$precision)
   Fm <- tryCatch(bigIRT_fisher_kernel_call("dense", ev, sdat, context,
@@ -765,19 +776,20 @@ bigIRT_laplace_blockdiag_solver_cpp <- function(ev, x, g, sdat, context, layout,
 ## densely linked designs, where the coupling between items carries real
 ## curvature; at 2,000 items and above in sparse designs its assembly and
 ## Cholesky cost more than they save, and Bd matched or beat it. So the choice
-## is by the number of free parameters, `bigIRT.dense_metric_max_par` (option).
+## is by the number of free parameters, irtControl(metricDenseMax). `impl`
+## picks the C++ assembly or the R one the tests hold it against.
 bigIRT_laplace_metric_solver <- function(e, sdat, context, layout, gfun,
-  type = getOption("bigIRT.laplace_metric", "auto")){
+  type = bigIRT_metric_setting(context, "type"), impl = "cpp"){
   n <- length(e$x)
   ## "none" builds no metric, which hands the fit to the mize path.
   if(identical(type, "none")) return(NULL)
   if(identical(type, "auto"))
-    type <- if(n <= getOption("bigIRT.dense_metric_max_par", 1000)) "dense" else "blockdiag"
+    type <- if(n <= bigIRT_metric_setting(context, "dense_max")) "dense" else "blockdiag"
   m <- if(identical(type, "dense"))
-    bigIRT_laplace_fisher_solver(e$ev, e$x, e$g, sdat, context, layout, gfun) else NULL
+    bigIRT_laplace_fisher_solver(e$ev, e$x, e$g, sdat, context, layout, gfun, impl = impl) else NULL
   if(is.null(m)){
     type <- "blockdiag"
-    m <- bigIRT_laplace_blockdiag_solver(e$ev, e$x, e$g, sdat, context, layout, gfun)
+    m <- bigIRT_laplace_blockdiag_solver(e$ev, e$x, e$g, sdat, context, layout, gfun, impl = impl)
   }
   if(is.null(m)) return(NULL)
   attr(m, "metric") <- type

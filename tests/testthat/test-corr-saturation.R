@@ -52,8 +52,8 @@ test_that("a cold fit of correlated subdomains does not run its correlations to 
   expect_lt(max(abs(cr[lower.tri(cr)])), .9)
   expect_lt(max(abs(cr[lower.tri(cr)] - .75)), .1)
   ## And it is the optimum the finite-difference metric reaches.
-  old <- options(bigIRT.corr_metric = "fd"); on.exit(options(old))
-  fd <- suppressWarnings(do.call(fitIRT, sat_args(d)))
+  fd <- suppressWarnings(do.call(fitIRT, utils::modifyList(sat_args(d),
+    list(control = irtControl(certify = FALSE, refine = "none", corrMetric = "fd")))))
   expect_lt(abs(as.numeric(logLik(f)) - as.numeric(logLik(fd))), .5)
 })
 

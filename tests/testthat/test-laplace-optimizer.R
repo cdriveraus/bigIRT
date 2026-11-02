@@ -139,23 +139,17 @@ test_that("a refused dense metric falls to the block-diagonal one, and no metric
   ## The dense information is refused when too dense to hold; the
   ## block-diagonal metric then takes over and the fit still stops on its
   ## predicted gain.
-  old <- options(bigIRT.fisher_max_nnz = 1)
-  on.exit(options(old))
-  f <- opt_fit(pl = 2, ns = 600, ni = 12)
+  f <- opt_fit(pl = 2, ns = 600, ni = 12, control = list(metricMaxNnz = 1))
   expect_identical(f$laplaceStatus$optimizer_metric, "blockdiag")
   expect_identical(f$laplaceStatus$optimizer_terminate, "gain")
-  options(old)
   ## With no metric at all there is no reliable predicted gain either, so the
   ## fit must run the mize path with its polish rather than an unshaped
   ## L-BFGS stopping on a number it cannot estimate.
-  old2 <- options(bigIRT.laplace_metric = "none")
-  on.exit(options(old2), add = TRUE)
-  f <- opt_fit(pl = 2, ns = 600, ni = 12)
+  f <- opt_fit(pl = 2, ns = 600, ni = 12, control = list(metric = "none"))
   expect_false(identical(f$laplaceStatus$optimizer_terminate, "gain"))
   expect_true(is.na(f$laplaceStatus$optimizer_metric))
   expect_gt(f$laplaceStatus$polish_steps, 0L)
   expect_true(isTRUE(f$laplaceStatus$converged))
-  options(old2)
   ## And the default at this size is the dense metric.
   f <- opt_fit(pl = 2, ns = 600, ni = 12)
   expect_identical(f$laplaceStatus$optimizer_metric, "dense")
@@ -261,12 +255,12 @@ test_that("with tight item priors the block metric still finds the optimum", {
   ## following) to be a million times stiffer than it is, and this fit
   ## stopped after two iterations 8.9 nats short of its optimum; with it, it
   ## is certified in four.
-  withr::local_options(bigIRT.laplace_metric = "blockdiag")
   set.seed(3)
   s <- simIRT(Nsubs = 300, Nitems = 30, Nscales = 1, AMean = 1, ASD = .2, BMean = 0, BSD = .5,
     logitCMean = -20, logitCSD = 0)
   f <- suppressWarnings(fitIRT(s$dat, pl = 2, cores = 1, ebayes = FALSE,
-    dropPerfectScores = FALSE, priors = irtPriors(Bsd = .001, Asd = .001)))
+    dropPerfectScores = FALSE, priors = irtPriors(Bsd = .001, Asd = .001),
+    control = irtControl(metric = "blockdiag")))
   expect_equal(f$laplaceStatus$optimizer_metric, "blockdiag")
   expect_equal(f$laplaceStatus$certificate$status, "certified")
   expect_lt(f$laplaceStatus$certificate$gap, 1e-3)
@@ -297,9 +291,8 @@ test_that("the C++ block-diagonal metric equals the R assembly", {
       tol = 1e-10, max_iter = 200L)$approx_grad
     g0 <- gfun(d$par)
     solve_with <- function(impl){
-      old <- options(bigIRT.blockdiag_impl = impl); on.exit(options(old))
       bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context,
-        d$layout, gfun = gfun)
+        d$layout, gfun = gfun, impl = impl)
     }
     mc <- solve_with("cpp"); mr <- solve_with("R")
     expect_true(is.function(mc)); expect_true(is.function(mr))
@@ -324,9 +317,8 @@ test_that("the C++ dense metric equals the R assembly", {
     d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     gfun <- function(p) stop("no differences expected")
     solve_with <- function(impl){
-      old <- options(bigIRT.dense_impl = impl); on.exit(options(old))
       bigIRT:::bigIRT_laplace_fisher_solver(d$eval, d$par, -d$eval$approx_grad, d$sdat,
-        d$context, d$layout, gfun = gfun)
+        d$context, d$layout, gfun = gfun, impl = impl)
     }
     mc <- solve_with("cpp"); mr <- solve_with("R")
     n <- length(d$par)
@@ -384,9 +376,8 @@ test_that("the closed-form correlation information matches its direct definition
 test_that("forced to the block-diagonal metric, the optimiser still reaches the mize optimum", {
   for(cfg in list(list(pl = 2, preds = TRUE), list(pl = 3, preds = FALSE))){
     fm <- opt_fit(pl = cfg$pl, preds = cfg$preds, ns = 3000, ni = 120, na = 25, optimizer = "mize")
-    old <- options(bigIRT.laplace_metric = "blockdiag"); on.exit(options(old))
-    fb <- opt_fit(pl = cfg$pl, preds = cfg$preds, ns = 3000, ni = 120, na = 25)
-    options(old)
+    fb <- opt_fit(pl = cfg$pl, preds = cfg$preds, ns = 3000, ni = 120, na = 25,
+      control = list(metric = "blockdiag"))
     expect_identical(fb$laplaceStatus$optimizer_metric, "blockdiag")
     score <- function(f){
       d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)

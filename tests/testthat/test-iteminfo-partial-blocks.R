@@ -262,9 +262,9 @@ test_that("exact covariance: the dense and block-Schur routes map each item to i
   lay <- fxB$d$layout
   expect_setequal(rownames(ce$covariance$shared),
     bigIRT:::bigIRT_coordinate_names(lay)[c(lay$B_mean, lay$A_mean)])
-  fs <- withr::with_options(list(bigIRT.certify_dense_max = 10),
-    quiet(fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", itemDat = ancB,
-      ebayes = FALSE, keepInternals = TRUE, control = irtControl(certify = "exact"))))
+  fs <- quiet(fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", itemDat = ancB,
+    ebayes = FALSE, keepInternals = TRUE,
+    control = irtControl(certify = "exact", certifyDenseMax = 10L)))
   expect_identical(fs$optim$par, fxB$f$optim$par)
   expect_equal(fs$laplaceStatus$certificate$route, "blockschur")
   ## Block-Schur: the inverse without the coupling between items, which is

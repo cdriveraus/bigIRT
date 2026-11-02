@@ -80,7 +80,8 @@ bigIRT_score_kron_s <- function(X, S, sx)
 ## It is exactly zero for a person with one response. On Mindsteps (12 per cent
 ## of responses in a repeated pair) leaving it out had DIF along a repeat
 ## attempt flag 916 items where 742 survive with it.
-bigIRT_score_lm_pieces <- function(G, Nb, S, info, test, nuis, ntrans = NULL, persons = NULL){
+bigIRT_score_lm_pieces <- function(G, Nb, S, info, test, nuis, ntrans = NULL, persons = NULL,
+                                   repeat_cov = TRUE){
   Sg <- bigIRT_score_kron_s(G, S, test)
   Sn <- bigIRT_score_kron_s(Nb, S, nuis)
   Igg <- bigIRT_score_kron(G, G, info, test, test)
@@ -93,9 +94,8 @@ bigIRT_score_lm_pieces <- function(G, Nb, S, info, test, nuis, ntrans = NULL, pe
   pin <- bigIRT_score_pinv(Inn)
   Bt <- Ign %*% pin$inv
   V <- Igg - Bt %*% t(Ign)
-  ## (Option bigIRT.score_repeat_cov = FALSE leaves the covariance out, for
-  ## comparison only.)
-  if(!is.null(persons) && anyDuplicated(persons) && isTRUE(getOption("bigIRT.score_repeat_cov", TRUE))){
+  ## (repeat_cov = FALSE leaves the covariance out, for comparison only.)
+  if(!is.null(persons) && anyDuplicated(persons) && isTRUE(repeat_cov)){
     rep_p <- persons %in% persons[duplicated(persons)]
     unit <- function(X, sl) do.call(cbind, lapply(sl, function(f) X[rep_p, , drop = FALSE] * S[rep_p, f]))
     Rg <- unit(G, test); Rn <- unit(Nb, nuis)
@@ -504,6 +504,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
   information = c("expected", "observed", "opg"),
   adjust = c("auto", "none"), adjustDf = 3L, adjustMethod = c("fast", "full"),
   effects = TRUE, nodes = NULL, cores = 1L, contributions = NULL){
+  bigIRT_check_options()
   information <- match.arg(information); adjust <- match.arg(adjust)
   adjustMethod <- match.arg(adjustMethod)
   form <- match.arg(form); level <- match.arg(level)

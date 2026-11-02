@@ -1133,7 +1133,8 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   laplace2_value <- 0; laplace2_skipped <- NA_integer_
   if(isTRUE(context$laplace2) && is.null(agq_rule)){
     l2 <- do.call(bigIRT_laplace2_fg_cpp_impl, c(kargs, list(
-      theta_mode = posterior$theta_mode, grain_size = context$grain_size)))
+      theta_mode = posterior$theta_mode, grain_size = context$grain_size,
+      floor = context$laplace2_floor %||% 0)))
     laplace2_value <- l2$value; laplace2_skipped <- l2$skipped
     lay <- context$direct_layout
     add_blk <- function(idx, g) if(length(idx)) approx_grad[idx] <<- approx_grad[idx] + as.numeric(g)[seq_along(idx)]

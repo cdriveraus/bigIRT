@@ -160,7 +160,8 @@ bigIRT_modify_gain <- function(a, b, clusters = NULL){
 ## designs do this) the asymptote is nearly collinear with the slope and
 ## intercept, the share is small, and both the test and the one-step
 ## estimate rest on what little is left.
-bigIRT_modify_asymptotes <- function(fit, sc, sides = c("lower", "upper"), minN = 50L){
+bigIRT_modify_asymptotes <- function(fit, sc, sides = c("lower", "upper"), minN = 50L,
+                                     repeat_cov = TRUE){
   sdat <- fit$prepared
   R <- sc$rows; slots <- names(sc$slots)
   ## A fit with every item fixed has no item slots; as.matrix() of an empty
@@ -193,7 +194,7 @@ bigIRT_modify_asymptotes <- function(fit, sc, sides = c("lower", "upper"), minN 
       info <- bigIRT_score_expected_info(Sa, y, pp)
       tst <- ncol(Sa)
       pc <- bigIRT_score_lm_pieces(matrix(1, length(u), 1), matrix(1, length(u), 1), Sa, info,
-        tst, seq_len(tst - 1L), persons = R$person[u])
+        tst, seq_len(tst - 1L), persons = R$person[u], repeat_cov = repeat_cov)
       V <- as.numeric(pc$V)
       ## `info` is per response; the asymptote's own information is its sum.
       Itt <- as.numeric(bigIRT_score_kron(matrix(1, length(u), 1), matrix(1, length(u), 1), info, tst, tst))
@@ -254,7 +255,8 @@ bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L){
     info <- bigIRT_score_expected_info(Sa, y[u], pp[u])
     m <- ncol(Sa)
     pc <- tryCatch(bigIRT_score_lm_pieces(matrix(1, length(u), 1), matrix(1, length(u), 1), Sa, info,
-      c(m - 1L, m), seq_len(m - 2L), persons = rc$ids[u]), error = function(e) NULL)
+      c(m - 1L, m), seq_len(m - 2L), persons = rc$ids[u], repeat_cov = repeat_cov),
+      error = function(e) NULL)
     if(is.null(pc)) next
     V <- as.matrix(pc$V); U <- pc$Ustar
     pv <- bigIRT_score_pinv(V)
@@ -728,6 +730,7 @@ bigIRT_modify_null_p <- function(x, null){
 modificationTests <- function(fit, dat, personCovariates = character(), responseCovariates = character(),
   itemSets = character(), dif = c("B", "A"), difCovariates = NULL, asymptotes = c("lower", "upper"), purify = TRUE,
   exploratory = TRUE, nsimDim = 19L, minSetItems = 3L, shape = FALSE, cores = 1L, byDimension = list()){
+  bigIRT_check_options()
   if(is.null(difCovariates)) difCovariates <- c(personCovariates, responseCovariates)
   if(length(bad <- setdiff(difCovariates, c(personCovariates, responseCovariates))))
     stop("difCovariates not among personCovariates or responseCovariates: ", paste(bad, collapse = ", "))

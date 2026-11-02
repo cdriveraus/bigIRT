@@ -193,7 +193,7 @@ bigIRT_fit_status_warnings <- function(status, sdat, backend){
       "Their values are arbitrary points on a ray to infinity; ",
       if(isTRUE(as.logical(sdat$dopriors))) "the item priors in force did not prevent it. " else
         "item priors (priors = TRUE) would bound them. ",
-      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope()),
+      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope(sdat)),
       bigIRT_name_list(paste0("item ", diverged$item, " ", diverged$parameter, " = ",
         bigIRT_format_each(diverged$value)))), call. = FALSE)
   if(identical(certificate$status, "saturated"))
@@ -457,7 +457,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   about another -- so a fixed identity should be a choice.
 #'   The Laplace estimator optimises it as
 #'   part of the parameter vector, each partial correlation within
-#'   \eqn{\pm}0.999 (\code{options(bigIRT.corr_max)}), with a warning if one
+#'   \eqn{\pm}0.999 (\code{irtControl(corrMax)}), with a warning if one
 #'   ends there. Under \code{marginalApprox = "map"} it is an
 #'   error: as a parameter of the joint posterior the correlation runs to the
 #'   boundary (the prior's normalising constant grows without bound as a
@@ -636,6 +636,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   cores = 6, verbose = 0L, keepInternals = FALSE, startFrom = NULL, abilityBetaMap = NULL, ...){
 
   bigIRT_check_dots(list(...))
+  bigIRT_check_options()
   ## "Absent" is NULL; the body below still tests these with is.na().
   if(is.null(personDat)) personDat <- NA
   if(is.null(itemDat)) itemDat <- NA
@@ -656,6 +657,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ebayesMethod <- ctl$ebayesMethod; ebayesIter <- ctl$ebayesIter
   ebayesCoarse <- ctl$ebayesCoarse; ebayesMinSD <- ctl$ebayesMinSD
   ebayesmultiplier <- ctl$ebayesMultiplier
+  ## How the Fisher optimiser's metric is built; carried in the evaluation
+  ## context, where the solvers read it.
+  metricSettings <- list(type = ctl$metric, dense_max = ctl$metricDenseMax,
+    max_nnz = ctl$metricMaxNnz, corr = ctl$corrMetric)
   if(!(isTRUE(priors) || isFALSE(priors) || is.list(priors)))
     stop("`priors` must be TRUE, FALSE or irtPriors().", call. = FALSE)
   pri <- bigIRT_complete(if(is.list(priors)) priors else NULL, irtPriors, "priors")
@@ -735,6 +740,11 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   restore_input_row_order <- prep$restore_input_row_order
   apply_fit_dimnames <- prep$apply_fit_dimnames
   rm(prep, dat, personPreds)
+  ## The run-off screen's settings travel with the prepared data, so that the
+  ## certificate, the refinement and anything screening the fit afterwards
+  ## all use the fit's own (bigIRT_runaway_slope).
+  sdat$runawaySlope <- as.numeric(ctl$runawaySlope)
+  sdat$runawayProbeItems <- as.integer(ctl$runawayProbeItems)
 
   ## ---- Estimation -------------------------------------------------------
   ## Both estimators optimise the item-side parameters -- item parameters,
@@ -859,8 +869,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   marginal_kind <- switch(laplaceRefine, none = "none", agq = "agq", laplace2 = "laplace2",
     auto = auto_kind)
   marginal_rule <- switch(marginal_kind, none = NULL,
-    agq = bigIRT_agq_rules(sdat$Nscales, nodes = agqNodes, points = agqPoints),
-    laplace2 = structure(list(desc = "laplace2"), class = "bigIRT_laplace2"))
+    agq = bigIRT_agq_rules(sdat$Nscales, nodes = agqNodes, points = agqPoints,
+      inflate = ctl$agqInflate, nodes3 = ctl$agqNodes3),
+    laplace2 = structure(list(desc = "laplace2", floor = ctl$laplace2Floor),
+      class = "bigIRT_laplace2"))
   agq_rule <- if(isMAP) NULL else marginal_rule
   ## The ability-mean, ability-beta and correlation gradients of the Laplace
   ## objective all carry an adjoint term built from H_i^-1, so each of them
@@ -875,6 +887,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       budget = if(is.numeric(laplaceCertify))
         max(0, as.numeric(laplaceCertify)[1], na.rm = TRUE) else Inf,
       tolerance = 10 * laplaceTol,
+      floor = ctl$saturationFloor, dense_max = ctl$certifyDenseMax,
+      escalate = ctl$certifyEscalate,
       ## So that a verdict naming items names them as the data did.
       item_labels = bigIRT_index_labels(itemIndex),
       scale_labels = bigIRT_index_labels(scaleIndex))
@@ -888,7 +902,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## empirical-Bayes round is refined too, at its coarse tolerance: the
   ## hyperparameter update reads the item estimates, and Laplace-biased ones
   ## bias it (on a 2,000-item 3PL, Laplace-only rounds took the guessing SD to
-  ## 1.83 on one dataset, refined rounds to 0.46). options(bigIRT.agq_eb_rounds
+  ## 1.83 on one dataset, refined rounds to 0.46). irtControl(ebayesRefine
   ## = FALSE) refines the final pass only.
   fit_pass <- function(state, sdat, final){
     pp <- bigIRT_laplace_prior_mats(sdat, jitter = laplaceJitter)$precision_array
@@ -904,7 +918,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       plot_every = laplacePlotEvery, verbose = verbose,
       trace_fn = function(msg) laplace_trace(2, msg),
       optimizer = laplaceOptimizer,
-      refine = if(!final && !isTRUE(getOption("bigIRT.agq_eb_rounds", TRUE))) NULL else agq_rule,
+      refine = if(!final && !isTRUE(ctl$ebayesRefine)) NULL else agq_rule,
+      metric = metricSettings, corr_max = ctl$corrMax,
       certify = if(final) certifySpec, objective = estimator)
     list(fit = fit, prior_precision = pp)
   }
@@ -1206,9 +1221,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## correlation; bigIRT_laplace_corr_bounds): the data do not tell those
   ## dimensions apart.
   if(isTRUE(estimateAbilityCorr) && length(state$AbilityCorrPars)){
-    cb <- bigIRT_laplace_corr_bounds(list(corr = seq_along(state$AbilityCorrPars)), laplaceCorrParam)
+    cb <- bigIRT_laplace_corr_bounds(list(corr = seq_along(state$AbilityCorrPars)), laplaceCorrParam,
+      rmax = ctl$corrMax)
     if(any(abs(state$AbilityCorrPars) >= cb$natural * (1 - 1e-6)))
-      warning("A latent correlation is at the bound the estimator holds it within (", getOption("bigIRT.corr_max", .999),
+      warning("A latent correlation is at the bound the estimator holds it within (", ctl$corrMax,
         " as a partial correlation): the data do not tell those dimensions apart. Correlations:\n",
         paste(utils::capture.output(print(round(fit$abilityPrior$corr, 3))), collapse = "\n"), call. = FALSE)
   }

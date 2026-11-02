@@ -77,7 +77,7 @@
 ##
 ## Every column is a full gradient, so the coupling between items through
 ## their shared persons costs nothing to keep, and up to
-## `bigIRT.certify_dense_max` free parameters (default 2000) the whole matrix
+## irtControl(certifyDenseMax) free parameters (default 2000) the whole matrix
 ## is kept and nothing is dropped. Above that only each item's own block (its
 ## own covariate coefficients included), the block of the parameters shared
 ## across items (mean hyperparameters, latent correlations, shared covariate
@@ -112,7 +112,7 @@
 ##
 ## So a fast-route "notmaximum" from a negative eigenvalue is re-tested by the
 ## exact route whenever its projected cost (two evaluations per coordinate, one
-## timed) is within `bigIRT.certify_escalate` seconds (default 60; 0 turns it
+## timed) is within irtControl(certifyEscalate) seconds (default 60; 0 turns it
 ## off), and the exact verdict is reported, with the fast one kept as `$fast`.
 ## Beyond the budget the fast verdict stands and its reason says what the
 ## exact route would cost. A rejection by the pull-back test does not escalate:
@@ -138,7 +138,7 @@
 ## underflows, and there the gradient and the curvature vanish together, so
 ## neither the gap nor a probe along the gradient can see the coordinate. A
 ## coordinate is saturated when its transform's derivative, relative to the
-## same derivative at zero, is below `bigIRT.saturation_floor` (default 1e-3:
+## same derivative at zero, is below irtControl(saturationFloor) (default 1e-3:
 ## a correlation beyond 0.9995, a discrimination below 5e-4, a guessing or
 ## slipping asymptote within 1.25e-4 of its bound). Saturated coordinates are
 ## left out of the Hessian and pulled back instead -- to 1/2, 1/4, 1/8 and 0 of
@@ -171,7 +171,7 @@
 ## was 1 nat at a discrimination of 3, 8 at 100 and 62 at 6197.
 ##
 ## So an item is screened as run off when a free loading is steeper than
-## `bigIRT.runaway_slope` logits per prior SD of ability (default 20), or its
+## irtControl(runawaySlope) logits per prior SD of ability (default 20), or its
 ## intercept lies more than that many logits beyond everything within four
 ## prior SDs, or any free parameter of it is not finite. At 20 the curve rises
 ## from 12 to 88 per cent within a fifth of an SD, narrower than any person's
@@ -585,7 +585,9 @@ bigIRT_certify_pullback <- function(evaluate, par, saturated, layout, value,
 
 ## --- items that run off ------------------------------------------------------------
 
-bigIRT_runaway_slope <- function() as.numeric(getOption("bigIRT.runaway_slope", 20))
+## The screen's threshold, irtControl(runawaySlope), which fitIRT records in
+## the prepared data so that everything screening a fit uses the fit's own.
+bigIRT_runaway_slope <- function(sdat = NULL) as.numeric(sdat$runawaySlope %||% 20)
 
 ## The free item parameters at `state` that have run off (see "Items that run
 ## off" in the header), one row per parameter: `item` and `scale` are indices,
@@ -593,7 +595,7 @@ bigIRT_runaway_slope <- function() as.numeric(getOption("bigIRT.runaway_slope", 
 ## row (what itemPars reports), `coordinate` its position in `layout`. A steep
 ## item names its steep loadings and its intercept, which runs with them; a
 ## constant item names its intercept.
-bigIRT_runaway_items <- function(state, sdat, layout, slope = bigIRT_runaway_slope()){
+bigIRT_runaway_items <- function(state, sdat, layout, slope = bigIRT_runaway_slope(sdat)){
   out <- data.frame(item = integer(0), parameter = character(0), scale = integer(0),
     value = numeric(0), coordinate = integer(0), stringsAsFactors = FALSE)
   ni <- as.integer(sdat$Nitems); K <- as.integer(sdat$Nscales)
@@ -634,11 +636,11 @@ bigIRT_runaway_items <- function(state, sdat, layout, slope = bigIRT_runaway_slo
 ## whichever is larger) to the screen and to 1/2, 1/4 and 1/8 of it, and look.
 ## Returns the best gain per item, and the magnitude it was reached at. Four
 ## evaluations an item, so only the `max_items` largest are probed (option
-## bigIRT.runaway_probe_items, default 10); the rest are named, gain NA.
+## irtControl(runawayProbeItems), default 10); the rest are named, gain NA.
 bigIRT_runaway_pullback <- function(evaluate, par, runaway, sdat, layout, value,
-                                    slope = bigIRT_runaway_slope(),
+                                    slope = bigIRT_runaway_slope(sdat),
                                     fractions = c(1, 1/2, 1/4, 1/8),
-                                    max_items = getOption("bigIRT.runaway_probe_items", 10L)){
+                                    max_items = sdat$runawayProbeItems %||% 10L){
   items <- unique(runaway$item)
   res <- data.frame(item = items, gain = NA_real_, magnitude = NA_real_, to = NA_real_)
   for(i in seq_along(items))
@@ -915,10 +917,8 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
                            layout, jitter = 1e-6, route = c("fast", "exact"),
                            budget = Inf, tolerance = 1e-3,
                            eps = 1e-4, person_tol = 1e-10,
-                           floor = getOption("bigIRT.saturation_floor", 1e-3),
-                           dense_max = getOption("bigIRT.certify_dense_max", 2000),
-                           escalate = getOption("bigIRT.certify_escalate", 60),
-                           slope = bigIRT_runaway_slope(),
+                           floor = 1e-3, dense_max = 2000, escalate = 60,
+                           slope = bigIRT_runaway_slope(sdat),
                            item_labels = NULL, scale_labels = NULL){
   route <- match.arg(route)
   clock <- function() as.numeric(proc.time()[["elapsed"]])
@@ -1108,7 +1108,7 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
     v$reason <- paste0(v$reason, if(!agq && !isTRUE(context$map)) paste0(" (by the quadrature marginal's ",
       "curvature, as this fit was not refined)"),
       sprintf(paste0("; the exact route, which keeps the coupling between items, ",
-        "would take about %.0f s, beyond the %s s of option bigIRT.certify_escalate ",
+        "would take about %.0f s, beyond the %s s of irtControl(certifyEscalate) ",
         "(irtControl(certify = \"exact\") runs it)"), 2 * m * t_eval, format(escalate)))
   }
   v <- wrap(v)

@@ -726,6 +726,7 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 #' @export
 scoreContributions <- function(fit, nodes = NULL, information = TRUE, cores = 1L,
   exclude = NULL){
+  bigIRT_check_options()
   bigIRT_score_compute(fit, nodes = nodes, information = information, cores = cores,
     exclude = exclude, refit = length(exclude) > 0L)
 }
