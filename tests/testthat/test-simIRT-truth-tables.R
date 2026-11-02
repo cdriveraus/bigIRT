@@ -1,0 +1,42 @@
+## simIRT's personPars and its item-predictor merge at K > 1.
+##
+## personPars took dat$Ability from each person's first row, which is the
+## ability on that row's own scale, so at K > 1 "X1" held an arbitrary
+## dimension and the rest were missing -- and the merge recipe in CLAUDE.md
+## would have compared it against the fit's X1 without complaint. The legacy
+## item-predictor merge was an inner join on Item = 1:Nitems, which dropped
+## every response to scales 2..K.
+
+test_that("personPars carries every dimension, in fitIRT's column names", {
+  for(mirt in c(FALSE, TRUE)){
+    set.seed(1102)
+    s <- simIRT(Nsubs = 50, Nitems = 10, Nscales = 3, NitemsAnswered = 6, mirt = mirt)
+    expect_identical(colnames(s$personPars), c("id", "X1", "X2", "X3"))
+    expect_equal(unname(as.matrix(s$personPars[, -1])), unname(as.matrix(s$Ability)))
+    expect_equal(s$personPars$id, seq_len(50))
+  }
+})
+
+test_that("legacy item predictors keep every scale's responses", {
+  set.seed(1103)
+  ip <- matrix(rnorm(12), 12, 1)
+  s <- simIRT(Nsubs = 40, Nitems = 12, Nscales = 2, NitemsAnswered = 5,
+    itemPreds = ip, BitemPredEffects = matrix(.5, 1, 1))
+  expect_equal(nrow(s$dat), 40L * 5L * 2L)
+  expect_setequal(unique(s$dat$Scale), 1:2)
+  ## Item i of each scale carries row i of itemPreds.
+  within <- (s$dat$Item - 1L) %% 12L + 1L
+  expect_equal(s$dat$V1, ip[within, 1])
+})
+
+test_that("sim and fit personPars merge dimension by dimension", {
+  skip_on_cran()
+  set.seed(1104)
+  s <- simIRT(Nsubs = 400, Nitems = 20, Nscales = 2, NitemsAnswered = 14,
+    ASD = .2, logitCMean = -20, logitCSD = 0)
+  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none")
+  m <- merge(s$personPars, f$personPars, by = "id", suffixes = c(".true", ".fit"))
+  expect_equal(nrow(m), 400L)
+  expect_gt(cor(m$X1.true, m$X1.fit), .7)
+  expect_gt(cor(m$X2.true, m$X2.fit), .7)
+})

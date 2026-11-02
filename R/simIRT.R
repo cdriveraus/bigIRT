@@ -316,7 +316,7 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
       dat = as.data.table(dat)
     )
     out$itemPars <- bigIRT_sim_itemPars(out$dat, intercept = TRUE)
-    out$personPars <- bigIRT_sim_personPars(out$dat)
+    out$personPars <- bigIRT_sim_personPars(Ability)
     class(out) <- c("bigIRT_simIRT", "list")
     bigIRT_sim_selfcheck(out, intercept = TRUE)
     return(out)
@@ -390,7 +390,13 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
 
   #
   dat <- as.data.table(dat)
-  if(!all(is.na(itemPreds))) dat <- merge.data.table((dat),data.table(Item=1:Nitems,itemPreds),by=c('Item'))
+  ## Row i of itemPreds belongs to item i of every scale (that is how the
+  ## effects were added above), and scale si numbers its items from
+  ## (si - 1) * Nitems + 1. Merging on Item = 1:Nitems was an inner join that
+  ## silently dropped every response to scales 2..K.
+  if(!all(is.na(itemPreds))) dat <- merge.data.table(dat,
+    data.table(Item = seq_len(Nitems * Nscales),
+      as.data.table(itemPreds)[rep(seq_len(Nitems), Nscales)]), by = 'Item')
   if(!all(is.na(personPreds))) dat <- merge.data.table((dat),data.table(id=1:Nsubs,personPreds),by=c('id'))
 
   ## Bintercept is B on the scale fitIRT reports. Legacy generation is
@@ -400,7 +406,7 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
   ## failure rather than a units error. Use Bintercept for recovery work.
   out <- list(Ability=Ability,A=A,B=B,Bintercept=A*B, C=C,D=D,dat=dat)
   out$itemPars <- bigIRT_sim_itemPars(dat, intercept = FALSE)
-  out$personPars <- bigIRT_sim_personPars(dat)
+  out$personPars <- bigIRT_sim_personPars(Ability)
   class(out) <- c("bigIRT_simIRT", "list")
   bigIRT_sim_selfcheck(out, intercept = FALSE)
   return(out)
@@ -429,10 +435,16 @@ bigIRT_sim_itemPars <- function(dat, intercept){
     stringsAsFactors = FALSE)
 }
 
-bigIRT_sim_personPars <- function(dat){
-  d <- unique(as.data.table(dat)[, c("id", "Ability"), with = FALSE], by = "id")
-  data.table::setorder(d, id)
-  data.frame(id = d$id, X1 = as.numeric(d$Ability), stringsAsFactors = FALSE)
+## One row per person, one column per dimension, named as fitIRT names them
+## (X1..XK for scales 1..K). This used to take dat$Ability from each person's
+## first row, which is the ability on that row's own scale: at K > 1 "X1" held
+## whichever dimension the person's first item happened to measure, and the
+## others were missing.
+bigIRT_sim_personPars <- function(Ability){
+  A <- as.matrix(Ability)
+  out <- data.frame(id = seq_len(nrow(A)), A, stringsAsFactors = FALSE)
+  colnames(out) <- c("id", paste0("X", seq_len(ncol(A))))
+  out
 }
 
 ## Does the returned object reproduce the probabilities that generated the
