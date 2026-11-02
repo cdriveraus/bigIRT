@@ -62,7 +62,35 @@ Removed:
 - marginalApprox aliases
 - 'stan_corsqrt', now 'cpc'
 
-Still open (as below unless struck):
+### Third round (2026-11-02, after "do it, no deprecation")
+
+- fitIRT's 39 tuning and prior arguments are now irtControl() and
+  irtPriors(), with no aliases. The tests and the analysis scripts were
+  migrated by a parse-tree rewriter. Of the analysis scripts, 42 files in
+  map-vs-laplace/, model-building/ and score-tests/ changed, with originals
+  in the workspace repository's first commit (bigIRT/, c56a781; the migration is the next commit). paper/ and old/ were left as
+  historical records.
+- The threading branch is merged: allocation-free kernels, bit-identical
+  results.
+- The `*_beta_row` arguments and arrays are dropped. Bit-identical results,
+  24 bytes a response less.
+- fitIRT data preparation is extracted to bigIRT_fit_prepare(). Bit-identical
+  results.
+- File-level NOT_CRAN guards became top-level or per-test skip_on_cran().
+  CRAN mode now reports 81 skips and no empty tests.
+
+Still open after round three:
+- The testthat edition is still 2. Edition 3 would change expect_equal
+  semantics and deprecate expect_equivalent, which is used throughout.
+- The direct_block_fg nested-guard longjmp.
+- Partial clipping at K > 1 is still the documented approximation.
+- One context constructor and one kernel-argument bundle.
+- The refinement controller still lives inside optimize_direct.
+- The fitIRT status logic still assembles its result twice.
+- The large R files are not yet split into smaller ones.
+- The shared C++ headers are not written yet.
+
+Still open after round two (as below unless struck, and above):
 - The `*_beta_row` arrays are passed to every kernel and never read. They
   are worth 0.5 to 1.9 GB on Mindsteps, but removing them is a positional
   argument change to four entry points. Do it after the `threading` branch
