@@ -169,6 +169,40 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_lt(slot_relerr(d, d$layout$ability_mean), 1e-6)
   })
 
+  test_that("person-side gradients are right where the data curvature is clipped", {
+    ## Hard items with heavy guessing give many persons a negative summed
+    ## observed information, which is clipped to zero (log|H| flat). The item
+    ## kernel zeroed its log-determinant terms for them; the ability-beta and
+    ## correlation terms did not, and missed central differences by up to 85
+    ## per cent. This only exercises anything if persons really are clipped,
+    ## so that is asserted first.
+    set.seed(11)
+    s <- simIRT(Nsubs = 300, Nitems = 20, Nscales = 1, NitemsAnswered = 6, ASD = .3, BSD = 1,
+      logitCMean = -1, logitCSD = .3)
+    d <- data.table::copy(s$dat)
+    d[, x := stats::rnorm(.N)]   # varies within person
+    f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, personPreds = "x",
+      laplaceOuterIter = 2, laplaceCertify = FALSE, laplaceRefine = "none", keepInternals = TRUE))
+    sdat <- f$internals$sdat
+    st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+    pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+    lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
+    ctx <- bigIRT:::bigIRT_laplace_item_context(sdat,
+      layout = lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))])
+    ctx$grain_size <- 16L; ctx$direct_layout <- lay; ctx$corr_paramization <- "normalized_chol"
+    st$laplaceCorrParam <- "normalized_chol"
+    d0 <- list(layout = lay, par = bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
+      eval = function(v) bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
+        prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6, max_iter = 4000L,
+        tol = 1e-13, keep_covariance = TRUE, context = ctx))
+    d0$par[lay$C] <- d0$par[lay$C] + 3
+    d0$par[lay$A] <- d0$par[lay$A] + 1.5
+    d0$par[lay$B] <- d0$par[lay$B] + 4
+    expect_gt(sum(d0$eval(d0$par)$posterior$clipped), 20)
+    expect_lt(slot_relerr(d0, lay$ability_beta), 1e-6)
+    expect_lt(slot_relerr(d0, head(lay$C, 3L)), 1e-6)
+  })
+
   ## Everything above runs pl = 2 on 2PL data, so none of it reaches the C or
   ## D slots, and none of it could have detected the curvature bug that the
   ## next test guards: for the 2PL the observed Hessian and Fisher

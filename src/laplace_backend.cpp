@@ -2008,6 +2008,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
   Rcpp::IntegerVector niter(Nsubs);
   Rcpp::LogicalVector converged(Nsubs);
   Rcpp::IntegerVector status_code(Nsubs);
+  Rcpp::IntegerVector clipped(Nsubs);
   Rcpp::NumericVector objective(Nsubs);
   Rcpp::NumericVector covariance;
   if (keep_covariance) {
@@ -2064,6 +2065,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     RcppParallel::RVector<int> niter;
     RcppParallel::RVector<int> converged;
     RcppParallel::RVector<int> status_code;
+    RcppParallel::RVector<int> clipped;
     RcppParallel::RVector<double> objective;
     RcppParallel::RVector<double> covariance;
 
@@ -2116,6 +2118,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::IntegerVector niter,
       Rcpp::LogicalVector converged,
       Rcpp::IntegerVector status_code,
+      Rcpp::IntegerVector clipped,
       Rcpp::NumericVector objective,
       Rcpp::NumericVector covariance)
       : obs_by_subj(obs_by_subj), score(score), theta_init(theta_init), person_pred(person_pred),
@@ -2132,7 +2135,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
         max_attempts(max_attempts), max_iter(max_iter), tol(tol), keep_covariance(keep_covariance),
         theta_mode(theta_mode), precision(precision), precision_chol(precision_chol),
         logdet_precision(logdet_precision), niter(niter), converged(converged),
-        status_code(status_code),
+        status_code(status_code), clipped(clipped),
         objective(objective), covariance(covariance) {}
 
     inline double softplus(const double x) const {
@@ -2370,7 +2373,9 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
           std::vector<char> is_free(static_cast<std::size_t>(K), 1);
           for (int k = 0; k < K; ++k) is_free[static_cast<std::size_t>(k)] = free_mask(subj, k) != 0;
           MatrixXd like = prec - prior_prec;
-          bigirt_guard_free_curvature(like, is_free);
+          // Recorded, so the R side can zero this person's log-determinant
+          // slope exactly as the item kernel does for the same decision.
+          clipped[subj] = bigirt_guard_free_curvature(like, is_free) ? 1 : 0;
           prec = prior_prec + like;
         }
         objective[subj] = lp;
@@ -2474,7 +2479,7 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     D_ref, D_fixed_value, D_beta_row, D_pred,
     Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
     prior_mean, prior_precision, free_mask, K, jitter, max_attempts, max_iter, tol,
-    keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, objective, covariance
+    keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, clipped, objective, covariance
   );
   // Parallel whatever the covariates. This used to run serially whenever
   // item predictors were present: the worker read its inputs through
@@ -2507,7 +2512,8 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::Named("objective") = objective,
       Rcpp::Named("niter") = niter,
       Rcpp::Named("converged") = converged,
-      Rcpp::Named("status_code") = status_code
+      Rcpp::Named("status_code") = status_code,
+      Rcpp::Named("clipped") = clipped
     );
   }
 
@@ -2519,7 +2525,8 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
       Rcpp::Named("objective") = objective,
       Rcpp::Named("niter") = niter,
       Rcpp::Named("converged") = converged,
-      Rcpp::Named("status_code") = status_code
+      Rcpp::Named("status_code") = status_code,
+      Rcpp::Named("clipped") = clipped
     );
   END_RCPP
 }

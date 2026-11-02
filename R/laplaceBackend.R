@@ -1453,6 +1453,18 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   ## The ability-predictor and latent-correlation gradients both need the
   ## per-person score and log-determinant slope, so build the response rows and
   ## those sums once and share them.
+  ## Where a person's data curvature was clipped (posterior$clipped, the same
+  ## decision the item kernel takes for its own log-determinant terms), log|H|
+  ## is locally flat, so its slope must be zero. The slope and the
+  ## within-person beta terms are built from the posterior covariance, and
+  ## zeroing that person's block for them does it; the correlation gradient's
+  ## -Sigma/2 is not a slope and keeps the real covariance. Until November
+  ## 2026 they used the covariance regardless: on a design with many clipped
+  ## persons the beta gradient missed central differences by up to 85 per cent.
+  posterior_ld <- posterior
+  clipped_persons <- which(as.integer(posterior$clipped %||% integer(0)) == 1L)
+  if(length(clipped_persons) && !is.null(posterior_ld$covariance))
+    posterior_ld$covariance[, , clipped_persons] <- 0
   person_terms <- NULL
   row_effective <- NULL
   if(need_person_terms){
@@ -1472,12 +1484,12 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     beta_vary <- if(length(context$direct_layout$ability_beta))
       which(bigIRT_laplace_person_pred_within_varying(row_context)) else integer(0)
     fused <- if(length(beta_vary))
-      bigIRT_laplace_person_beta_fused(sdat = sdat, posterior = posterior,
+      bigIRT_laplace_person_beta_fused(sdat = sdat, posterior = posterior_ld,
         row_effective = row_effective, row_context = row_context,
         vary_idx = beta_vary) else NULL
     person_terms <- if(!is.null(fused)) fused[c("score", "slope")] else
       bigIRT_laplace_person_row_terms(
-        sdat = sdat, posterior = posterior,
+        sdat = sdat, posterior = posterior_ld,
         row_effective = row_effective, row_context = row_context
       )
   }
@@ -1516,7 +1528,7 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       bigIRT_laplace_ability_beta_contribution(
         state = curState,
         sdat = sdat,
-        posterior = posterior,
+        posterior = posterior_ld,
         row_context = row_context,
         layout = context$direct_layout,
         ## The prior precision AT THE CURRENT CORRELATION. This used to pass
