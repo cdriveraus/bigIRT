@@ -990,34 +990,47 @@ compareIRTmodels <- function(models, score_method = "EAP", normaliseScale = 1,
 ## according to their held-out answers. A person or item with no training
 ## rows has no mean and is kept (a whole-person holdout is predicted from the
 ## prior).
+## The means are taken on plain vectors and a row mask, and the caller's table
+## is only ever subset, never written to. Until November 2026 the working
+## columns were added to it by reference before the first subset, so a direct
+## caller got `__bigIRT_counts__`, itemMean and personMean left behind in its
+## own table.
 dropPerfectScores <- function(dat,scoreref.='score',itemref.='Item',idref.='id',tol.=.001,trainref.=NULL){
   if(!'data.table' %in% class(dat)) stop('Not a data.table!')
   train <- if(!is.null(trainref.) && trainref. %in% names(dat)) as.logical(dat[[trainref.]]) else rep(TRUE, nrow(dat))
-  dat[, ("__bigIRT_counts__") := train]
+  s <- as.numeric(dat[[scoreref.]])
+  item <- match(dat[[itemref.]], unique(dat[[itemref.]]))
+  id <- match(dat[[idref.]], unique(dat[[idref.]]))
   extreme <- function(m) !is.na(m) & (abs(m - .5) + tol.) >= .5
-  train_mean <- function(s, w) if(any(w)) mean(s[w]) else NA_real_
-
-  dropping <- TRUE
-  while(dropping){
-    dropping <- FALSE
-    dat[,itemMean:=train_mean(get(scoreref.), get("__bigIRT_counts__")),by=itemref.]
-    if(any(extreme(dat$itemMean))){
-      dropping <- TRUE
-      warning('Dropping items with all 0 or 1',immediate. = TRUE)
-      dat <- dat[!extreme(itemMean),]
+  ## Mean training score of each group over the rows still kept; NA for a
+  ## group with no such rows (and, as before, for one with a missing score).
+  group_mean <- function(g, keep){
+    w <- keep & train
+    tot <- n <- numeric(max(g, 0L))
+    if(any(w)){
+      agg <- rowsum(cbind(s[w], 1), g[w])
+      at <- as.integer(rownames(agg))
+      tot[at] <- agg[, 1]; n[at] <- agg[, 2]
     }
-    dat[,personMean:= train_mean(get(scoreref.), get("__bigIRT_counts__")),by=idref.]
-    if(any(extreme(dat$personMean))){
-      warning('Dropping subjects with all 0 or 1',immediate. = TRUE)
-      dropping <- TRUE
-      dat <-dat[!extreme(personMean),]
-    }
+    ifelse(n > 0, tot / pmax(n, 1), NA_real_)
   }
-  dat[, ("__bigIRT_counts__") := NULL]
-  dat[,itemMean:=NULL]
-  dat[,personMean:=NULL]
-  dat[1,] #weirdness required to ensure return prints properly
-  return(dat)
+
+  keep <- rep(TRUE, length(s))
+  repeat{
+    dropping <- FALSE
+    bad <- keep & extreme(group_mean(item, keep))[item]
+    if(any(bad)){
+      warning('Dropping items with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    bad <- keep & extreme(group_mean(id, keep))[id]
+    if(any(bad)){
+      warning('Dropping subjects with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    if(!dropping) break
+  }
+  if(all(keep)) dat else dat[keep]
 }
 
 bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRUE){
