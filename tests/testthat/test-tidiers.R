@@ -63,7 +63,7 @@ test_that("asymptote errors are transformed and intervals stay in the unit inter
   ii <- itemInformation(f, method = "profile")
   if("C" %in% ii$active){
     est <- as.numeric(as.data.frame(f$itemPars)$C)
-    ## C = logistic(z)/2 (R/fitIRT.R's cfunc), so dC/dz = C(1 - 2C), not the
+    ## C = logistic(z)/2 (R/links.R's cfunc), so dC/dz = C(1 - 2C), not the
     ## plain-logistic C(1 - C): verified against finite differences of
     ## cfunc() at bigIRT_dc_dx()'s own definition (R/inference.R). The two
     ## formulas differ by (1-C)/(1-2C), about 12% for the fitted C here.
@@ -73,7 +73,7 @@ test_that("asymptote errors are transformed and intervals stay in the unit inter
 })
 
 test_that("bigIRT_dc_dx/bigIRT_dd_dx match finite differences of the actual transform", {
-  ## The chain-rule factor is a fact about cfunc/dfunc (R/fitIRT.R), not
+  ## The chain-rule factor is a fact about cfunc/dfunc (R/links.R), not
   ## about any fit, so check it directly against central finite differences
   ## first -- independent of sampling noise, optimiser behaviour or which
   ## parameters happen to be free in a given model.

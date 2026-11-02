@@ -177,7 +177,7 @@ struct AgqWorker : public RcppParallel::Worker {
   // posterior, the objective and the gradient, but still scored, with the
   // nodes reweighted by the row's own likelihood: each held-out row is scored
   // as if it were the person's only response beyond the rest. That is
-  // purification's anchoring (R/scores.R) in one pass.
+  // purification's anchoring (R/scoreTest.R) in one pass.
   BigIRTView<int> row_hold;
   // Group-variance scores (modificationTests(), R/modify.R), on request: rows
   // labelled 1..vc_n by `vc_group` (0 for none) form candidate sets that may

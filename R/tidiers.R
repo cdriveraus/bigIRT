@@ -107,7 +107,7 @@ tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
     ## itemInformation works on the free parameters, which are not the
     ## parameters reported here: discrimination is estimated as the softplus
     ## pre-image of A, and the asymptotes as logits scaled to their half of
-    ## the unit interval (cfunc/dfunc, R/fitIRT.R): C = logistic(z)/2 is the
+    ## the unit interval (cfunc/dfunc, R/links.R): C = logistic(z)/2 is the
     ## guessing asymptote, bounded to [0, .5], and D = logistic(z)/2 + .5 is
     ## the slipping one, bounded to [.5, 1]. Putting those standard errors
     ## beside A, C or D unchanged would be a units error, and a quiet one, so
