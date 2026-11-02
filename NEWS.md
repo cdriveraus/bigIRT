@@ -291,6 +291,16 @@ No compatibility shims; each fails loudly on old calls.
 
 ## Performance and internals (November 2026)
 
+* Timed on a machine with dedicated cores (three interleaved repeats,
+  medians; the worst repeat-to-repeat spread was 8 per cent), the package as
+  it was before the November review (08131e6) against now. One-dimensional
+  2PL and 3PL fits of 0.3 to 4 million responses run 1.22 to 1.33 times as
+  fast on one thread, 1.06 to 1.24 on eight and 1.01 to 1.17 on sixteen; a
+  three-dimensional 2PL refined by quadrature 1.02 to 1.03. They are the
+  same fits: the same evaluations and log-likelihoods within 4e-10 (1e-4 on
+  the large 3PL, between thread counts, whose summation order differs). The
+  last round of changes (options, block table, fitIRT split, the clip
+  gradient) is within 4 per cent of the one before, inside that spread.
 * The Laplace person and item kernels no longer allocate on the heap per
   response; scratch is sized once per chunk (from the `threading` branch).
   The results are identical to the last bit single-threaded, and one
