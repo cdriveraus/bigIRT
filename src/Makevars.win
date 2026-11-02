@@ -2,3 +2,10 @@ CXX_STD = CXX17
 PKG_CPPFLAGS = -DRCPP_PARALLEL_USE_TBB=1 -DEIGEN_NO_DEBUG
 PKG_CXXFLAGS = $(shell "${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" -e "RcppParallel::CxxFlags()")
 PKG_LIBS = $(shell "${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" -e "RcppParallel::RcppParallelLibs()")
+
+## Every object depends on the package's own headers. Without this an in-place
+## `R CMD INSTALL .` reuses objects compiled against an older header and links
+## them without complaint. Targets in Makevars need `all` first (Writing R
+## Extensions, 1.2.1), or make takes the first rule here as its goal.
+all: $(SHLIB)
+$(OBJECTS): $(wildcard *.h)

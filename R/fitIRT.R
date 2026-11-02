@@ -990,34 +990,47 @@ compareIRTmodels <- function(models, score_method = "EAP", normaliseScale = 1,
 ## according to their held-out answers. A person or item with no training
 ## rows has no mean and is kept (a whole-person holdout is predicted from the
 ## prior).
+## The means are taken on plain vectors and a row mask, and the caller's table
+## is only ever subset, never written to. Until November 2026 the working
+## columns were added to it by reference before the first subset, so a direct
+## caller got `__bigIRT_counts__`, itemMean and personMean left behind in its
+## own table.
 dropPerfectScores <- function(dat,scoreref.='score',itemref.='Item',idref.='id',tol.=.001,trainref.=NULL){
   if(!'data.table' %in% class(dat)) stop('Not a data.table!')
   train <- if(!is.null(trainref.) && trainref. %in% names(dat)) as.logical(dat[[trainref.]]) else rep(TRUE, nrow(dat))
-  dat[, ("__bigIRT_counts__") := train]
+  s <- as.numeric(dat[[scoreref.]])
+  item <- match(dat[[itemref.]], unique(dat[[itemref.]]))
+  id <- match(dat[[idref.]], unique(dat[[idref.]]))
   extreme <- function(m) !is.na(m) & (abs(m - .5) + tol.) >= .5
-  train_mean <- function(s, w) if(any(w)) mean(s[w]) else NA_real_
-
-  dropping <- TRUE
-  while(dropping){
-    dropping <- FALSE
-    dat[,itemMean:=train_mean(get(scoreref.), get("__bigIRT_counts__")),by=itemref.]
-    if(any(extreme(dat$itemMean))){
-      dropping <- TRUE
-      warning('Dropping items with all 0 or 1',immediate. = TRUE)
-      dat <- dat[!extreme(itemMean),]
+  ## Mean training score of each group over the rows still kept; NA for a
+  ## group with no such rows (and, as before, for one with a missing score).
+  group_mean <- function(g, keep){
+    w <- keep & train
+    tot <- n <- numeric(max(g, 0L))
+    if(any(w)){
+      agg <- rowsum(cbind(s[w], 1), g[w])
+      at <- as.integer(rownames(agg))
+      tot[at] <- agg[, 1]; n[at] <- agg[, 2]
     }
-    dat[,personMean:= train_mean(get(scoreref.), get("__bigIRT_counts__")),by=idref.]
-    if(any(extreme(dat$personMean))){
-      warning('Dropping subjects with all 0 or 1',immediate. = TRUE)
-      dropping <- TRUE
-      dat <-dat[!extreme(personMean),]
-    }
+    ifelse(n > 0, tot / pmax(n, 1), NA_real_)
   }
-  dat[, ("__bigIRT_counts__") := NULL]
-  dat[,itemMean:=NULL]
-  dat[,personMean:=NULL]
-  dat[1,] #weirdness required to ensure return prints properly
-  return(dat)
+
+  keep <- rep(TRUE, length(s))
+  repeat{
+    dropping <- FALSE
+    bad <- keep & extreme(group_mean(item, keep))[item]
+    if(any(bad)){
+      warning('Dropping items with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    bad <- keep & extreme(group_mean(id, keep))[id]
+    if(any(bad)){
+      warning('Dropping subjects with all 0 or 1',immediate. = TRUE)
+      keep[bad] <- FALSE; dropping <- TRUE
+    }
+    if(!dropping) break
+  }
+  if(all(keep)) dat else dat[keep]
 }
 
 bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRUE){
@@ -1230,6 +1243,28 @@ print.summary.bigIRT_fit <- function(x, ...){
 ## controls did change results, on the path that is gone, so ignoring them is
 ## said out loud; so is `laplaceItemIter`, which earlier versions already
 ## warned about, and `ebayesFromFixed`, which never took effect.
+## The warning a fit ends with when it stopped short, or NULL. A numerical
+## failure used to fall through to "person-mode failures" whether or not any
+## person mode had failed.
+bigIRT_fit_stop_message <- function(status, backend){
+  failed_modes <- isTRUE(status$person_mode_failures > 0L)
+  if(!(isTRUE(status$iteration_limit) || failed_modes ||
+       isTRUE(status$numerical_failure) || isTRUE(status$stalled))) return(NULL)
+  what <- if(isTRUE(status$iteration_limit)) "the iteration limit"
+    else if(isTRUE(status$stalled)) sprintf(
+      "no further progress (%s) while the scaled gradient was still %.1e%s",
+      as.character(status$reason), as.numeric(status$last_item_grad_scaled),
+      if(isTRUE(status$block_imbalance))
+        "; most of it in a very small parameter block, so see checkConvergence()"
+      else "")
+    else if(isTRUE(status$numerical_failure)) "a non-finite objective or gradient"
+    else "person-mode failures"
+  modes <- if(!failed_modes) ""
+    else if(identical(what, "person-mode failures")) sprintf(" (%d unresolved)", status$person_mode_failures)
+    else sprintf(", and %d unresolved person modes", status$person_mode_failures)
+  sprintf("%s stopped with %s%s.", backend, what, modes)
+}
+
 bigIRT_check_dots <- function(dots){
   if(!length(dots)) return(invisible())
   nm <- names(dots)
@@ -1309,7 +1344,10 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' @param pl Integer. The number of parameters for the logistic model (1PL, 2PL, 3PL, or 4PL). Default is 1.
 #' @param personDat Data frame. Any fixed ability data for persons. Default is NA.
 #' @param personPreds Character vector. Names of predictors for person parameters found in data. Default is an empty character vector.
-#' @param itemDat Data frame. Any fixed item data. Default is NA.
+#' @param itemDat Data frame of item parameters to hold fixed: an item column
+#'   (named as `item`) and any of `A`, `B`, `C`, `D`, on the scale fitIRT
+#'   reports (`B` an intercept). Only the columns given are fixed, and an `NA`
+#'   leaves that value free. Default is NA, nothing fixed.
 #' @param loadings Optional numeric matrix (`Nitems x Nscales`) defining
 #'   item-by-scale discrimination structure. Each cell can be:
 #'   \itemize{
@@ -2061,8 +2099,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     if(!'data.table' %in% class(itemDat)) itemDat <- as.data.table(itemDat)
     itemDat <- itemDat[get(itemref.) %in% itemSetup$original,]
     setupRows <- match(itemDat[[itemref.]],itemSetup$original)
-    itemSetup[setupRows,c('B','C'):=itemDat[,c('B','C')]]
-    if('D' %in% colnames(itemDat)) itemSetup[setupRows,'D':=itemDat[,D]]
+    ## Only the columns given are fixed (an NA leaves that value free). B and C
+    ## used to be assigned together, so a 2PL itemDat without a C column failed.
+    for(par in intersect(c('B', 'C', 'D'), colnames(itemDat)))
+      itemSetup[setupRows, (par) := as.numeric(itemDat[[par]])]
     if('A' %in% colnames(itemDat)){
       legacyLoadingMat[cbind(setupRows, itemSetup$scale[setupRows])] <- itemDat$A
     }
@@ -2510,7 +2550,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     priorPrecision <- pass$prior_precision
 
     if(eb_round > eb_rounds) break
-    eb_rows <- bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
+    ## Training rows only. Every row used to go in here, so held-out responses
+    ## added their design information to the hyperparameter update (their
+    ## scores do not enter, which is why flipping them never showed it).
+    eb_rows <- bigIRT_laplace_row_context(sdat, rows = bigIRT_laplace_training_rows(sdat))
     eb_ctx <- bigIRT_laplace_item_context(sdat, row_context = eb_rows)
     eb_state <- directFit$state
     eb_theta <- directFit$eval$posterior$theta_mode
@@ -3125,20 +3168,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       is.na(bigIRT_certificate_converged(status$certificate$status)) &&
       is.null(status$diverged)
     fit$laplaceStatus <- status
-    intolerable_modes <- isTRUE(status$person_mode_failures > 0L)
-    if(isTRUE(status$iteration_limit) || intolerable_modes ||
-       isTRUE(status$numerical_failure) || isTRUE(status$stalled)){
-      warning(sprintf("%s stopped with %s%s.", fit$backend,
-        if(isTRUE(status$iteration_limit)) "the iteration limit"
-        else if(isTRUE(status$stalled)) sprintf(
-          "no further progress (%s) while the scaled gradient was still %.1e%s",
-          as.character(status$reason), as.numeric(status$last_item_grad_scaled),
-          if(isTRUE(status$block_imbalance))
-            "; most of it in a very small parameter block, so see checkConvergence()"
-          else "")
-        else "person-mode failures",
-        if(isTRUE(status$person_mode_failures > 0L)) sprintf(" (%d unresolved)", status$person_mode_failures) else ""), call. = FALSE)
-    }
+    msg <- bigIRT_fit_stop_message(status, fit$backend)
+    if(!is.null(msg)) warning(msg, call. = FALSE)
   }
   class(fit) <- c("bigIRT_fit", "list")
 

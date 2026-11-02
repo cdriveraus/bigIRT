@@ -24,6 +24,7 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
     SEXP jitterSEXP,
     SEXP max_attemptsSEXP,
     SEXP return_precisionSEXP) {
+  BEGIN_RCPP
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::NumericMatrix theta_mean(theta_meanSEXP);
@@ -154,4 +155,5 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
     Rcpp::Named("covariance") = covariance,
     Rcpp::Named("chol_jitter_used") = chol_jitter_used
   );
+  END_RCPP
 }

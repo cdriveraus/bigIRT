@@ -1181,6 +1181,7 @@ extern "C" SEXP _bigIRT_laplace_item_objective_cpp_impl(
     SEXP jitterSEXP,
     SEXP max_attemptsSEXP,
     SEXP grain_sizeSEXP) {
+  BEGIN_RCPP
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::IntegerVector score(scoreSEXP);
@@ -1234,6 +1235,7 @@ extern "C" SEXP _bigIRT_laplace_item_objective_cpp_impl(
     Rcpp::Named("logdet_precision") = logdet_precision,
     Rcpp::Named("objective_by_subj") = objective_by_subj
   );
+  END_RCPP
 }
 
 // This is deliberately a plain C++ solver, not an RcppParallel Worker.  It
@@ -2556,6 +2558,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
     SEXP keep_covarianceSEXP,
     SEXP grain_sizeSEXP,
     SEXP want_row_effectiveSEXP) {
+  BEGIN_RCPP
   using Clock = std::chrono::steady_clock;
   const auto t0_total = Clock::now();
 
@@ -2636,6 +2639,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
       Rcpp::Named("totalSec") = duration_sec(t0_total, t4_total)
     )
   );
+  END_RCPP
 }
 
 extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
@@ -2648,6 +2652,7 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
     SEXP logdet_slopeSEXP,
     SEXP corr_paramizationSEXP,
     SEXP jitterSEXP) {
+  BEGIN_RCPP
 
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
   Rcpp::NumericVector covariance(covarianceSEXP);
@@ -2798,4 +2803,5 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
     }
   }
   return grad;
+  END_RCPP
 }
