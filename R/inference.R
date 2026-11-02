@@ -576,11 +576,32 @@ bigIRT_covariate_vcov <- function(fit, eps = 1e-4, cores = 1L, person_tol = 1e-8
   V
 }
 
+## The item covariance as one matrix over every free item parameter, rows and
+## columns named param[item], block diagonal across items (that is all the
+## per-item blocks describe) and so sparse. vcov(what = "item") used to return
+## itemInformation()'s P x P x Nitems array, which nothing that calls vcov()
+## expects, and which has NA wherever an item has a parameter fixed.
+bigIRT_item_vcov <- function(fit, ii){
+  V <- ii$covariance; free <- ii$free
+  lab <- as.character(fit$itemPars[[1]])
+  if(length(lab) != dim(V)[3]) lab <- as.character(seq_len(dim(V)[3]))
+  per <- lapply(seq_len(dim(V)[3]), function(j){
+    f <- which(free[j, ])
+    list(m = matrix(V[f, f, j], length(f), length(f)),
+      n = paste0(colnames(free)[f], "[", lab[j], "]"))
+  })
+  per <- per[vapply(per, function(x) length(x$n) > 0L, logical(1))]
+  nm <- unlist(lapply(per, `[[`, "n"))
+  M <- Matrix::bdiag(lapply(per, `[[`, "m"))
+  dimnames(M) <- list(nm, nm)
+  M
+}
+
 #' @export
 vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cores = 1L, ...){
   what <- match.arg(what)
   switch(what,
-    item = itemInformation(object, cores = cores)$covariance,
+    item = bigIRT_item_vcov(object, itemInformation(object, cores = cores)),
     covariate = bigIRT_covariate_vcov(object, cores = cores),
     person = if(!is.null(object$personPosterior$covariance)) object$personPosterior$covariance
              else stop("Person covariances were not retained. Refit with `laplaceKeepCovariance = TRUE`."))
@@ -984,7 +1005,7 @@ looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
     stop("looIRT needs the 'loo' package. install.packages('loo')")
   if(is.null(fit$personPosterior$covariance))
     stop("PSIS-LOO needs the person posterior covariances. Refit with `laplaceKeepCovariance = TRUE`.")
-  if(!is.null(seed)) set.seed(seed)
+  bigIRT_local_seed(seed)
   sdat <- fit$prepared
   K <- as.integer(sdat$Nscales)
   mode <- as.matrix(fit$personPosterior$mode)

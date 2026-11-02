@@ -199,8 +199,10 @@ glanceIRT <- function(x, ...){
     backend = x$backend %||% NA_character_,
     logLik = if(!is.null(ll)) as.numeric(ll) else NA_real_,
     df = if(!is.null(ll)) as.numeric(attr(ll, "df")) else NA_real_,
-    AIC = if(!is.null(ll)) tryCatch(AIC(x), error = function(e) NA_real_) else NA_real_,
-    BIC = if(!is.null(ll)) tryCatch(BIC(x), error = function(e) NA_real_) else NA_real_,
+    ## From the one logLik() above: AIC(x) and BIC(x) each called it again,
+    ## and its effective df can cost an itemInformation() pass.
+    AIC = if(!is.null(ll)) stats::AIC(ll) else NA_real_,
+    BIC = if(!is.null(ll)) stats::BIC(ll) else NA_real_,
     nobs_persons = as.integer(x$prepared$Nsubs),
     nobs_responses = as.integer(x$prepared$Nobs),
     nitems = as.integer(x$prepared$Nitems),

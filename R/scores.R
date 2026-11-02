@@ -1474,11 +1474,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
   sc <- if(inherits(fit, "bigIRT_scores")) fit else contributions %||% scoreContributions(fit, nodes = nodes, cores = cores)
   if(!any(grepl("^I\\.", names(sc$rows))))
     stop("These score contributions carry no information; recompute with information = TRUE.")
-  if(!is.null(seed)){
-    old <- if(exists(".Random.seed", envir = globalenv())) get(".Random.seed", envir = globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, envir = globalenv()), add = TRUE)
-    set.seed(seed)
-  }
+  bigIRT_local_seed(seed)
   cv <- bigIRT_score_covariates(sc, covariates, level)
   ability <- identical(parameters, "Ability") || identical(parameters, "ability")
   res <- list(); coefs <- list(); adjs <- list(); effl <- list(); ownl <- list()

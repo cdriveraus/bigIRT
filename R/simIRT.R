@@ -74,7 +74,9 @@ IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
     }
   }
 
-  if(!plot) return(p)
+  ## Invisibly when plotted, so a plotting call does not also print the
+  ## matrix; it used to return NULL then, contrary to @return.
+  if(plot) invisible(p) else p
 }
 
 

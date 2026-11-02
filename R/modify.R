@@ -534,9 +534,7 @@ bigIRT_modify_groups <- function(fit, sc, sets, cores = 1L, nodes = NULL, max_pr
   Tm <- scores(st)[pk, , drop = FALSE]
   V0 <- rep(NA_real_, length(sets))
   if(nsimNull > 0L){
-    old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-    set.seed(seed)
+    bigIRT_local_seed(seed)
     ## (A matrix even for one set, which vapply would return as a vector.)
     V0 <- rowMeans(matrix(vapply(seq_len(nsimNull), function(b)
       colSums(scores(bigIRT_modify_null_state(st))[pk, , drop = FALSE]^2),
@@ -595,9 +593,7 @@ bigIRT_modify_mv <- function(st, rule, V, scl, rowmask = NULL){
 bigIRT_modify_eigen <- function(st, rule, m = 2L, iters = 60L, tol = 1e-6, seed = 1L, rowmask = NULL){
   J <- max(st$rc$items)
   scl <- 1 / sqrt(pmax(tabulate(st$rc$items[if(is.null(rowmask)) TRUE else rowmask > 0], J), 1))
-  old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-  on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-  set.seed(seed)
+  bigIRT_local_seed(seed)
   V <- qr.Q(qr(matrix(stats::rnorm(J * m), J, m)))
   run <- function(shift){
     vals <- rep(NA_real_, m)
@@ -657,9 +653,7 @@ bigIRT_modify_dimensions <- function(fit, m = 2L, nsim = 19L, iters = 60L, cores
   obs <- bigIRT_modify_eigen(st, rule, m = m, iters = iters, seed = seed, rowmask = rowmask)
   null <- numeric(0)
   if(nsim > 0L){
-    old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv()))
-    set.seed(seed + 1L)
+    bigIRT_local_seed(seed + 1L)
     null <- vapply(seq_len(nsim), function(b)
       bigIRT_modify_eigen(bigIRT_modify_null_state(st), rule, m = 1L, iters = iters, seed = seed + b,
         rowmask = rowmask)$values[1], 0)
@@ -829,8 +823,7 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   ## set on the other half; the held-out gate judges the batch itself.
   eig_sets <- list(); eig_members <- list()
   if(isTRUE(exploratory) && length(sc$item_labels) >= 2L * minSetItems){
-    half <- local({ old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-      on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv())); set.seed(1L)
+    half <- local({ bigIRT_local_seed(1L)
       stats::runif(length(sc$person_labels)) < .5 })
     dims <- tryCatch(bigIRT_modify_dimensions(fit, m = 2L, nsim = nsimDim, cores = cores, persons = half),
       error = function(e) NULL)
@@ -1081,8 +1074,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     if(any(cl$n != 1L) || anyNA(cl$c)) stop("gateCluster must be one non-missing value per person.", call. = FALSE)
     clus <- stats::setNames(as.character(cl$c), as.character(cl[[id]]))
   }
-  ho <- local({ if(!is.null(seed)) { old <- if(exists(".Random.seed", globalenv())) get(".Random.seed", globalenv()) else NULL
-    on.exit(if(!is.null(old)) assign(".Random.seed", old, globalenv())); set.seed(seed) }
+  ho <- local({ bigIRT_local_seed(seed)
     sample(persons, round(holdout * length(persons))) })
   train <- which(!dat[[id]] %in% ho)
   fa <- utils::modifyList(list(cores = cores, verbose = 0, laplaceCertify = FALSE), fitArgs)

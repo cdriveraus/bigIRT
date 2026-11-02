@@ -386,7 +386,14 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_error(itemInformation(f4, method = "exact"), "keepInternals")
     ## summary(), vcov() and tidyIRT() follow it.
     expect_equal(summary(f)$se_method, "exact")
-    expect_equal(vcov(f), V)
+    ## vcov() is one matrix over the free item parameters, each item's block
+    ## the certificate's, named param[item].
+    vc <- vcov(f)
+    expect_equal(sqrt(Matrix::diag(vc)), as.numeric(t(ii$se))[!is.na(as.numeric(t(ii$se)))],
+      check.attributes = FALSE)
+    j <- 2L; f_j <- which(ii$free[j, ])
+    nm <- paste0(colnames(ii$free)[f_j], "[", as.character(f$itemPars[[1]])[j], "]")
+    expect_equal(as.matrix(vc[nm, nm]), V[f_j, f_j, j], check.attributes = FALSE)
     td <- suppressMessages(tidyIRT(f, conf.int = TRUE))
     b <- td[td$term == "B", ]
     expect_equal(b$std.error, ii$se[match(b$item, as.character(f$itemPars$Item)), "B"])

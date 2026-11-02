@@ -1143,7 +1143,6 @@ plotLaplaceDiagnostics <- function(fit, logGrad = TRUE, showTiming = TRUE){
   bigIRT_plot_laplace_diag_df(fit$laplaceDiagnostics, logGrad = logGrad, showTiming = showTiming)
 }
 
-`%||%` <- function(x, y) if(is.null(x)) y else x
 
 ## What a fit's estimator and objective are called in printed output.
 bigIRT_estimator_label <- function(backend, marginal = NULL){
