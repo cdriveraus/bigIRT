@@ -1215,6 +1215,71 @@ bigIRT_fit_stop_message <- function(status, backend){
   sprintf("%s stopped with %s%s.", backend, what, modes)
 }
 
+## The convergence verdict's last ingredients: iteration limit, failed person
+## modes, a non-finite objective, and a stop short of the target that none of
+## those explains. A run-off item is the likelier cause of failed modes, so
+## "diverged" stands as the reason.
+bigIRT_fit_status_finalise <- function(status, posterior_converged, logLik, covariance_retained){
+  status$iteration_limit <- identical(as.character(status$optimizer_terminate), "max_iter")
+  status$person_mode_failures <- if(!is.null(posterior_converged))
+    sum(!posterior_converged) else NA_integer_
+  status$numerical_failure <- !is.finite(logLik) ||
+    (!is.null(status$last_item_grad_norm) && !is.finite(status$last_item_grad_norm))
+  if(!isTRUE(status$converged) && isTRUE(status$person_mode_failures > 0L) &&
+     !identical(status$reason, "diverged"))
+    status$reason <- "person_mode_failures"
+  if(isTRUE(status$numerical_failure)) status$reason <- "numerical_failure"
+  status$covariance_retained <- covariance_retained
+  ## A tolerance stop short of the gradient target is the loudest case there
+  ## is -- the optimiser gave up while the gradient was still large -- unless
+  ## a certificate that reached a verdict, or a run-off item, has said so in
+  ## its own terms.
+  status$stalled <- !isTRUE(status$converged) && !isTRUE(status$iteration_limit) &&
+    !isTRUE(status$numerical_failure) && !isTRUE(status$person_mode_failures > 0L) &&
+    is.na(bigIRT_certificate_converged(status$certificate$status)) &&
+    is.null(status$diverged)
+  status
+}
+
+## Every warning and message a fit ends with, from its finished status.
+bigIRT_fit_status_warnings <- function(status, sdat, backend){
+  certificate <- status$certificate
+  cert_converged <- if(is.null(certificate)) NA else bigIRT_certificate_converged(certificate$status)
+  diverged <- status$diverged
+  ## Partial clipping pervasive at the fitted point of a Laplace fit, where it
+  ## zeroes part of the log-determinant gradient. A Laplace evaluation clips
+  ## each such person twice (mode solve, item kernel), hence the halving.
+  ## Quadrature and MAP fits do not use that gradient.
+  clip_persons <- status$clipped_partial / 2
+  if(identical(status$marginal, "laplace") && isTRUE(clip_persons > max(10, 0.01 * sdat$Nsubs)))
+    warning(sprintf(paste0("Laplace curvature is partially clipped for %d of %d persons at the ",
+      "fitted point, where the log-determinant gradient is then approximate; treat item ",
+      "standard errors and convergence diagnostics with care, or refit with ",
+      "control = irtControl(refine = \"agq\")."), as.integer(clip_persons), as.integer(sdat$Nsubs)), call. = FALSE)
+  ## The certificate's verdict, in its own words: a gradient means nothing
+  ## to anyone reading it, the objective still available does.
+  if(isFALSE(cert_converged))
+    warning(sprintf("The fit is not certified as converged (%s): %s. See laplaceStatus$certificate.",
+      certificate$status, certificate$reason), call. = FALSE)
+  ## Without a certificate's verdict the run-off items still say so.
+  if(is.na(cert_converged) && !is.null(diverged))
+    warning(sprintf(paste0("Item parameters have run off, beyond %s logits per ability SD: %s. ",
+      "Their values are arbitrary points on a ray to infinity; ",
+      if(isTRUE(as.logical(sdat$dopriors))) "the item priors in force did not prevent it. " else
+        "item priors (priors = TRUE) would bound them. ",
+      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope()),
+      bigIRT_name_list(paste0("item ", diverged$item, " ", diverged$parameter, " = ",
+        bigIRT_format_each(diverged$value)))), call. = FALSE)
+  if(identical(certificate$status, "saturated"))
+    message("Boundary estimate: ", certificate$reason, ".")
+  if((identical(certificate$status, "skipped") && isTRUE(certificate$budget > 0)) ||
+     identical(certificate$status, "unknown"))
+    message("Convergence was not certified: ", certificate$reason, ".")
+  msg <- bigIRT_fit_stop_message(status, backend)
+  if(!is.null(msg)) warning(msg, call. = FALSE)
+  invisible(NULL)
+}
+
 bigIRT_check_dots <- function(dots){
   if(!length(dots)) return(invisible())
   nm <- names(dots)
@@ -1569,10 +1634,10 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   \item{\code{backend}}{\code{"laplace"} or \code{"map"}.}
 #'   }
 #'
-#'   The frozen-effect flags, \code{beta_frozen} and its alias
-#'   \code{frozen_effects}, are TRUE only when \code{personPreds} were supplied
-#'   \emph{and} their ability coefficients were held out of the optimised
-#'   parameter vector. Both estimators always estimate them, so these read
+#'   The frozen-effect flag, \code{beta_frozen}, is TRUE only when
+#'   \code{personPreds} were supplied \emph{and} their ability coefficients
+#'   were held out of the optimised parameter vector (an all-zero
+#'   \code{abilityBetaMap} does this). Both estimators otherwise estimate them, so it reads
 #'   FALSE on any fit that has person predictors; a fit with none reports FALSE
 #'   too, because there is nothing that could be frozen. (Before this was
 #'   corrected the flag was set from the presence of person predictors alone,
@@ -2137,8 +2202,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     diverged = diverged,
     outer_iters = if(!is.null(directFit$optim$iter)) directFit$optim$iter else max(2L, as.integer(laplaceOuterIter)),
     beta_frozen = bigIRT_laplace_beta_frozen(sdat, directFit$optim$layout),
-    initialized_from = "prior_anchored",
-    direct_objective = TRUE,
+    initialized_from = if(is.null(startFrom)) "prior" else "startFrom",
     gradient_type = if(isMAP) "map_envelope" else
       if(!is.null(directFit$optim$refine)) "agq_fisher_identity" else
       "mode_adjusted_laplace_item_gradient",
@@ -2198,36 +2262,14 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     ## NA when the mize path ran.
     optimizer_metric = if(!is.null(directFit$optim$metric)) as.character(directFit$optim$metric) else NA_character_
   )
-  ## Warn when partial clipping is pervasive at the fitted point of a
-  ## Laplace fit, where it zeroes part of the log-determinant gradient. A
-  ## Laplace evaluation clips each such person twice (mode solve, item
-  ## kernel), hence the halving. Quadrature and MAP fits do not use that
-  ## gradient.
-  clip_persons <- fit$laplaceStatus$clipped_partial / 2
-  if(identical(fit$laplaceStatus$marginal, "laplace") && isTRUE(clip_persons > max(10, 0.01 * sdat$Nsubs)))
-    warning(sprintf(paste0("Laplace curvature is partially clipped for %d of %d persons at the ",
-      "fitted point, where the log-determinant gradient is then approximate; treat item ",
-      "standard errors and convergence diagnostics with care, or refit with ",
-      "control = irtControl(refine = \"agq\")."), as.integer(clip_persons), as.integer(sdat$Nsubs)), call. = FALSE)
-  ## The certificate's verdict, in its own words: a gradient means nothing
-  ## to anyone reading it, the objective still available does.
-  if(isFALSE(cert_converged))
-    warning(sprintf("The fit is not certified as converged (%s): %s. See laplaceStatus$certificate.",
-      certificate$status, certificate$reason), call. = FALSE)
-  ## Without a certificate's verdict the run-off items still say so.
-  if(is.na(cert_converged) && !is.null(diverged))
-    warning(sprintf(paste0("Item parameters have run off, beyond %s logits per ability SD: %s. ",
-      "Their values are arbitrary points on a ray to infinity; ",
-      if(isTRUE(as.logical(sdat$dopriors))) "the item priors in force did not prevent it. " else
-        "item priors (priors = TRUE) would bound them. ",
-      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope()),
-      bigIRT_name_list(paste0("item ", diverged$item, " ", diverged$parameter, " = ",
-        bigIRT_format_each(diverged$value)))), call. = FALSE)
-  if(identical(certificate$status, "saturated"))
-    message("Boundary estimate: ", certificate$reason, ".")
-  if((identical(certificate$status, "skipped") && isTRUE(certificate$budget > 0)) ||
-     identical(certificate$status, "unknown"))
-    message("Convergence was not certified: ", certificate$reason, ".")
+  ## Everything the verdict depends on is known here, so it is decided here,
+  ## once, and only then reported. (It used to be revised some 400 lines
+  ## later, after the certificate's warning had gone out under the earlier
+  ## reason.)
+  fit$laplaceStatus <- bigIRT_fit_status_finalise(fit$laplaceStatus,
+    posterior_converged = fit$personPosterior$converged,
+    logLik = fit$optim$logLik, covariance_retained = !is.null(fit$personPosterior$covariance))
+  bigIRT_fit_status_warnings(fit$laplaceStatus, sdat, estimator)
   fit$abilityPrior <- list(
     sd = as.numeric(sdat$AbilitySD),
     corr = as.matrix(if(!is.null(state$AbilityCorr)) state$AbilityCorr else sdat$AbilityCorr),
@@ -2503,40 +2545,6 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## previous fit, 33 GB where the fit is 9.
   fit$call <- bigIRT_lean_call(match.call())
   fit$backend <- estimator
-  if(!is.null(fit$laplaceStatus)){
-    status <- fit$laplaceStatus
-    status$strict_convergence <- isTRUE(status$converged)
-    ## Two backends reported hitting the cap differently: the outer loop said
-    ## "max_outer_iter", the direct optimiser says "max_iter". Both mean the
-    ## fit stopped because it ran out of iterations, and both must warn.
-    status$iteration_limit <- identical(status$reason, "max_outer_iter") ||
-      identical(as.character(status$optimizer_terminate), "max_iter")
-    status$person_mode_failures <- if(!is.null(fit$personPosterior$converged))
-      sum(!fit$personPosterior$converged) else NA_integer_
-    status$numerical_failure <- !is.finite(fit$optim$logLik) ||
-      (!is.null(status$last_item_grad_norm) && !is.finite(status$last_item_grad_norm))
-    ## An item that has run off is the likelier cause of failed person modes,
-    ## so its reason stands.
-    if(!isTRUE(status$converged) && isTRUE(status$person_mode_failures > 0L) &&
-       !identical(status$reason, "diverged"))
-      status$reason <- "person_mode_failures"
-    if(isTRUE(status$numerical_failure)) status$reason <- "numerical_failure"
-    status$covariance_retained <- !is.null(fit$personPosterior$covariance)
-    status$frozen_effects <- isTRUE(status$beta_frozen)
-    ## A tolerance stop short of the gradient target used to pass in silence:
-    ## it is not the iteration limit, not a plateau, and not a numerical
-    ## failure, so no branch below claimed it. That is the loudest case there
-    ## is -- the optimiser gave up while the gradient was still large.
-    status$stalled <- !isTRUE(status$converged) && !isTRUE(status$iteration_limit) &&
-      !isTRUE(status$numerical_failure) && !isTRUE(status$person_mode_failures > 0L) &&
-      ## A certificate that reached a verdict has already warned in its own
-      ## terms, in nats rather than a gradient, and so have run-off items.
-      is.na(bigIRT_certificate_converged(status$certificate$status)) &&
-      is.null(status$diverged)
-    fit$laplaceStatus <- status
-    msg <- bigIRT_fit_stop_message(status, fit$backend)
-    if(!is.null(msg)) warning(msg, call. = FALSE)
-  }
   class(fit) <- c("bigIRT_fit", "list")
 
   return(fit)
