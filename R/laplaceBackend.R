@@ -25,24 +25,6 @@ bigIRT_laplace_row_terms_debug <- function(y, eta, c, d = 1)
   .Call(`_bigIRT_laplace_row_terms_debug_cpp_impl`,
         as.numeric(y), as.numeric(eta), as.numeric(c), as.numeric(d))
 
-bigIRT_laplace_item_objective_cpp_impl <- function(id, score, row_ability,
-  b, c, d, loadings, prior_precision, jitter, max_attempts, grain_size = 64L){
-  .Call(
-    `_bigIRT_laplace_item_objective_cpp_impl`,
-    as.integer(id),
-    as.integer(score),
-    as.matrix(row_ability),
-    as.numeric(b),
-    as.numeric(c),
-    as.numeric(d),
-    as.matrix(loadings),
-    prior_precision,
-    as.numeric(jitter),
-    as.integer(max_attempts),
-    as.integer(grain_size)
-  )
-}
-
 ## Pass an array through when it is already in the form .Call needs.
 ##
 ## The item context stores A_ref and A_beta_row as integer matrices of exactly
@@ -140,13 +122,6 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
     as.integer(grain_size),
     as.logical(want_row_effective)[1]
   )
-}
-
-bigIRT_laplace_prior_precision_array <- function(sdat, jitter = 1e-8){
-  priorSD <- pmax(as.numeric(sdat$AbilitySD), jitter)
-  priorCov <- diag(priorSD, length(priorSD)) %*% sdat$AbilityCorr %*% diag(priorSD, length(priorSD))
-  priorPrec <- solve(priorCov + diag(jitter, nrow(priorCov)))
-  bigIRT_prior_precision_array(priorPrec, Nsubs = sdat$Nsubs, K = sdat$Nscales)
 }
 
 ## Build a dense prior covariance/precision pair from fixed marginal SDs and a
@@ -1310,7 +1285,6 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   }
   setup_sec <- wall_time_sec() - t_setup0
   t_kernel0 <- wall_time_sec()
-  if(isTRUE(getOption("bigIRT.debug.direct", FALSE))) message("bigIRT debug: entering direct_fg kernel")
   ## Whether the adjoint gradient path runs decides whether the kernel should
   ## hand back the per-response effective values it derives along the way.
   ## With `context$agq` set, the person integrals are done by adaptive
@@ -1418,7 +1392,6 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     grain_size = context$grain_size,
     want_row_effective = need_person_terms
   )
-  if(isTRUE(getOption("bigIRT.debug.direct", FALSE))) message("bigIRT debug: direct_fg kernel returned")
   kernel_sec <- wall_time_sec() - t_kernel0
   kernel_timings <- direct_fg$timings
   posterior <- direct_fg$posterior
@@ -1843,9 +1816,7 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
         meanPosteriorSD = mean_post_sd,
         maxPosteriorSD = max_post_sd,
         personConverged = all(res$posterior$converged),
-        personStepSec = NA_real_,
         itemStepSec = eval_sec,
-        refreshStepSec = NA_real_,
         objectiveEvalSec = eval_sec,
         outerIterSec = eval_sec,
         personKernelSec = if(!is.null(res$timings$personKernelSec)) res$timings$personKernelSec else NA_real_,
@@ -1859,19 +1830,8 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
         corrGradSec = if(!is.null(res$timings$corrGradSec)) res$timings$corrGradSec else NA_real_,
         itemTargetEvals = eval_count,
         itemMaskedGradNorm = sqrt(sum(res$approx_grad^2)),
-        optimizerIter = NA_integer_,
-        optimizerTerminate = NA_character_,
-        optimizerTerminateValue = NA_real_,
         personMeanNiter = mean(res$posterior$niter, na.rm = TRUE),
-        personMaxNiter = max(res$posterior$niter, na.rm = TRUE),
-        strictCriterion = FALSE,
-        stabilityCriterion = FALSE,
-        recentObjectiveRange = NA_real_,
-        recentGradRelChange = NA_real_,
-        recentItemStepMean = NA_real_,
-        recentPersonStepMean = NA_real_,
-        strictStreak = 0L,
-        stabilityStreak = 0L
+        personMaxNiter = max(res$posterior$niter, na.rm = TRUE)
       )
       last_value <<- res$value
       last_par <<- par
@@ -2699,17 +2659,15 @@ bigIRT_laplace_ability_beta_rows_cpp_impl <- function(ids, y, eta, c_row, d_row,
 }
 
 ## Person row terms and the within-person ability-beta gradient from a single
-## sweep over the responses. Returns NULL when there is nothing within-varying
-## to fuse, or when the D accumulator would be too large, and the caller then
-## takes the two-sweep route.
+## sweep over the responses, grouped by person. Returns NULL when there is
+## nothing within-varying to fuse, and the caller then takes the two-sweep
+## route.
 bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
                                              row_context, vary_idx,
-                                             max_doubles = 2e7,
                                              grain_size = 64L){
   if(!length(vary_idx)) return(NULL)
   K <- as.integer(sdat$Nscales)
   N <- as.integer(sdat$Nsubs)
-  if(as.numeric(N) * K * K * length(vary_idx) > max_doubles) return(NULL)
   ids <- row_context$ids_int
   if(is.null(ids)) ids <- as.integer(row_context$ids)
   y <- row_context$score
@@ -2724,18 +2682,16 @@ bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
   vi <- as.integer(vary_idx - 1L)
 
   ## Grouped by person: no accumulator that scales with N * K^2 * P, and the
-  ## sweep runs in parallel over disjoint persons.
-  if(!is.null(row_context$person_row_order) && !is.null(row_context$person_row_start))
-    return(.Call(`_bigIRT_laplace_person_beta_grouped_cpp_impl`,
-      row_context$person_row_order, row_context$person_row_start, y,
-      row_effective$eta_row, row_effective$c_row, row_effective$d_row, lo,
-      posterior$covariance, X, vi, fixed, N, K, grain_size))
-
-  res <- .Call(`_bigIRT_laplace_person_beta_fused_cpp_impl`, ids, y,
+  ## sweep runs in parallel over disjoint persons. (The size gate that used to
+  ## sit above this belonged to an ungrouped kernel, since removed: it sent
+  ## large within-person fits to two sweeps for no reason.) Every row context
+  ## carries the grouping; without it the caller takes the two-sweep route.
+  if(is.null(row_context$person_row_order) || is.null(row_context$person_row_start))
+    return(NULL)
+  .Call(`_bigIRT_laplace_person_beta_grouped_cpp_impl`,
+    row_context$person_row_order, row_context$person_row_start, y,
     row_effective$eta_row, row_effective$c_row, row_effective$d_row, lo,
-    posterior$covariance, X, vi, fixed, N, K, as.numeric(max_doubles))
-  if(!isTRUE(res$fused)) return(NULL)
-  res
+    posterior$covariance, X, vi, fixed, N, K, grain_size)
 }
 
 bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL){

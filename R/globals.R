@@ -7,11 +7,11 @@ utils::globalVariables(c(
   ## response columns, in simIRT and the comparison helpers
   ".",
   "id", "Item", "Scale", "score", "p", "pcorrect", "D",
-  "parameter", "corr_type", "clms",
+  "parameter", "corr_type",
   ## per-item and per-person means, in dropPerfectScores
   "itemMean", "personMean",
   ## convergence bookkeeping, in fitIRT
-  "itemGradNorm", "strictCriterion", "strictStreak",
+  "itemGradNorm",
   ## columns fitIRT attaches to its working copy of the data
   "__bigIRT_input_row__", "__bigIRT_training__",
   ## score-test tables, in scoreTest

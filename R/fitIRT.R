@@ -128,42 +128,6 @@ bigIRT_resolve_signed_loadings <- function(signedLoadings, fixed, itemScale,
   m
 }
 
-checkP <- function(fit){
-  ## Recomputes the per-response probabilities in R, to check the C++ ones.
-  ## Everything here is indexed in fit$prepared's internal (person-sorted) order, but
-  ## the result is returned in the caller's input row order so that it lines up
-  ## element-for-element with fit$pars$p.  Without that final mapping the two
-  ## agree only when the input happened to be sorted by person already.
-  p=rep(NA,fit$prepared$Nobs)
-  use_matrix_a <- !is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2
-  for(i in 1:length(p)){
-    if(use_matrix_a){
-      aload <- fit$pars$A[fit$prepared$item[i],]
-      eta <- sum(aload * fit$pars$Ability[fit$prepared$id[i],]) - fit$itemPars$B[fit$prepared$item[i]]
-      pmid <- fit$itemPars$C[fit$prepared$item[i]] + (fit$itemPars$D[fit$prepared$item[i]] - fit$itemPars$C[fit$prepared$item[i]]) * inv_logit(eta)
-      p[i] <- pmid
-    } else {
-    ## The package convention is eta = A.theta - B, as in the branch above;
-    ## this branch previously wrote A*(theta - B), a different model.  It is
-    ## currently unreachable because pars$A is always stored as a matrix.
-    eta <- fit$itemPars$A[fit$prepared$item[i]] *
-      fit$personPars[fit$prepared$id[i], 1+fit$prepared$scale[i]] -
-      fit$itemPars$B[fit$prepared$item[i]]
-    p[i] <- fit$itemPars$C[fit$prepared$item[i]] +
-      (fit$itemPars$D[fit$prepared$item[i]] - fit$itemPars$C[fit$prepared$item[i]]) * inv_logit(eta)
-    }
-
-    if(fit$prepared$score[i]==0) p[i]= 1.0-p[i];
-  }
-  orig <- as.integer(fit$prepared$originalRow)
-  if(length(orig) == length(p) && !anyNA(orig)){
-    out <- rep(NA_real_, max(orig))
-    out[orig] <- p
-    return(out)
-  }
-  return(p)
-}
-
 #' normaliseIRT
 #'
 #' Normalise item response theory (IRT) parameters.
@@ -1087,17 +1051,12 @@ bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRU
     col = c("#3caea3", "#f6d55c"), pch = c(19, 17), bty = "n", cex = 0.85)
 
   if(isTRUE(showTiming)){
+    ## One evaluation is one step: the person and refresh series of the
+    ## withdrawn alternating backend were always NA here.
     graphics::plot(x, diagdf$outerIterSec, type = "b", pch = 19, col = "#173f5f",
       xlab = "Outer iteration", ylab = "Seconds",
-      ylim = c(0, max(diagdf$outerIterSec, diagdf$itemStepSec, diagdf$personStepSec, diagdf$refreshStepSec, na.rm = TRUE)),
-      main = "Iteration Timing")
-    graphics::lines(x, diagdf$itemStepSec, type = "b", pch = 17, col = "#20639b")
-    graphics::lines(x, diagdf$personStepSec, type = "b", pch = 15, col = "#ed553b")
-    graphics::lines(x, diagdf$refreshStepSec, type = "b", pch = 18, col = "#3caea3")
-    graphics::legend("topright",
-      legend = c("Outer total", "Item", "Person", "Refresh"),
-      col = c("#173f5f", "#20639b", "#ed553b", "#3caea3"),
-      pch = c(19, 17, 15, 18), bty = "n", cex = 0.75)
+      ylim = c(0, max(diagdf$outerIterSec, na.rm = TRUE)),
+      main = "Evaluation Timing")
 
     relimp <- ifelse(is.finite(diagdf$relativeImprove), diagdf$relativeImprove, NA_real_)
     ymax <- suppressWarnings(max(relimp, na.rm = TRUE))
@@ -1106,11 +1065,7 @@ bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRU
     if(all(!is.finite(relimp_plot))) relimp_plot <- rep(0, length(x))
     graphics::plot(x, relimp_plot, type = "b", pch = 19, col = cols,
       xlab = "Outer iteration", ylab = "Relative improvement",
-      ylim = c(0, ymax), main = "Stability")
-    graphics::points(x, ifelse(diagdf$strictCriterion, ymax, NA_real_), pch = 15, col = "#ed553b")
-    graphics::points(x, ifelse(diagdf$stabilityCriterion, ymax * 0.9, NA_real_), pch = 17, col = "#3caea3")
-    graphics::legend("topright", legend = c("strict", "stability"),
-      col = c("#ed553b", "#3caea3"), pch = c(15, 17), bty = "n", cex = 0.75)
+      ylim = c(0, ymax), main = "Relative Improvement")
   }
 
   invisible(diagdf)
@@ -1125,20 +1080,16 @@ bigIRT_refresh_plot_device <- function(){
 #' Plot Laplace diagnostics
 #'
 #' @param fit A fitted \code{bigIRT} model returned by \code{fitIRT()} with
-#'   either Laplace backend and \code{laplaceDiagnostics=TRUE}. Direct-Laplace
-#'   fits do not have blockwise stability panels; those panels are shown as
-#'   unavailable rather than interpreted as failures.
-#' @param logGrad Whether to plot the item-step gradient norm on a log10 scale.
-#' @param showTiming Whether to include timing and stability panels.
+#'   \code{laplaceDiagnostics = TRUE}.
+#' @param logGrad Whether to plot the gradient norm as log(1 + norm).
+#' @param showTiming Whether to include the timing and relative-improvement
+#'   panels.
 #'
 #' @return Invisibly returns the diagnostic data frame used for plotting.
 #' @export
 plotLaplaceDiagnostics <- function(fit, logGrad = TRUE, showTiming = TRUE){
   if(is.null(fit$laplaceDiagnostics) || nrow(fit$laplaceDiagnostics) == 0){
     stop("No Laplace diagnostics found. Refit with laplaceDiagnostics = TRUE.")
-  }
-  if(identical(fit$backend, "laplace")){
-    message("Direct-Laplace diagnostics do not include blockwise stability panels; unavailable values are shown as NA.")
   }
   bigIRT_plot_laplace_diag_df(fit$laplaceDiagnostics, logGrad = logGrad, showTiming = showTiming)
 }
@@ -2878,25 +2829,6 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(isTRUE(collectDirectDiag)){
     if(length(directFit$history)){
       fit$laplaceDiagnostics <- directDiag
-      fit$laplaceDiagnostics[, strictCriterion :=
-        itemGradNorm / max(1, directGradDenom) < laplaceGradTol]
-      fit$laplaceDiagnostics[, strictStreak := {
-        out <- integer(.N)
-        streak <- 0L
-        for(ii in seq_len(.N)){
-          streak <- if(isTRUE(strictCriterion[ii])) streak + 1L else 0L
-          out[ii] <- streak
-        }
-        out
-      }]
-      fit$laplaceDiagnostics[, `:=`(
-        stabilityCriterion = NA,
-        recentObjectiveRange = NA_real_,
-        recentGradRelChange = NA_real_,
-        recentItemStepMean = NA_real_,
-        recentPersonStepMean = NA_real_,
-        stabilityStreak = NA_integer_
-      )]
     } else {
       fit$laplaceDiagnostics <- data.table::data.table(
         outerIter = 1L,
@@ -2908,9 +2840,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         meanPosteriorSD = if("covariance" %in% names(finalPosterior)) mean(bigIRT_posterior_sd_vector(finalPosterior$covariance), na.rm = TRUE) else NA_real_,
         maxPosteriorSD = if("covariance" %in% names(finalPosterior)) max(unlist(lapply(seq_len(dim(finalPosterior$covariance)[3]), function(ii) sqrt(pmax(diag(finalPosterior$covariance[,,ii]), 0)))), na.rm = TRUE) else NA_real_,
         personConverged = all(finalPosterior$converged),
-        personStepSec = NA_real_,
         itemStepSec = directSec,
-        refreshStepSec = NA_real_,
         objectiveEvalSec = NA_real_,
         outerIterSec = directSec,
         itemTargetEvals = directFit$optim$target_evals,
@@ -2919,15 +2849,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
         optimizerTerminate = direct_terminate,
         optimizerTerminateValue = if(!is.null(directFit$optim$terminate$val)) directFit$optim$terminate$val else NA_real_,
         personMeanNiter = mean(finalPosterior$niter, na.rm = TRUE),
-        personMaxNiter = max(finalPosterior$niter, na.rm = TRUE),
-        strictCriterion = fit$laplaceStatus$converged,
-        stabilityCriterion = NA,
-        recentObjectiveRange = NA_real_,
-        recentGradRelChange = NA_real_,
-        recentItemStepMean = NA_real_,
-        recentPersonStepMean = NA_real_,
-        strictStreak = if(fit$laplaceStatus$converged) 1L else 0L,
-        stabilityStreak = NA_integer_
+        personMaxNiter = max(finalPosterior$niter, na.rm = TRUE)
       )
     }
     if(isTRUE(laplacePlot)){

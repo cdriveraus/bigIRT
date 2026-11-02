@@ -28,9 +28,7 @@ test_that("laplace records timing and optimizer diagnostics", {
   dx <- fit$laplaceDiagnostics
   expect_s3_class(dx, "data.table")
   expect_true(all(c(
-    "personStepSec",
     "itemStepSec",
-    "refreshStepSec",
     "objectiveEvalSec",
     "outerIterSec",
     "itemTargetEvals",
@@ -40,11 +38,9 @@ test_that("laplace records timing and optimizer diagnostics", {
   expect_true(all(dx$itemTargetEvals >= 1))
   expect_true(all(dx$outerIterSec >= 0))
   expect_true(all(dx$itemStepSec >= 0))
-  ## personStepSec and refreshStepSec are NA on this backend: the person modes
-  ## are solved inside the objective rather than in a separate step, and there
-  ## is no posterior refresh to time. The columns stay so that diagnostics from
-  ## either era line up; the timings that exist must still be sane.
-  expect_true(all(is.na(dx$personStepSec) | dx$personStepSec >= 0))
-  expect_true(all(is.na(dx$refreshStepSec) | dx$refreshStepSec >= 0))
+  ## (personStepSec and refreshStepSec, always NA since the alternating
+  ## backend was withdrawn, are gone; the person modes are solved inside each
+  ## evaluation.)
+  expect_false(any(c("personStepSec", "refreshStepSec", "strictCriterion") %in% names(dx)))
   expect_true(all(dx$objectiveEvalSec >= 0))
 })
