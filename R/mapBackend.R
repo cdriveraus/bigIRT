@@ -132,18 +132,12 @@ bigIRT_map_objective <- function(par, state, sdat, prior_precision,
 ## density it includes, and the approximation used.
 bigIRT_map_marginal <- function(state, sdat, prior_precision, theta_init, rule = NULL,
   cores = 1L, jitter = 1e-6, person_tol = 1e-6, corr_paramization = "normalized_chol"){
-  layout <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-  ilay <- layout[setdiff(names(layout), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT_laplace_subject_grain(sdat$Nsubs, cores)
-  ctx$direct_layout <- layout
-  ctx$estimateAbilityCorr <- FALSE
-  ctx$corr_paramization <- corr_paramization
-  ctx$score_rows <- as.integer(sdat$score[ctx$train_rows])
-  approx <- "laplace"
-  if(inherits(rule, "bigIRT_agq_rules")){ ctx$agq <- rule; approx <- "agq" }
-  else if(inherits(rule, "bigIRT_laplace2")){ ctx$laplace2 <- TRUE; approx <- "laplace2" }
-  state$laplaceCorrParam <- corr_paramization
+  approx <- if(inherits(rule, "bigIRT_agq_rules")) "agq" else
+    if(inherits(rule, "bigIRT_laplace2")) "laplace2" else "laplace"
+  built <- bigIRT_laplace_context(sdat, state, estimateAbilityCorr = FALSE,
+    corr_paramization = corr_paramization, cores = cores,
+    agq = if(identical(approx, "agq")) rule else NULL, laplace2 = identical(approx, "laplace2"))
+  ctx <- built$context; state <- built$state; layout <- built$layout
   par <- bigIRT_laplace_pack_direct_state(state, sdat, layout = layout)
   ev <- bigIRT_laplace_direct_objective(par = par, state = state, sdat = sdat,
     prior_precision = prior_precision, theta_init = theta_init, jitter = jitter,

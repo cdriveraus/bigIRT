@@ -1213,6 +1213,34 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
 ## the joint-MAP objective instead (R/mapBackend.R), which returns the same
 ## structure, so the optimiser, metric, certificate and information code work
 ## on either without knowing which.
+## The evaluation context of the Laplace (and joint-MAP) objective: the
+## parameter layout, the item and row context, the threading grain, and the
+## latent-correlation parameterisation -- written into `state` as well, so the
+## value and the gradient cannot decode the correlation differently. Every
+## evaluation path builds its context here (it used to be assembled by hand
+## in four places, which disagreed about the parameterisation's default).
+## Returns list(context, state, layout).
+bigIRT_laplace_context <- function(sdat, state, estimateAbilityCorr = FALSE,
+                                   corr_paramization = state$laplaceCorrParam %||% "cpc",
+                                   cores = 1L, map = FALSE, agq = NULL, laplace2 = FALSE,
+                                   cache = FALSE){
+  layout <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = isTRUE(estimateAbilityCorr))
+  ilay <- layout[setdiff(names(layout), c("corr", "ability_mean", "ability_beta"))]
+  ctx <- bigIRT_laplace_item_context(sdat, layout = ilay)
+  ctx$grain_size <- bigIRT_laplace_subject_grain(sdat$Nsubs, cores)
+  ctx$direct_layout <- layout
+  ctx$estimateAbilityCorr <- isTRUE(estimateAbilityCorr)
+  ctx$corr_paramization <- corr_paramization
+  ctx$map <- isTRUE(map)
+  ## Data, not parameters: taken once rather than subset on every evaluation.
+  ctx$score_rows <- as.integer(sdat$score[ctx$train_rows])
+  if(!is.null(agq)) ctx$agq <- agq
+  if(isTRUE(laplace2)) ctx$laplace2 <- TRUE
+  if(isTRUE(cache)) ctx$cache <- new.env(parent = emptyenv())
+  state$laplaceCorrParam <- corr_paramization
+  list(context = ctx, state = state, layout = layout)
+}
+
 bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   theta_init = state$AbilityBase, jitter = 1e-6, max_attempts = 8L,
   max_iter = 50L, tol = 1e-6, keep_covariance = FALSE, context = NULL){
@@ -1225,14 +1253,7 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   t_total0 <- wall_time_sec()
   estimateAbilityCorr <- isTRUE(context$estimateAbilityCorr)
   t_setup0 <- wall_time_sec()
-  if(is.null(context)) {
-    direct_layout <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = estimateAbilityCorr)
-    item_layout <- direct_layout[setdiff(names(direct_layout), c("corr", "ability_mean", "ability_beta"))]
-    context <- bigIRT_laplace_item_context(sdat, layout = item_layout)
-    context$direct_layout <- direct_layout
-    context$estimateAbilityCorr <- estimateAbilityCorr
-    context$corr_paramization <- if(!is.null(state$laplaceCorrParam)) state$laplaceCorrParam else "normalized_chol"
-  }
+  if(is.null(context)) stop("The Laplace objective needs a context: bigIRT_laplace_context().", call. = FALSE)
   curState <- bigIRT_laplace_unpack_direct_state(
     par, state, sdat,
     layout = context$direct_layout,
@@ -1262,6 +1283,24 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       precision_array = prior_precision
     )
   }
+  ## The data and parameter arguments every native kernel takes, built once
+  ## per evaluation: each call below adds only what is particular to it, so
+  ## the kernels cannot be handed different data or parameters.
+  kargs <- list(
+    id = row_context$ids, score = context$score_rows %||% sdat$score[context$train_rows],
+    person_pred = person_pred,
+    fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability,
+    fixed_ability_value = row_context$fixed_ability_value,
+    A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value,
+    A_pred = row_context$A_pred, A_signed = A_signed,
+    B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value, B_pred = row_context$B_pred,
+    C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value, C_pred = row_context$C_pred,
+    D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value, D_pred = row_context$D_pred,
+    Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
+    Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
+    logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
+    prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
+    free_mask = 1L - sdat$fixedAbilityLogical)
   setup_sec <- wall_time_sec() - t_setup0
   t_kernel0 <- wall_time_sec()
   ## Whether the adjoint gradient path runs decides whether the kernel should
@@ -1282,91 +1321,25 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     ## nodes where they are. The quadrature objective is then an ordinary
     ## smooth function whose exact gradient is the Fisher-identity one, which
     ## is what the gradient tests use.
-    posterior_q <- if(!is.null(context$agq_centre)) context$agq_centre else bigIRT_laplace_person_step_block_cpp_impl(
-      id = row_context$ids, score = context$score_rows %||% sdat$score[context$train_rows],
-      theta_init = theta_init, person_pred = person_pred,
-      fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability, fixed_ability_value = row_context$fixed_ability_value,
-      A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value,
-      A_pred = row_context$A_pred, A_signed = A_signed,
-      B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value,
-      B_pred = row_context$B_pred,
-      C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value,
-      C_pred = row_context$C_pred,
-      D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value,
-      D_pred = row_context$D_pred,
-      Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
-      Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
-      logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
-      prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
-      free_mask = 1L - sdat$fixedAbilityLogical, jitter = jitter, max_attempts = max_attempts,
-      max_iter = max_iter, tol = tol, keep_covariance = keep_covariance,
-      grain_size = context$grain_size)
+    posterior_q <- if(!is.null(context$agq_centre)) context$agq_centre else do.call(bigIRT_laplace_person_step_block_cpp_impl,
+      c(kargs, list(theta_init = theta_init, jitter = jitter, max_attempts = max_attempts,
+        max_iter = max_iter, tol = tol, keep_covariance = keep_covariance,
+        grain_size = context$grain_size)))
     t_p1 <- wall_time_sec()
-    aq <- bigIRT_agq_fg_cpp_impl(
-      id = row_context$ids, score = context$score_rows %||% sdat$score[context$train_rows],
+    aq <- do.call(bigIRT_agq_fg_cpp_impl, c(kargs, list(
       theta_mode = posterior_q$theta_mode, precision = posterior_q$precision,
-      person_pred = person_pred, fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability,
-      fixed_ability_value = row_context$fixed_ability_value,
-      A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value,
-      A_pred = row_context$A_pred, A_signed = A_signed,
-      B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value,
-      B_pred = row_context$B_pred,
-      C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value,
-      C_pred = row_context$C_pred,
-      D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value,
-      D_pred = row_context$D_pred,
-      Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
-      Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
-      logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
-      prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
-      free_mask = 1L - sdat$fixedAbilityLogical, rule = agq_rule,
-      want_person = isTRUE(context$agq_want_person), grain_size = context$grain_size,
+      rule = agq_rule, want_person = isTRUE(context$agq_want_person),
+      grain_size = context$grain_size,
       ## The certificate's item blocks (R/certify.R), when it asks.
-      block_items = if(isTRUE(context$agq_blocks)) row_context$items else integer(0))
+      block_items = if(isTRUE(context$agq_blocks)) row_context$items else integer(0))))
     t_p2 <- wall_time_sec()
     direct_fg <- list(value = aq$value, posterior = posterior_q, item_fg = aq,
       timings = list(personKernelSec = t_p1 - t_p0, itemKernelSec = t_p2 - t_p1,
         kernelSec = t_p2 - t_p0))
-  } else direct_fg <- bigIRT_laplace_direct_block_fg_cpp_impl(
-    id = row_context$ids,
-    score = context$score_rows %||% sdat$score[context$train_rows],
-    theta_init = theta_init,
-    person_pred = person_pred,
-    fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability,
-    fixed_ability_value = row_context$fixed_ability_value,
-    A_ref = row_context$A_ref,
-    A_fixed_value = row_context$fixed_A_value,
-    A_pred = row_context$A_pred,
-    A_signed = A_signed,
-    B_ref = row_context$B_ref,
-    B_fixed_value = row_context$B_fixed_value,
-    B_pred = row_context$B_pred,
-    C_ref = row_context$C_ref,
-    C_fixed_value = row_context$C_fixed_value,
-    C_pred = row_context$C_pred,
-    D_ref = row_context$D_ref,
-    D_fixed_value = row_context$D_fixed_value,
-    D_pred = row_context$D_pred,
-    Abilitybeta = ability_beta,
-    invspApars = curState$invspApars,
-    invspAbeta = curState$invspAbeta,
-    Bpars = curState$Bpars,
-    Bbeta = curState$Bbeta,
-    logitCpars = curState$logitCpars,
-    logitCbeta = curState$logitCbeta,
-    logitDpars = curState$logitDpars,
-    logitDbeta = curState$logitDbeta,
-    prior_mean = prior_mean,
-    prior_precision = prior_mats$precision_array,
-    free_mask = 1L - sdat$fixedAbilityLogical,
-    jitter = jitter,
-    max_attempts = max_attempts,
-    max_iter = max_iter,
-    tol = tol,
-    keep_covariance = keep_covariance,
-    grain_size = context$grain_size,
-    want_row_effective = need_person_terms
-  )
+  } else direct_fg <- do.call(bigIRT_laplace_direct_block_fg_cpp_impl, c(kargs, list(
+    theta_init = theta_init, jitter = jitter, max_attempts = max_attempts,
+    max_iter = max_iter, tol = tol, keep_covariance = keep_covariance,
+    grain_size = context$grain_size, want_row_effective = need_person_terms)))
   kernel_sec <- wall_time_sec() - t_kernel0
   kernel_timings <- direct_fg$timings
   posterior <- direct_fg$posterior
@@ -1526,20 +1499,8 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   ## src/laplace2_backend.cpp. Everything above is the Laplace objective.
   laplace2_value <- 0; laplace2_skipped <- NA_integer_
   if(isTRUE(context$laplace2) && is.null(agq_rule)){
-    l2 <- bigIRT_laplace2_fg_cpp_impl(
-      id = row_context$ids, score = context$score_rows %||% sdat$score[context$train_rows],
-      theta_mode = posterior$theta_mode, person_pred = person_pred,
-      fixed_ability = row_context$fixed_ability_int %||% row_context$fixed_ability, fixed_ability_value = row_context$fixed_ability_value,
-      A_ref = row_context$A_ref, A_fixed_value = row_context$fixed_A_value, A_pred = row_context$A_pred,
-      A_signed = A_signed,
-      B_ref = row_context$B_ref, B_fixed_value = row_context$B_fixed_value, B_pred = row_context$B_pred,
-      C_ref = row_context$C_ref, C_fixed_value = row_context$C_fixed_value, C_pred = row_context$C_pred,
-      D_ref = row_context$D_ref, D_fixed_value = row_context$D_fixed_value, D_pred = row_context$D_pred,
-      Abilitybeta = ability_beta, invspApars = curState$invspApars, invspAbeta = curState$invspAbeta,
-      Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
-      logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
-      prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
-      free_mask = 1L - sdat$fixedAbilityLogical, grain_size = context$grain_size)
+    l2 <- do.call(bigIRT_laplace2_fg_cpp_impl, c(kargs, list(
+      theta_mode = posterior$theta_mode, grain_size = context$grain_size)))
     laplace2_value <- l2$value; laplace2_skipped <- l2$skipped
     lay <- context$direct_layout
     add_blk <- function(idx, g) if(length(idx)) approx_grad[idx] <<- approx_grad[idx] + as.numeric(g)[seq_along(idx)]
@@ -1680,20 +1641,12 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
   ## The joint-MAP objective has no correlation coordinate (see the note at
   ## the end of R/mapBackend.R) and no marginal to refine.
   if(identical(objective, "map")){ estimateAbilityCorr <- FALSE; refine <- NULL }
-  direct_layout <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = estimateAbilityCorr)
-  item_layout <- direct_layout[setdiff(names(direct_layout), c("corr", "ability_mean", "ability_beta"))]
-  context <- bigIRT_laplace_item_context(sdat, layout = item_layout)
-  context$grain_size <- bigIRT_laplace_subject_grain(sdat$Nsubs, cores)
-  context$direct_layout <- direct_layout
+  built <- bigIRT_laplace_context(sdat, state, estimateAbilityCorr = estimateAbilityCorr,
+    corr_paramization = corr_paramization, cores = cores, map = identical(objective, "map"),
+    cache = TRUE)
+  context <- built$context; state <- built$state; direct_layout <- built$layout
   ## The latent correlations stay inside +-.999 (bigIRT_laplace_corr_bounds).
   corr_bounds <- bigIRT_laplace_corr_bounds(direct_layout, corr_paramization)
-  context$map <- identical(objective, "map")
-  ## Data, not parameters: taken once rather than subset on every evaluation.
-  context$score_rows <- as.integer(sdat$score[context$train_rows])
-  context$cache <- new.env(parent = emptyenv())
-  context$estimateAbilityCorr <- isTRUE(estimateAbilityCorr)
-  context$corr_paramization <- corr_paramization
-  state$laplaceCorrParam <- corr_paramization
   init <- bigIRT_laplace_pack_direct_state(state, sdat, layout = direct_layout)
   if(length(init) == 0L){
     eval0 <- bigIRT_laplace_direct_objective(
