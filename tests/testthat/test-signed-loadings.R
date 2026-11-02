@@ -247,11 +247,11 @@ test_that("Fisher row derivatives and the C++ metric use slope one for a signed 
   for(kind in c("dense", "blockdiag")){
     solve_with <- function(impl){
       if(kind == "dense"){
-        old <- options(bigIRT.dense_impl = impl); on.exit(options(old))
-        bigIRT:::bigIRT_laplace_fisher_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout, gfun = gfun)
+        bigIRT:::bigIRT_laplace_fisher_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
+          gfun = gfun, impl = impl)
       } else {
-        old <- options(bigIRT.blockdiag_impl = impl); on.exit(options(old))
-        bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout, gfun = gfun)
+        bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
+          gfun = gfun, impl = impl)
       }
     }
     mc <- solve_with("cpp"); mr <- solve_with("R")

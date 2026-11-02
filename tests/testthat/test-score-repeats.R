@@ -40,10 +40,18 @@ test_that("item screens change only for items someone answered twice", {
     control = irtControl(refine = "agq", certify = FALSE))
   sc <- scoreContributions(f)
   on <- bigIRT:::bigIRT_modify_asymptotes(f, sc)
-  old <- options(bigIRT.score_repeat_cov = FALSE)
-  off <- bigIRT:::bigIRT_modify_asymptotes(f, sc)
-  options(old)
+  off <- bigIRT:::bigIRT_modify_asymptotes(f, sc, repeat_cov = FALSE)
   m <- merge(on, off, by = c("item", "side"), suffixes = c(".on", ".off"))
   expect_equal(m[as.integer(item) <= 5, z.on], m[as.integer(item) <= 5, z.off])
   expect_true(all(m[as.integer(item) > 5, z.on != z.off]))
+  ## The shape screen too. Its per-item test sits in a tryCatch that skips an
+  ## item on error, and the covariance setting is only read for an item with
+  ## a repeated person -- so a broken setting dropped exactly items 6-10, in
+  ## silence (it did, briefly, in November 2026).
+  sh_on <- bigIRT:::bigIRT_modify_shape(f)
+  sh_off <- bigIRT:::bigIRT_modify_shape(f, repeat_cov = FALSE)
+  expect_setequal(as.integer(sh_on$item), 1:J)
+  ms <- merge(sh_on, sh_off, by = "item", suffixes = c(".on", ".off"))
+  expect_equal(ms[as.integer(item) <= 5, p.on], ms[as.integer(item) <= 5, p.off])
+  expect_true(all(ms[as.integer(item) > 5, p.on != p.off]))
 })

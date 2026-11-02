@@ -25,13 +25,17 @@ l2_evaluator <- function(dat, pl, fit_args = list(), ecorr = FALSE) {
   st$laplaceCorrParam <- "normalized_chol"
   par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   set.seed(98); par <- par + stats::rnorm(length(par), 0, 0.15)
+  ## The optional curvature floor (irtControl(laplace2Floor)), as the
+  ## context carries it.
+  floor <- new.env(); floor$value <- 0
   ev <- function(v, l2 = TRUE) {
-    cx <- ctx; cx$laplace2 <- l2
+    cx <- ctx; cx$laplace2 <- l2; cx$laplace2_floor <- floor$value
     bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
       prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6, max_attempts = 8L,
       max_iter = 4000L, tol = 1e-12, keep_covariance = TRUE, context = cx)
   }
-  list(layout = lay, par = par, sdat = sdat, ctx = ctx, ev = ev)
+  list(layout = lay, par = par, sdat = sdat, ctx = ctx, ev = ev,
+    set_floor = function(k) floor$value <- k)
 }
 
 slot_relerr <- function(d, slots, h = 1e-5) {
@@ -65,9 +69,9 @@ test_that("the second-order correction is the formula it claims", {
  d <- l2_evaluator(cs$sim$dat, pl = 3, list(loadings = cs$L))
  ## With the optional curvature floor (kappa = 0.5) and without it (the default).
  for(kap in c(0.5, 0)) {
-  old <- options(bigIRT.laplace2_floor = kap)
+  d$set_floor(kap)
   e0 <- d$ev(d$par, l2 = FALSE); e1 <- d$ev(d$par, l2 = TRUE)
-  options(old)
+  d$set_floor(0)
   K <- 2L; sdat <- d$sdat
   re <- bigIRT:::bigIRT_laplace_row_effective(state = e0$state, sdat = sdat,
     thetaBase = e0$posterior$theta_mode, rows = d$ctx$train_rows, context = d$ctx$row_context)
@@ -117,10 +121,10 @@ test_that("second-order Laplace gradients match finite differences (3PL, 4PL, K 
     for(b in c("A", "B", "C", "D")) if(length(L[[b]]))
       expect_lt(slot_relerr(d, head(L[[b]], 3L)), 1e-6, label = paste(pl, b))
     ## And with the (optional) curvature floor, whose derivative is its own.
-    old <- options(bigIRT.laplace2_floor = 0.5)
+    d$set_floor(0.5)
     for(b in c("A", "B", "C", "D")) if(length(L[[b]]))
       expect_lt(slot_relerr(d, head(L[[b]], 3L)), 1e-6, label = paste(pl, b, "floored"))
-    options(old)
+    d$set_floor(0)
     for(b in c("A_mean", "B_mean", "C_mean", "D_mean")) if(length(L[[b]]))
       expect_lt(slot_relerr(d, L[[b]]), 1e-6, label = paste(pl, b))
   }

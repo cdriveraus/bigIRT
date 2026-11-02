@@ -261,10 +261,12 @@ inline bool bigirt_like_curvature_ok(const MatrixXd& like, Eigen::LDLT<MatrixXd>
 // contribution is an approximation: the value stays continuous but the
 // gradient does not match it in the unclipped directions.
 //
-// That case was never observed -- zero occurrences in 4,800 simulated
-// persons at K = 1, 2 and 3, with the worst data-curvature eigenvalue still
-// at +0.43 -- so it is counted and reported rather than silently
-// approximated. If it ever fires on real data, fitIRT says so.
+// Until November 2026 that approximation is what ran. It is not rare: 3PL
+// respondents who guess right on items far beyond them have negative
+// curvature on one dimension and positive on another, and on such a design
+// the item gradient missed central differences by 3e-4 and the correlation
+// gradient by 55 per cent. The clip's own derivative now replaces the zero
+// (bigirt_clip_inverses, below), and the counts remain a diagnostic.
 static std::atomic<long> bigirt_laplace_clip_full{0};
 static std::atomic<long> bigirt_laplace_clip_partial{0};
 
@@ -325,6 +327,59 @@ inline bool bigirt_guard_free_curvature(MatrixXd& like, const std::vector<char>&
   if (bigirt_like_curvature_ok(sub)) return false;
   sub = bigirt_psd_clip(sub);
   for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) like(f[r], f[c]) = sub(r, c);
+  return true;
+}
+
+// The two inverses a clipped person's gradient needs. The objective uses
+// H = P0 + clip(W) + jitter, clip the eigenvalue clip of the data curvature
+// W = U diag(lam) U' over the free abilities. Two curvatures, two jobs again:
+//  - d log|H| = tr(Sigma_ld dW), with Sigma_ld = U (Gamma o U' Sigma U) U',
+//    Sigma = H^-1, Gamma_ij = (f(lam_i) - f(lam_j)) / (lam_i - lam_j) and
+//    Gamma_ii = f'(lam_i) for f(x) = max(x, 0): the derivative of a spectral
+//    function (Daleckii-Krein). Sigma_ld is Sigma where nothing is clipped
+//    and zero where everything is, which is why zeroing the gradient was
+//    exact in that case; partial clipping is everything between.
+//  - the mode's response to the parameters, by the implicit function
+//    theorem, needs the inverse of the actual Hessian P0 + W (with the same
+//    jitter), not of H.
+// `f` lists the free dimensions; W, P0 and Sigma are K x K. Both outputs are
+// Sigma outside the free block. A failed eigen solve is a full clip (as in
+// bigirt_psd_clip): Sigma_ld's free block is then zero. If the actual
+// Hessian is not positive definite Sigma_adj stays Sigma, and false is
+// returned.
+inline bool bigirt_clip_inverses(const MatrixXd& W, const MatrixXd& P0, const MatrixXd& Sigma,
+                                 const std::vector<int>& f, const double jitter,
+                                 MatrixXd& Sigma_ld, MatrixXd& Sigma_adj) {
+  Sigma_ld = Sigma; Sigma_adj = Sigma;
+  const int d = static_cast<int>(f.size());
+  if (d == 0) return true;
+  MatrixXd Wf(d, d), Sf(d, d), Hf(d, d);
+  for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) {
+    Wf(r, c) = W(f[r], f[c]); Sf(r, c) = Sigma(f[r], f[c]);
+    Hf(r, c) = P0(f[r], f[c]) + W(f[r], f[c]);
+  }
+  for (int r = 0; r < d; ++r) Hf(r, r) += jitter;
+  MatrixXd Sl = MatrixXd::Zero(d, d);
+  Eigen::SelfAdjointEigenSolver<MatrixXd> es(Wf);
+  if (es.info() == Eigen::Success) {
+    const VectorXd lam = es.eigenvalues();
+    const MatrixXd U = es.eigenvectors();
+    MatrixXd M = U.transpose() * Sf * U;
+    for (int i = 0; i < d; ++i) for (int j = 0; j < d; ++j) {
+      const double li = lam(i), lj = lam(j);
+      const double gap = std::abs(li - lj), scale = std::abs(li) + std::abs(lj);
+      const double g = (gap > 1e-12 * scale) ?
+        (std::max(li, 0.0) - std::max(lj, 0.0)) / (li - lj) :
+        ((li > 0.0 && lj > 0.0) ? 1.0 : 0.0);
+      M(i, j) *= g;
+    }
+    Sl = U * M * U.transpose();
+  }
+  for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) Sigma_ld(f[r], f[c]) = Sl(r, c);
+  Eigen::LLT<MatrixXd> llt(Hf);
+  if (llt.info() != Eigen::Success) return false;
+  const MatrixXd Ha = llt.solve(MatrixXd::Identity(d, d));
+  for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) Sigma_adj(f[r], f[c]) = Ha(r, c);
   return true;
 }
 
@@ -598,7 +653,9 @@ extern "C" SEXP _bigIRT_item_info_accum_cpp_impl(
 // reduction, and it is tiny.
 struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
   const RcppParallel::RVector<int> order, starts;
-  const RcppParallel::RVector<double> y, eta, crow, drow, sigma;
+  // sigma: the log-determinant one (Sigma_ld for a clipped person);
+  // sigma_adj: the mode adjoint's (see bigirt_clip_inverses).
+  const RcppParallel::RVector<double> y, eta, crow, drow, sigma, sigma_adj;
   const RcppParallel::RMatrix<double> lo, x;
   const RcppParallel::RMatrix<int> fixed;
   const RcppParallel::RVector<int> vary;
@@ -609,17 +666,18 @@ struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
   BigIRTLaplacePersonBetaWorker(const Rcpp::IntegerVector& order_, const Rcpp::IntegerVector& starts_,
       const Rcpp::NumericVector& y_, const Rcpp::NumericVector& eta_,
       const Rcpp::NumericVector& c_, const Rcpp::NumericVector& d_,
-      const Rcpp::NumericVector& sigma_, const Rcpp::NumericMatrix& lo_,
+      const Rcpp::NumericVector& sigma_, const Rcpp::NumericVector& sigma_adj_,
+      const Rcpp::NumericMatrix& lo_,
       const Rcpp::NumericMatrix& x_, const Rcpp::IntegerMatrix& fixed_,
       const Rcpp::IntegerVector& vary_, Rcpp::NumericMatrix score_,
       Rcpp::NumericMatrix slope_, int K_, int P_)
     : order(order_), starts(starts_), y(y_), eta(eta_), crow(c_), drow(d_),
-      sigma(sigma_), lo(lo_), x(x_), fixed(fixed_), vary(vary_),
+      sigma(sigma_), sigma_adj(sigma_adj_), lo(lo_), x(x_), fixed(fixed_), vary(vary_),
       score(score_), slope(slope_), K(K_), P(P_), out((size_t)K_*P_, 0.0) {}
 
   BigIRTLaplacePersonBetaWorker(const BigIRTLaplacePersonBetaWorker& o, RcppParallel::Split)
     : order(o.order), starts(o.starts), y(o.y), eta(o.eta), crow(o.crow), drow(o.drow),
-      sigma(o.sigma), lo(o.lo), x(o.x), fixed(o.fixed), vary(o.vary),
+      sigma(o.sigma), sigma_adj(o.sigma_adj), lo(o.lo), x(o.x), fixed(o.fixed), vary(o.vary),
       score(o.score), slope(o.slope), K(o.K), P(o.P), out((size_t)o.K*o.P, 0.0) {}
 
   void join(const BigIRTLaplacePersonBetaWorker& o) {
@@ -667,7 +725,7 @@ struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
       // e_i = Sigma_i c_i, so q_j below is a dot product rather than a K^2 form
       for(int n = 0; n < K; ++n) {
         double acc = 0.0;
-        for(int m = 0; m < K; ++m) acc += sigma[base + n + (R_xlen_t)K * m] * c_i[m];
+        for(int m = 0; m < K; ++m) acc += sigma_adj[base + n + (R_xlen_t)K * m] * c_i[m];
         e_i[n] = acc;
       }
 
@@ -709,11 +767,12 @@ struct BigIRTLaplacePersonBetaWorker : public RcppParallel::Worker {
 
 extern "C" SEXP _bigIRT_laplace_person_beta_grouped_cpp_impl(
     SEXP orderSEXP, SEXP startsSEXP, SEXP ySEXP, SEXP etaSEXP, SEXP cSEXP,
-    SEXP dSEXP, SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP xSEXP, SEXP varyIdxSEXP,
-    SEXP fixedSEXP, SEXP NSEXP, SEXP KSEXP, SEXP grainSEXP) {
+    SEXP dSEXP, SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP sigmaAdjSEXP, SEXP xSEXP,
+    SEXP varyIdxSEXP, SEXP fixedSEXP, SEXP NSEXP, SEXP KSEXP, SEXP grainSEXP) {
   BEGIN_RCPP
   Rcpp::IntegerVector order(orderSEXP), starts(startsSEXP), vary(varyIdxSEXP);
-  Rcpp::NumericVector y(ySEXP), eta(etaSEXP), crow(cSEXP), drow(dSEXP), sigma(sigmaSEXP);
+  Rcpp::NumericVector y(ySEXP), eta(etaSEXP), crow(cSEXP), drow(dSEXP), sigma(sigmaSEXP),
+    sigma_adj(sigmaAdjSEXP);
   Rcpp::NumericMatrix lo(loadingsSEXP), x(xSEXP);
   Rcpp::IntegerMatrix fixed(fixedSEXP);
   const int N = Rcpp::as<int>(NSEXP), K = Rcpp::as<int>(KSEXP);
@@ -724,13 +783,13 @@ extern "C" SEXP _bigIRT_laplace_person_beta_grouped_cpp_impl(
      lo.ncol() != K || x.nrow() != n || fixed.nrow() != n || fixed.ncol() != K ||
      order.size() != n || starts.size() != N + 1)
     Rcpp::stop("Unexpected dimensions in Laplace grouped person/beta pass.");
-  if(sigma.size() != (R_xlen_t)K * K * N)
+  if(sigma.size() != (R_xlen_t)K * K * N || sigma_adj.size() != (R_xlen_t)K * K * N)
     Rcpp::stop("Posterior covariance array has unexpected size.");
   for(int a = 0; a < P; ++a)
     if(vary[a] < 0 || vary[a] >= x.ncol()) Rcpp::stop("Predictor index out of range.");
 
   Rcpp::NumericMatrix score(N, K), slope(N, K);
-  BigIRTLaplacePersonBetaWorker w(order, starts, y, eta, crow, drow, sigma, lo, x,
+  BigIRTLaplacePersonBetaWorker w(order, starts, y, eta, crow, drow, sigma, sigma_adj, lo, x,
                                   fixed, vary, score, slope, K, P);
   RcppParallel::parallelReduce(static_cast<std::size_t>(0),
                                static_cast<std::size_t>(N), w, grain);
@@ -758,13 +817,13 @@ extern "C" SEXP _bigIRT_laplace_person_beta_grouped_cpp_impl(
 // cg. See the derivation note in bigIRT_laplace_ability_beta_contribution.
 extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
     SEXP idsSEXP, SEXP ySEXP, SEXP etaSEXP, SEXP cSEXP, SEXP dSEXP,
-    SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP cgSEXP, SEXP xSEXP,
+    SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP sigmaAdjSEXP, SEXP cgSEXP, SEXP xSEXP,
     SEXP varyIdxSEXP, SEXP fixedSEXP, SEXP NSEXP, SEXP KSEXP) {
   BEGIN_RCPP
   Rcpp::IntegerVector ids(idsSEXP);
   Rcpp::NumericVector y(ySEXP), eta(etaSEXP), crow(cSEXP), drow(dSEXP);
   Rcpp::NumericMatrix lo(loadingsSEXP);
-  Rcpp::NumericVector sigma(sigmaSEXP);
+  Rcpp::NumericVector sigma(sigmaSEXP), sigma_adj(sigmaAdjSEXP);
   Rcpp::NumericMatrix cg(cgSEXP);
   Rcpp::NumericMatrix x(xSEXP);
   Rcpp::IntegerVector vary(varyIdxSEXP);        // 0-based columns of x
@@ -777,7 +836,7 @@ extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
      lo.nrow() != n || lo.ncol() != K || x.nrow() != n ||
      fixed.nrow() != n || fixed.ncol() != K || cg.nrow() != N || cg.ncol() != K)
     Rcpp::stop("Unexpected dimensions in Laplace ability-beta row gradient.");
-  if(sigma.size() != (R_xlen_t)K * K * N)
+  if(sigma.size() != (R_xlen_t)K * K * N || sigma_adj.size() != (R_xlen_t)K * K * N)
     Rcpp::stop("Posterior covariance array has unexpected size.");
   for(int a = 0; a < P; ++a)
     if(vary[a] < 0 || vary[a] >= x.ncol()) Rcpp::stop("Predictor index out of range.");
@@ -802,7 +861,9 @@ extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
     const double dw_deta = rt_i.dwl_deta;
     const double hess_w = rt_i.wl;
 
-    // aSa = a' Sigma a, and q_row = c_i' Sigma_i a, over the same K^2 blocks.
+    // aSa = a' Sigma a (the log-determinant's Sigma), and q_row = c_i' Sigma_i a
+    // (the mode adjoint's), over the same K^2 blocks; the two differ only for
+    // a clipped person (bigirt_clip_inverses).
     const R_xlen_t base = (R_xlen_t)K * K * subj;
     double aSa = 0.0, q_row = 0.0;
     for(int k = 0; k < K; ++k) {
@@ -810,10 +871,9 @@ extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
       const double ck = cg(subj, k);
       if(lk == 0.0 && ck == 0.0) continue;
       for(int l = 0; l < K; ++l) {
-        const double skl = sigma[base + k + (R_xlen_t)K * l];
         const double ll = lo(i, l);
-        if(lk != 0.0) aSa += lk * ll * skl;
-        if(ck != 0.0) q_row += ck * skl * ll;
+        if(lk != 0.0) aSa += lk * ll * sigma[base + k + (R_xlen_t)K * l];
+        if(ck != 0.0) q_row += ck * sigma_adj[base + k + (R_xlen_t)K * l] * ll;
       }
     }
     const double slope_w = dw_deta * aSa;
@@ -1025,6 +1085,8 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
     std::vector<double> Sa(static_cast<std::size_t>(K)), trace_by_theta(static_cast<std::size_t>(K)),
       mode_adjoint(static_cast<std::size_t>(K));
     MatrixXd Q(K, K), Q_prior(K, K), like(K, K), try_prec(K, K), Sigma(K, K);
+    MatrixXd like0(K, K), Sigma_ld(K, K), Sigma_adj(K, K);
+    std::vector<int> free_idx;
     Eigen::LLT<MatrixXd> llt(K);
     Eigen::LDLT<MatrixXd> ldl(K);
     for (std::size_t s = begin; s < end; ++s) {
@@ -1113,9 +1175,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       // Same guard as the person kernels, reached from identical inputs so it
       // reaches the identical decision: if the data's own curvature is not
       // positive semidefinite it is clipped to the nearest PSD matrix
-      // (bigirt_psd_clip), not switched to Fisher. `guarded` also switches
-      // the adjoint and gradient terms below, so the value and the gradient
-      // continue to describe one function.
+      // (bigirt_psd_clip), not switched to Fisher. For a clipped person the
+      // log-determinant terms below take the clip's own derivative and the
+      // mode adjoint the actual Hessian (bigirt_clip_inverses), so the value
+      // and the gradient continue to describe one function.
       // Over the free abilities only (bigirt_guard_free_curvature), and then
       // the fixed ones pinned out, as the person kernel pins them (see
       // free_mask above): what remains is the precision of the free ones.
@@ -1124,6 +1187,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       if (free_mask.nrow() > 0) for (int k = 0; k < K; ++k)
         if (free_mask(static_cast<int>(subj), k) == 0) { is_free[static_cast<std::size_t>(k)] = 0; any_fixed = true; }
       like = Q - Q_prior;
+      like0 = like;
       const bool guarded = bigirt_guard_free_curvature(like, is_free);
       Q = Q_prior + like;
       if (any_fixed) for (int k = 0; k < K; ++k) {
@@ -1158,6 +1222,16 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
           Sigma.row(k).setZero(); Sigma.col(k).setZero();
         }
       }
+      // A clipped person's log-determinant derivative and mode adjoint take
+      // different inverses (bigirt_clip_inverses); everyone else's are Sigma.
+      const MatrixXd* Sld = &Sigma;
+      const MatrixXd* Sadj = &Sigma;
+      if (guarded) {
+        free_idx.clear();
+        for (int k = 0; k < K; ++k) if (is_free[static_cast<std::size_t>(k)]) free_idx.push_back(k);
+        bigirt_clip_inverses(like0, Q_prior, Sigma, free_idx, chol_jitter, Sigma_ld, Sigma_adj);
+        Sld = &Sigma_ld; Sadj = &Sigma_adj;
+      }
       // The factor's diagonal, read in place rather than copied out as L.
       double logdet = 0.0;
       for (int k = 0; k < K; ++k) logdet += 2.0 * std::log(std::max(llt.matrixLLT()(k, k), 1e-12));
@@ -1178,7 +1252,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         double aSa = 0.0;
         for (int k = 0; k < K; ++k) {
           double acc = 0.0;
-          for (int l = 0; l < K; ++l) acc += Sigma(k, l) * a[l];
+          for (int l = 0; l < K; ++l) acc += (*Sld)(k, l) * a[l];
           Sa[k] = acc;
           aSa += a[k] * acc;
         }
@@ -1196,11 +1270,11 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         const double* a = row_a.data() + oi * static_cast<std::size_t>(K);
         const double aSa = sigma_a(a);
         for (int k = 0; k < K; ++k) trace_by_theta[k] +=
-          (guarded ? 0.0 : row_terms[oi].dwl_deta) * a[k] * aSa;
+          row_terms[oi].dwl_deta * a[k] * aSa;
       }
       for (int k = 0; k < K; ++k) {
         double acc = 0.0;
-        for (int l = 0; l < K; ++l) acc += Sigma(k, l) * trace_by_theta[l];
+        for (int l = 0; l < K; ++l) acc += (*Sadj)(k, l) * trace_by_theta[l];
         mode_adjoint[k] = acc;
       }
 
@@ -1213,13 +1287,12 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
         const double* am = row_a_mult.data() + oi * static_cast<std::size_t>(K);
         const double aSa = sigma_a(a);
         const BigIRTRowTerms& rt = row_terms[oi];
-        // Where the curvature was clipped, log|H| is locally flat in the
-        // item parameters, so its gradient contribution -- including the
-        // mode adjoint, which is itself a derivative of log|H| -- is zero.
-        const double gw       = guarded ? 0.0 : rt.wl;
-        const double gdw_deta = guarded ? 0.0 : rt.dwl_deta;
-        const double gdw_dc   = guarded ? 0.0 : rt.dwl_dc;
-        const double gdw_dd   = guarded ? 0.0 : rt.dwl_dd;
+        // Where the curvature was clipped, aSa and Sa above already carry
+        // the clip's derivative (Sld), so these terms are the same for all.
+        const double gw       = rt.wl;
+        const double gdw_deta = rt.dwl_deta;
+        const double gdw_dc   = rt.dwl_dc;
+        const double gdw_dd   = rt.dwl_dd;
         double ua = 0.0;
         for (int k = 0; k < K; ++k) ua += mode_adjoint[k] * a[k];
 
@@ -1585,6 +1658,10 @@ static SEXP bigirt_person_step_block(
     RcppParallel::RVector<int> clipped;
     RcppParallel::RVector<double> objective;
     RcppParallel::RVector<double> covariance;
+    // A clipped person's two inverses (bigirt_clip_inverses), one slot per
+    // person and filled only for clipped ones; null without covariances.
+    std::vector<MatrixXd>* clip_ld;
+    std::vector<MatrixXd>* clip_adj;
 
     BigIRTLaplacePersonBlockWorker(
       const BigIRTObsIndex& obs_by_subj,
@@ -1633,7 +1710,9 @@ static SEXP bigirt_person_step_block(
       Rcpp::IntegerVector status_code,
       Rcpp::IntegerVector clipped,
       Rcpp::NumericVector objective,
-      Rcpp::NumericVector covariance)
+      Rcpp::NumericVector covariance,
+      std::vector<MatrixXd>* clip_ld,
+      std::vector<MatrixXd>* clip_adj)
       : obs_by_subj(obs_by_subj), score(score), theta_init(theta_init), person_pred(person_pred),
         fixed_ability(fixed_ability), fixed_ability_value(fixed_ability_value),
         A_ref(A_ref), A_fixed_value(A_fixed_value), A_pred(A_pred),
@@ -1649,7 +1728,7 @@ static SEXP bigirt_person_step_block(
         theta_mode(theta_mode), precision(precision), precision_chol(precision_chol),
         logdet_precision(logdet_precision), niter(niter), converged(converged),
         status_code(status_code), clipped(clipped),
-        objective(objective), covariance(covariance) {}
+        objective(objective), covariance(covariance), clip_ld(clip_ld), clip_adj(clip_adj) {}
 
     inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
       const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
@@ -1893,15 +1972,23 @@ static SEXP bigirt_person_step_block(
         }
 
         logpost_and_grad(theta, grad, prec, lp, true);
+        // The data curvature before the clip, and the free dimensions, for a
+        // clipped person's two inverses below.
+        MatrixXd like0;
+        std::vector<int> free_s;
         {
           // Guarded over the free abilities only; the fixed ones are pinned
           // just below (bigirt_guard_free_curvature).
           std::vector<char> is_free(static_cast<std::size_t>(K), 1);
           for (int k = 0; k < K; ++k) is_free[static_cast<std::size_t>(k)] = free_mask(subj, k) != 0;
           MatrixXd like = prec - prior_prec;
-          // Recorded, so the R side can zero this person's log-determinant
-          // slope exactly as the item kernel does for the same decision.
+          // Recorded, with the two inverses below, so the R side takes the
+          // same clip derivative the item kernel does for the same decision.
           clipped[subj] = bigirt_guard_free_curvature(like, is_free) ? 1 : 0;
+          if (clipped[subj] && clip_ld) {
+            like0 = prec - prior_prec;   // prec is still unclipped here
+            for (int k = 0; k < K; ++k) if (is_free[static_cast<std::size_t>(k)]) free_s.push_back(k);
+          }
           prec = prior_prec + like;
         }
         objective[subj] = lp;
@@ -1935,6 +2022,7 @@ static SEXP bigirt_person_step_block(
           }
           chol_jitter *= 10.0;
         }
+        const bool observed_success = success;
         if (!success) {
           // As in the serial kernel: retry with the Fisher curvature before
           // giving up, so an indefinite observed Hessian on one person cannot
@@ -1993,11 +2081,19 @@ static SEXP bigirt_person_step_block(
           for (int r = 0; r < K; ++r) {
             for (int cc = 0; cc < K; ++cc) covariance[r + K * cc + K * K * subj] = Sigma(r, cc);
           }
+          if (clipped[subj] && observed_success && clip_ld) {
+            MatrixXd Sl, Sa;
+            bigirt_clip_inverses(like0, prior_prec, Sigma, free_s, chol_jitter, Sl, Sa);
+            (*clip_ld)[static_cast<std::size_t>(subj)] = Sl;
+            (*clip_adj)[static_cast<std::size_t>(subj)] = Sa;
+          }
         }
       }
     }
   };
 
+  std::vector<MatrixXd> clip_ld_store(keep_covariance ? static_cast<std::size_t>(Nsubs) : 0u);
+  std::vector<MatrixXd> clip_adj_store(keep_covariance ? static_cast<std::size_t>(Nsubs) : 0u);
   BigIRTLaplacePersonBlockWorker worker(
     obs_by_subj, score, theta_init, person_pred, fixed_ability, fixed_ability_value,
     A_ref, A_fixed_value, A_pred, A_signed,
@@ -2006,7 +2102,8 @@ static SEXP bigirt_person_step_block(
     D_ref, D_fixed_value, D_pred,
     Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
     prior_mean, prior_precision, free_mask, K, jitter, max_attempts, max_iter, tol,
-    keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, clipped, objective, covariance
+    keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, clipped, objective, covariance,
+    keep_covariance ? &clip_ld_store : nullptr, keep_covariance ? &clip_adj_store : nullptr
   );
   // Parallel whatever the covariates. This used to run serially whenever
   // item predictors were present: the worker read its inputs through
@@ -2030,6 +2127,26 @@ static SEXP bigirt_person_step_block(
   }
 
   if (keep_covariance) {
+    // The clipped persons' two inverses, compactly: those persons only, in
+    // order, with their 1-based indices. Empty on the usual fit.
+    int n_clip = 0;
+    for (int i = 0; i < Nsubs; ++i) if (clip_ld_store[static_cast<std::size_t>(i)].size() > 0) ++n_clip;
+    Rcpp::IntegerVector clip_index(n_clip);
+    Rcpp::NumericVector clip_ld(static_cast<R_xlen_t>(K) * K * n_clip);
+    Rcpp::NumericVector clip_adj(static_cast<R_xlen_t>(K) * K * n_clip);
+    clip_ld.attr("dim") = Rcpp::IntegerVector::create(K, K, n_clip);
+    clip_adj.attr("dim") = Rcpp::IntegerVector::create(K, K, n_clip);
+    for (int i = 0, pos = 0; i < Nsubs; ++i) {
+      const MatrixXd& Sl = clip_ld_store[static_cast<std::size_t>(i)];
+      if (Sl.size() == 0) continue;
+      const MatrixXd& Sa = clip_adj_store[static_cast<std::size_t>(i)];
+      clip_index[pos] = i + 1;
+      for (int c = 0; c < K; ++c) for (int r = 0; r < K; ++r) {
+        clip_ld[r + K * c + K * K * pos] = Sl(r, c);
+        clip_adj[r + K * c + K * K * pos] = Sa(r, c);
+      }
+      ++pos;
+    }
     return Rcpp::List::create(
       Rcpp::Named("theta_mode") = theta_mode,
       Rcpp::Named("precision") = precision,
@@ -2040,7 +2157,10 @@ static SEXP bigirt_person_step_block(
       Rcpp::Named("niter") = niter,
       Rcpp::Named("converged") = converged,
       Rcpp::Named("status_code") = status_code,
-      Rcpp::Named("clipped") = clipped
+      Rcpp::Named("clipped") = clipped,
+      Rcpp::Named("clip_index") = clip_index,
+      Rcpp::Named("clip_ld") = clip_ld,
+      Rcpp::Named("clip_adj") = clip_adj
     );
   }
 
@@ -2237,6 +2357,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
 extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
     SEXP theta_modeSEXP,
     SEXP covarianceSEXP,
+    SEXP covariance_adjSEXP,
     SEXP precisionSEXP,
     SEXP prior_meanSEXP,
     SEXP ability_sdSEXP,
@@ -2248,6 +2369,9 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
 
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
   Rcpp::NumericVector covariance(covarianceSEXP);
+  // The mode adjoint's covariance: the same as `covariance` except for a
+  // clipped person, whose actual Hessian it inverts (bigirt_clip_inverses).
+  Rcpp::NumericVector covariance_adj(covariance_adjSEXP);
   Rcpp::NumericVector precision(precisionSEXP);
   Rcpp::NumericVector prior_mean(prior_meanSEXP);
   Rcpp::NumericVector ability_sd(ability_sdSEXP);
@@ -2267,6 +2391,9 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
   }
   if (prec_dim.size() != 3 || prec_dim[0] != K || prec_dim[1] != K || prec_dim[2] != Nsubs) {
     Rcpp::stop("precision must have dimensions K x K x Nsubs.");
+  }
+  if (covariance_adj.size() != covariance.size()) {
+    Rcpp::stop("covariance_adj must have dimensions K x K x Nsubs.");
   }
 
   MatrixXd Q_current = bigirt_prior_precision_from_corr(corr_par, ability_sd, K, jitter, corr_paramization);
@@ -2288,7 +2415,7 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
     if (logdet_slope.nrow() == Nsubs && logdet_slope.ncol() == K) {
       VectorXd gvec(K);
       for (int k = 0; k < K; ++k) gvec(k) = logdet_slope(subj, k);
-      GQ += 0.5 * (x * (Sigma_j * gvec).transpose());
+      GQ += 0.5 * (x * (bigirt_matrix_from_array(covariance_adj, K, subj) * gvec).transpose());
     }
   }
   // Symmetrise through a temporary. Eigen aliases on A = A.transpose(): the

@@ -218,7 +218,7 @@ struct L2Worker : public RcppParallel::Worker {
       for (int r = 0; r < d; ++r) { dm(r) = m(act[r]) - mu(act[r]);
         for (int c = 0; c < d; ++c) P0a(r, c) = P0(act[r], act[c]); }
       // Two curvatures. The correction's Gaussian may use a floored one, wc
-      // (options(bigIRT.laplace2_floor = kappa), off by default): with free
+      // (irtControl(laplace2Floor = kappa), off by default): with free
       // asymptotes the observed curvature of a response near the guessing
       // floor can be zero or negative, S then fails to shrink as the loadings
       // grow, and the E T3^2 term grows like a^6 -- a two-dimensional 3PL

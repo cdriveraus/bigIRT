@@ -97,7 +97,7 @@
 #'   correlation whose transform has gone flat is pulled back towards its
 #'   live range, and a fit that gains from that is not a maximum. An item
 #'   whose response function has run off -- a loading steeper than
-#'   \code{getOption("bigIRT.runaway_slope", 20)} logits per ability SD, or
+#'   \code{runawaySlope} logits per ability SD, or
 #'   an intercept that many logits beyond every ability within four SDs,
 #'   which unregularised fits (\code{priors = FALSE}) can reach -- makes the
 #'   verdict \code{"diverged"}: its parameters are named in the reason and in
@@ -125,7 +125,7 @@
 #'   exact one does not, along a direction only a prior identifies, a
 #'   \code{"notmaximum"} from negative curvature is re-tested by the exact
 #'   route whenever that projects within
-#'   \code{getOption("bigIRT.certify_escalate", 60)} seconds; the exact
+#'   \code{certifyEscalate} seconds; the exact
 #'   verdict is then the one reported, and the fast one is kept in
 #'   \code{laplaceStatus$certificate$fast}.
 #'
@@ -225,9 +225,8 @@
 #'   \code{agqNodes^K} likelihood passes per person, so the default falls with
 #'   dimension: 9, 7 and 5 for one, two and three dimensions. Beyond three,
 #'   the pairwise expansion costs about \code{K^2 agqNodes^2 / 2} nodes per
-#'   person, default 7, plus a three-way correction at 3 nodes per dimension
-#'   (\code{options(bigIRT.agq_nodes3 = 0)} drops it), about 2,200 nodes in
-#'   all at nine dimensions.
+#'   person, default 7, plus a three-way correction at \code{agqNodes3} nodes
+#'   per dimension, about 2,200 nodes in all at nine dimensions.
 #'   uses this many quasi-Monte Carlo points per person instead of the
 #'   pairwise expansion, in antithetic pairs, as importance sampling through
 #'   the Laplace Gaussian. Held fixed during the fit they can be exploited
@@ -268,6 +267,59 @@
 #'   \code{"laplace"}, which is bounded by its own objective. Default is 0.05.
 #' @param ebayesMultiplier Numeric. Multiplier on the prior SDs estimated by
 #'   \code{ebayesMethod = "moment"}. Default is 2.
+#' @param ebayesRefine Logical. Whether the intermediate empirical-Bayes fits
+#'   are refined as the final one is (\code{refine}). Their estimates only
+#'   feed the hyperparameter update, so \code{FALSE} saves time where the
+#'   refinement barely moves the hyperparameters. Default \code{TRUE}.
+#' @param metric Character. The metric that shapes the Fisher optimiser.
+#'   \code{"auto"} (default) takes the dense Fisher information up to
+#'   \code{metricDenseMax} free parameters and its block-diagonal part
+#'   beyond: on small, densely linked designs the coupling between items
+#'   carries real curvature, and at 2,000 items and more in sparse designs
+#'   the dense assembly and factorisation cost more than they save.
+#'   \code{"dense"} and \code{"blockdiag"} force one; \code{"none"} builds no
+#'   metric, which hands the fit to the \code{"mize"} path.
+#' @param metricDenseMax Integer. Free parameters up to which \code{"auto"}
+#'   uses the dense metric. Default 1000.
+#' @param metricMaxNnz Numeric. Largest dense metric, in entries, that will be
+#'   built; beyond it the block-diagonal one is used, or none. Default 5e7.
+#' @param corrMax Numeric. Bound on each partial correlation the optimiser
+#'   holds the latent correlations within. In the flat tail of the
+#'   correlation's transform the gradient is numerically zero and a fit that
+#'   reaches it cannot return; inside .999 the derivative is still 2e-3.
+#'   \code{fitIRT} warns when a correlation ends on the bound. Default .999.
+#' @param corrMetric Character. How the metric's correlation block is formed:
+#'   \code{"analytic"} (default), the observed information of the Gaussian
+#'   measurement model, or \code{"fd"}, by differencing the gradient, for
+#'   comparison.
+#' @param agqNodes3 Integer. Nodes per dimension of the three-way correction
+#'   in the pairwise quadrature expansion used beyond three dimensions; 0
+#'   drops the correction. Default 3.
+#' @param agqInflate Numeric. Scale factor for quasi-Monte Carlo points
+#'   (\code{agqPoints}) about the Laplace Gaussian. Measured at nine
+#'   dimensions, 1.15 gave the smallest error at 256, 1,024 and 4,096 points,
+#'   and 1.5 was worse than none. Default 1.15.
+#' @param laplace2Floor Numeric. Optional floor on the curvature in the
+#'   second-order Laplace correction (\code{refine = "laplace2"}), with its
+#'   own exact derivative. Default 0, no floor.
+#' @param runawaySlope Numeric. The screen for items that have run off, in
+#'   logits per ability SD: a loading steeper than this, or an intercept this
+#'   many logits beyond every ability within four SDs. It sets the
+#'   certificate's \code{"diverged"} verdict and where the quadrature
+#'   refinement pulls such items back to. \code{Inf} turns the screen off.
+#'   Default 20.
+#' @param runawayProbeItems Integer. How many run-off items, the largest
+#'   first, are probed by pulling them back along their rays; each probe
+#'   costs a few evaluations. The rest are named without a probe. Default 10.
+#' @param saturationFloor Numeric. The certificate's threshold for a
+#'   transform gone flat: a parameter whose transform's derivative is below
+#'   this is tested by pulling it back towards its live range. Default 1e-3.
+#' @param certifyDenseMax Integer. Largest number of free parameters for
+#'   which the certificate factorises the whole curvature densely. Default
+#'   2000.
+#' @param certifyEscalate Numeric. Seconds within which a fast-route
+#'   \code{"notmaximum"} verdict from negative curvature is re-tested by the
+#'   exact route (see \code{certify}); 0 never re-tests. Default 60.
 #' @return A list of class `bigIRT_control` holding the settings given.
 #' @seealso [irtPriors()], [fitIRT()]
 #' @examples
@@ -281,7 +333,15 @@ irtControl <- function(optimizer = c("fisher", "mize"), maxIter = 500L, tol = 1e
                        agqPoints = NULL, keepCovariance = FALSE, diagnostics = FALSE,
                        plot = FALSE, plotEvery = 1L,
                        ebayesMethod = c("laplace", "moment"), ebayesIter = 5L,
-                       ebayesCoarse = 1000, ebayesMinSD = 0.05, ebayesMultiplier = 2){
+                       ebayesCoarse = 1000, ebayesMinSD = 0.05, ebayesMultiplier = 2,
+                       ebayesRefine = TRUE,
+                       metric = c("auto", "dense", "blockdiag", "none"),
+                       metricDenseMax = 1000L, metricMaxNnz = 5e7,
+                       corrMax = .999, corrMetric = c("analytic", "fd"),
+                       agqNodes3 = 3L, agqInflate = 1.15, laplace2Floor = 0,
+                       runawaySlope = 20, runawayProbeItems = 10L,
+                       saturationFloor = 1e-3, certifyDenseMax = 2000L,
+                       certifyEscalate = 60){
   bigIRT_given_args(match.call(), environment(), "bigIRT_control")
 }
 
@@ -362,6 +422,41 @@ bigIRT_complete <- function(x, fn, what){
   full <- bigIRT_constructor_defaults(fn)
   full[names(x)] <- x
   full
+}
+
+## Settings that were options(bigIRT.*) until November 2026, and where each
+## went. An option is session state: it changed a fit without appearing in
+## its call, so a fit could not be reproduced from fit$call. A session that
+## still sets one is stopped rather than ignored in silence.
+bigIRT_removed_options <- c(
+  bigIRT.laplace_metric = "irtControl(metric = )",
+  bigIRT.dense_metric_max_par = "irtControl(metricDenseMax = )",
+  bigIRT.fisher_max_nnz = "irtControl(metricMaxNnz = )",
+  bigIRT.corr_max = "irtControl(corrMax = )",
+  bigIRT.corr_metric = "irtControl(corrMetric = )",
+  bigIRT.agq_nodes3 = "irtControl(agqNodes3 = )",
+  bigIRT.agq_default_inflate = "irtControl(agqInflate = )",
+  bigIRT.laplace2_floor = "irtControl(laplace2Floor = )",
+  bigIRT.agq_eb_rounds = "irtControl(ebayesRefine = )",
+  bigIRT.runaway_slope = "irtControl(runawaySlope = )",
+  bigIRT.runaway_probe_items = "irtControl(runawayProbeItems = )",
+  bigIRT.saturation_floor = "irtControl(saturationFloor = )",
+  bigIRT.certify_dense_max = "irtControl(certifyDenseMax = )",
+  bigIRT.certify_escalate = "irtControl(certifyEscalate = )",
+  bigIRT.checkpoint_compress = "improveModel(checkpointCompress = )",
+  bigIRT.dense_impl = "nothing (the R assembly is a test oracle, the solvers' impl argument)",
+  bigIRT.blockdiag_impl = "nothing (the R assembly is a test oracle, the solvers' impl argument)",
+  bigIRT.score_repeat_cov = "nothing (it was a comparison switch)")
+
+bigIRT_check_options <- function(){
+  set <- grep("^bigIRT\\.", names(options()), value = TRUE)
+  if(!length(set)) return(invisible(NULL))
+  where <- ifelse(set %in% names(bigIRT_removed_options), bigIRT_removed_options[set],
+    "nothing (no longer exists)")
+  stop("bigIRT no longer reads options(bigIRT.*), and this session sets ",
+    if(length(set) > 1L) "these" else "this", ":\n",
+    paste0("  ", set, ": now ", where, collapse = "\n"),
+    "\nUnset with options(", set[1], " = NULL).", call. = FALSE)
 }
 
 ## Where each former fitIRT() argument went, for the error that names it.

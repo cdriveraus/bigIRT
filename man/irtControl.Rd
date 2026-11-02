@@ -26,7 +26,21 @@ irtControl(
   ebayesIter = 5L,
   ebayesCoarse = 1000,
   ebayesMinSD = 0.05,
-  ebayesMultiplier = 2
+  ebayesMultiplier = 2,
+  ebayesRefine = TRUE,
+  metric = c("auto", "dense", "blockdiag", "none"),
+  metricDenseMax = 1000L,
+  metricMaxNnz = 5e+07,
+  corrMax = 0.999,
+  corrMetric = c("analytic", "fd"),
+  agqNodes3 = 3L,
+  agqInflate = 1.15,
+  laplace2Floor = 0,
+  runawaySlope = 20,
+  runawayProbeItems = 10L,
+  saturationFloor = 0.001,
+  certifyDenseMax = 2000L,
+  certifyEscalate = 60
 )
 }
 \arguments{
@@ -120,7 +134,7 @@ with no curvature gains nothing; a discrimination, asymptote or latent
 correlation whose transform has gone flat is pulled back towards its
 live range, and a fit that gains from that is not a maximum. An item
 whose response function has run off -- a loading steeper than
-\code{getOption("bigIRT.runaway_slope", 20)} logits per ability SD, or
+\code{runawaySlope} logits per ability SD, or
 an intercept that many logits beyond every ability within four SDs,
 which unregularised fits (\code{priors = FALSE}) can reach -- makes the
 verdict \code{"diverged"}: its parameters are named in the reason and in
@@ -148,7 +162,7 @@ certifies it. Because this route can also find negative curvature the
 exact one does not, along a direction only a prior identifies, a
 \code{"notmaximum"} from negative curvature is re-tested by the exact
 route whenever that projects within
-\code{getOption("bigIRT.certify_escalate", 60)} seconds; the exact
+\code{certifyEscalate} seconds; the exact
 verdict is then the one reported, and the fast one is kept in
 \code{laplaceStatus$certificate$fast}.
 
@@ -252,9 +266,8 @@ The reported \code{logLik} is then the quadrature marginal;
 \code{agqNodes^K} likelihood passes per person, so the default falls with
 dimension: 9, 7 and 5 for one, two and three dimensions. Beyond three,
 the pairwise expansion costs about \code{K^2 agqNodes^2 / 2} nodes per
-person, default 7, plus a three-way correction at 3 nodes per dimension
-(\code{options(bigIRT.agq_nodes3 = 0)} drops it), about 2,200 nodes in
-all at nine dimensions.
+person, default 7, plus a three-way correction at \code{agqNodes3} nodes
+per dimension, about 2,200 nodes in all at nine dimensions.
 uses this many quasi-Monte Carlo points per person instead of the
 pairwise expansion, in antithetic pairs, as importance sampling through
 the Laplace Gaussian. Held fixed during the fit they can be exploited
@@ -304,6 +317,73 @@ the floor decides how hard those blocks pool. It does not apply to
 
 \item{ebayesMultiplier}{Numeric. Multiplier on the prior SDs estimated by
 \code{ebayesMethod = "moment"}. Default is 2.}
+
+\item{ebayesRefine}{Logical. Whether the intermediate empirical-Bayes fits
+are refined as the final one is (\code{refine}). Their estimates only
+feed the hyperparameter update, so \code{FALSE} saves time where the
+refinement barely moves the hyperparameters. Default \code{TRUE}.}
+
+\item{metric}{Character. The metric that shapes the Fisher optimiser.
+\code{"auto"} (default) takes the dense Fisher information up to
+\code{metricDenseMax} free parameters and its block-diagonal part
+beyond: on small, densely linked designs the coupling between items
+carries real curvature, and at 2,000 items and more in sparse designs
+the dense assembly and factorisation cost more than they save.
+\code{"dense"} and \code{"blockdiag"} force one; \code{"none"} builds no
+metric, which hands the fit to the \code{"mize"} path.}
+
+\item{metricDenseMax}{Integer. Free parameters up to which \code{"auto"}
+uses the dense metric. Default 1000.}
+
+\item{metricMaxNnz}{Numeric. Largest dense metric, in entries, that will be
+built; beyond it the block-diagonal one is used, or none. Default 5e7.}
+
+\item{corrMax}{Numeric. Bound on each partial correlation the optimiser
+holds the latent correlations within. In the flat tail of the
+correlation's transform the gradient is numerically zero and a fit that
+reaches it cannot return; inside .999 the derivative is still 2e-3.
+\code{fitIRT} warns when a correlation ends on the bound. Default .999.}
+
+\item{corrMetric}{Character. How the metric's correlation block is formed:
+\code{"analytic"} (default), the observed information of the Gaussian
+measurement model, or \code{"fd"}, by differencing the gradient, for
+comparison.}
+
+\item{agqNodes3}{Integer. Nodes per dimension of the three-way correction
+in the pairwise quadrature expansion used beyond three dimensions; 0
+drops the correction. Default 3.}
+
+\item{agqInflate}{Numeric. Scale factor for quasi-Monte Carlo points
+(\code{agqPoints}) about the Laplace Gaussian. Measured at nine
+dimensions, 1.15 gave the smallest error at 256, 1,024 and 4,096 points,
+and 1.5 was worse than none. Default 1.15.}
+
+\item{laplace2Floor}{Numeric. Optional floor on the curvature in the
+second-order Laplace correction (\code{refine = "laplace2"}), with its
+own exact derivative. Default 0, no floor.}
+
+\item{runawaySlope}{Numeric. The screen for items that have run off, in
+logits per ability SD: a loading steeper than this, or an intercept this
+many logits beyond every ability within four SDs. It sets the
+certificate's \code{"diverged"} verdict and where the quadrature
+refinement pulls such items back to. \code{Inf} turns the screen off.
+Default 20.}
+
+\item{runawayProbeItems}{Integer. How many run-off items, the largest
+first, are probed by pulling them back along their rays; each probe
+costs a few evaluations. The rest are named without a probe. Default 10.}
+
+\item{saturationFloor}{Numeric. The certificate's threshold for a
+transform gone flat: a parameter whose transform's derivative is below
+this is tested by pulling it back towards its live range. Default 1e-3.}
+
+\item{certifyDenseMax}{Integer. Largest number of free parameters for
+which the certificate factorises the whole curvature densely. Default
+2000.}
+
+\item{certifyEscalate}{Numeric. Seconds within which a fast-route
+\code{"notmaximum"} verdict from negative curvature is re-tested by the
+exact route (see \code{certify}); 0 never re-tests. Default 60.}
 }
 \value{
 A list of class \code{bigIRT_control} holding the settings given.

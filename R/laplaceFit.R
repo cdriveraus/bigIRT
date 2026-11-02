@@ -201,7 +201,10 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   lap_value <- obj$get(fit$par)$value
   lap_par <- fit$par
   lap_evals <- obj$count
-  if(inherits(refine, "bigIRT_agq_rules")) obj$context$agq <- refine else obj$context$laplace2 <- TRUE
+  if(inherits(refine, "bigIRT_agq_rules")) obj$context$agq <- refine else {
+    obj$context$laplace2 <- TRUE
+    obj$context$laplace2_floor <- refine$floor %||% 0
+  }
   ## Nodes are held where the Laplace posterior puts them and re-centred at
   ## each metric refresh, not at every evaluation. With the nodes fixed the
   ## objective is an ordinary smooth function whose Fisher-identity gradient
@@ -293,7 +296,7 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
       }
     } else for(it in unique(ra$item)){
       r <- ra[ra$item == it, , drop = FALSE]
-      f <- to * bigIRT_runaway_slope() / bigIRT_runaway_magnitude(r, sdat)
+      f <- to * bigIRT_runaway_slope(sdat) / bigIRT_runaway_magnitude(r, sdat)
       if(is.finite(f) && f > 0 && f < 1){
         x <- bigIRT_runaway_pull(x, r, f, sdat, layout)
         moved <- c(moved, it)
@@ -400,7 +403,7 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
     if(is.null(pb) || !length(pb$items)) break
     alt <- refine_from(pb$e$x)
     kept <- alt$e$f < res$e$f - tol
-    note_pull(pb, sprintf("retry at %g", to * bigIRT_runaway_slope()), kept = kept)
+    note_pull(pb, sprintf("retry at %g", to * bigIRT_runaway_slope(sdat)), kept = kept)
     if(kept){
       res <- alt
       ra <- tryCatch(bigIRT_runaway_items(res$e$ev$state, sdat, layout), error = function(err) NULL)
@@ -479,7 +482,7 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
   collect_history = FALSE, plot_callback = NULL, plot_every = 1L,
   verbose = 0L, trace_fn = NULL, polish_steps = NA_integer_,
   polish_tol = 1e-8, optimizer = c("fisher", "mize"), refine = NULL,
-  certify = NULL, objective = c("laplace", "map")){
+  certify = NULL, objective = c("laplace", "map"), metric = NULL, corr_max = .999){
   corr_paramization <- match.arg(corr_paramization)
   optimizer <- match.arg(optimizer)
   objective <- match.arg(objective)
@@ -490,8 +493,11 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
     corr_paramization = corr_paramization, cores = cores, map = identical(objective, "map"),
     cache = TRUE)
   context <- built$context; state <- built$state; direct_layout <- built$layout
-  ## The latent correlations stay inside +-.999 (bigIRT_laplace_corr_bounds).
-  corr_bounds <- bigIRT_laplace_corr_bounds(direct_layout, corr_paramization)
+  ## irtControl's metric settings (type, size limits, correlation block),
+  ## which the solvers read from the context.
+  context$metric <- metric
+  ## The latent correlations stay inside +-corr_max (bigIRT_laplace_corr_bounds).
+  corr_bounds <- bigIRT_laplace_corr_bounds(direct_layout, corr_paramization, rmax = corr_max)
   init <- bigIRT_laplace_pack_direct_state(state, sdat, layout = direct_layout)
   if(length(init) == 0L){
     eval0 <- bigIRT_laplace_direct_objective(
@@ -613,6 +619,8 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
       context = obj$context, state = state, sdat = sdat, prior_precision = prior_precision,
       layout = direct_layout, jitter = jitter, route = certify$route %||% "fast",
       budget = certify$budget %||% Inf, tolerance = certify$tolerance,
+      floor = certify$floor %||% 1e-3, dense_max = certify$dense_max %||% 2000,
+      escalate = certify$escalate %||% 60,
       item_labels = certify$item_labels, scale_labels = certify$scale_labels),
       error = function(e) list(status = "unknown", certified = FALSE, converged = NA,
         reason = paste0("the certificate could not be computed: ", conditionMessage(e))))

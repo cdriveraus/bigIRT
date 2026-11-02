@@ -154,11 +154,13 @@ bigIRT_laplace_prior_mats <- function(sdat, AbilityCorr = sdat$AbilityCorr, jitt
 }
 
 bigIRT_laplace_corr_grad_cpp_impl <- function(theta_mode, covariance, precision,
-  prior_mean, ability_sd, corr_par, logdet_slope, corr_paramization = 0L, jitter = 1e-8){
+  prior_mean, ability_sd, corr_par, logdet_slope, corr_paramization = 0L, jitter = 1e-8,
+  covariance_adj = covariance){
   .Call(
     `_bigIRT_laplace_corr_grad_cpp_impl`,
     as.matrix(theta_mode),
     covariance,
+    covariance_adj,
     precision,
     as.numeric(prior_mean),
     as.numeric(ability_sd),
@@ -627,7 +629,8 @@ bigIRT_laplace_row_effective <- function(state, sdat, thetaBase = state$AbilityB
 ## correlation parameters while holding the resolved person summaries fixed.
 ## Inputs: current state, standata, direct-layout, and resolved posterior.
 ## Returns the gradient contribution for `layout$corr`; mutates nothing.
-bigIRT_laplace_corr_grad <- function(state, sdat, layout, posterior, prior_precision_matrix, logdet_slope, jitter = 1e-8){
+bigIRT_laplace_corr_grad <- function(state, sdat, layout, posterior, prior_precision_matrix, logdet_slope, jitter = 1e-8,
+                                     adjoint_covariance = posterior$covariance){
   out <- numeric(length(layout$corr))
   if(length(layout$corr) == 0L) return(out)
   if(is.null(posterior$covariance)) stop("laplace_direct correlation gradients require posterior covariances.")
@@ -636,6 +639,7 @@ bigIRT_laplace_corr_grad <- function(state, sdat, layout, posterior, prior_preci
   as.numeric(bigIRT_laplace_corr_grad_cpp_impl(
     theta_mode = posterior$theta_mode,
     covariance = posterior$covariance,
+    covariance_adj = adjoint_covariance,
     precision = posterior$precision,
     prior_mean = state$AbilityMean,
     ability_sd = sdat$AbilitySD,
@@ -653,74 +657,28 @@ bigIRT_laplace_item_prior <- function(state, sdat, layout = bigIRT_laplace_item_
   value <- 0
 
   signedA <- bigIRT_laplace_signed_A(sdat) == 1L
-  if(length(state$invspApars) && any(signedA)){
-    ## A signed loading (signedLoadings) is centred at zero with the same SD,
-    ## never at the estimated mean: invspAMean is the mean of the softplus
-    ## pre-images of the positive loadings, a different scale and a different
-    ## population, and only those pull on it.
-    muA <- ifelse(signedA, 0, state$invspAMean)
-    value <- value + sum(dnorm(state$invspApars, mean = muA, sd = sdat$invspASD, log = TRUE))
-    if(length(layout$A)) grad[layout$A] <- grad[layout$A] - (state$invspApars - muA) / (sdat$invspASD^2)
-    if(length(layout$A_mean)) grad[layout$A_mean] <- sum(((state$invspApars - state$invspAMean) / (sdat$invspASD^2))[!signedA])
-  } else if(length(state$invspApars)){
-    value <- value + sum(dnorm(state$invspApars, mean = state$invspAMean, sd = sdat$invspASD, log = TRUE))
-    if(length(layout$A)) grad[layout$A] <- grad[layout$A] - (state$invspApars - state$invspAMean) / (sdat$invspASD^2)
-    if(length(layout$A_mean)) grad[layout$A_mean] <- sum((state$invspApars - state$invspAMean) / (sdat$invspASD^2))
-  }
-  if(length(layout$A_mean)){
-    value <- value + stats::dnorm(
-      state$invspAMean,
-      mean = as.numeric(sdat$invspAMeandat)[1],
-      sd = pmax(as.numeric(sdat$AMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$A_mean] <- grad[layout$A_mean] -
-      (state$invspAMean - as.numeric(sdat$invspAMeandat)[1]) / (pmax(as.numeric(sdat$AMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$Bpars)){
-    value <- value + sum(dnorm(state$Bpars, mean = state$BMean, sd = sdat$BSDx, log = TRUE))
-    if(length(layout$B)) grad[layout$B] <- grad[layout$B] - (state$Bpars - state$BMean) / (sdat$BSDx^2)
-    if(length(layout$B_mean)) grad[layout$B_mean] <- sum((state$Bpars - state$BMean) / (sdat$BSDx^2))
-  }
-  if(length(layout$B_mean)){
-    value <- value + stats::dnorm(
-      state$BMean,
-      mean = as.numeric(sdat$BMeandat)[1],
-      sd = pmax(as.numeric(sdat$BMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$B_mean] <- grad[layout$B_mean] -
-      (state$BMean - as.numeric(sdat$BMeandat)[1]) / (pmax(as.numeric(sdat$BMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$logitCpars)){
-    value <- value + sum(dnorm(state$logitCpars, mean = state$logitCMean, sd = sdat$logitCSD, log = TRUE))
-    if(length(layout$C)) grad[layout$C] <- grad[layout$C] - (state$logitCpars - state$logitCMean) / (sdat$logitCSD^2)
-    if(length(layout$C_mean)) grad[layout$C_mean] <- sum((state$logitCpars - state$logitCMean) / (sdat$logitCSD^2))
-  }
-  if(length(layout$C_mean)){
-    value <- value + stats::dnorm(
-      state$logitCMean,
-      mean = as.numeric(sdat$logitCMeandat)[1],
-      sd = pmax(as.numeric(sdat$logitCMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$C_mean] <- grad[layout$C_mean] -
-      (state$logitCMean - as.numeric(sdat$logitCMeandat)[1]) / (pmax(as.numeric(sdat$logitCMeanSD)[1], 1e-8)^2)
-  }
-  if(length(state$logitDpars)){
-    value <- value + sum(dnorm(state$logitDpars, mean = state$logitDMean, sd = sdat$logitDSD, log = TRUE))
-    if(length(layout$D)) grad[layout$D] <- grad[layout$D] - (state$logitDpars - state$logitDMean) / (sdat$logitDSD^2)
-    if(length(layout$D_mean)) grad[layout$D_mean] <- sum((state$logitDpars - state$logitDMean) / (sdat$logitDSD^2))
-  }
-  if(length(layout$D_mean)){
-    value <- value + stats::dnorm(
-      state$logitDMean,
-      mean = as.numeric(sdat$logitDMeandat)[1],
-      sd = pmax(as.numeric(sdat$logitDMeanSD)[1], 1e-8),
-      log = TRUE
-    )
-    grad[layout$D_mean] <- grad[layout$D_mean] -
-      (state$logitDMean - as.numeric(sdat$logitDMeandat)[1]) / (pmax(as.numeric(sdat$logitDMeanSD)[1], 1e-8)^2)
+  for(b in names(bigIRT_item_blocks)){
+    nm <- bigIRT_item_blocks[[b]]
+    pars <- state[[nm[["pars"]]]]; mu <- state[[nm[["mean"]]]]; sd <- sdat[[nm[["sd"]]]]
+    lay_b <- layout[[b]]; lay_m <- layout[[paste0(b, "_mean")]]
+    if(length(pars)){
+      ## A signed loading (signedLoadings) is centred at zero with the same
+      ## SD, never at the estimated mean: invspAMean is the mean of the
+      ## softplus pre-images of the positive loadings, a different scale and
+      ## a different population, and only those pull on it.
+      signed <- identical(b, "A") && any(signedA)
+      centre <- if(signed) ifelse(signedA, 0, mu) else mu
+      value <- value + sum(dnorm(pars, mean = centre, sd = sd, log = TRUE))
+      if(length(lay_b)) grad[lay_b] <- grad[lay_b] - (pars - centre) / (sd^2)
+      if(length(lay_m)) grad[lay_m] <- if(signed) sum(((pars - mu) / (sd^2))[!signedA]) else
+        sum((pars - mu) / (sd^2))
+    }
+    if(length(lay_m)){
+      hc <- as.numeric(sdat[[nm[["centre"]]]])[1]
+      hsd <- pmax(as.numeric(sdat[[nm[["meansd"]]]])[1], 1e-8)
+      value <- value + stats::dnorm(mu, mean = hc, sd = hsd, log = TRUE)
+      grad[lay_m] <- grad[lay_m] - (mu - hc) / (hsd^2)
+    }
   }
 
   betaScale <- as.numeric(sdat$betaScale)
@@ -1007,18 +965,22 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   ## The ability-predictor and latent-correlation gradients both need the
   ## per-person score and log-determinant slope, so build the response rows and
   ## those sums once and share them.
-  ## Where a person's data curvature was clipped (posterior$clipped, the same
-  ## decision the item kernel takes for its own log-determinant terms), log|H|
-  ## is locally flat, so its slope must be zero. The slope and the
-  ## within-person beta terms are built from the posterior covariance, and
-  ## zeroing that person's block for them does it; the correlation gradient's
-  ## -Sigma/2 is not a slope and keeps the real covariance. Until November
-  ## 2026 they used the covariance regardless: on a design with many clipped
-  ## persons the beta gradient missed central differences by up to 85 per cent.
-  posterior_ld <- posterior
-  clipped_persons <- which(as.integer(posterior$clipped %||% integer(0)) == 1L)
-  if(length(clipped_persons) && !is.null(posterior_ld$covariance))
-    posterior_ld$covariance[, , clipped_persons] <- 0
+  ## Where a person's data curvature was clipped (the same decision the item
+  ## kernel takes for its own log-determinant terms), the log-determinant
+  ## slopes use the clip's own derivative, Sigma_ld (posterior_ld), and the
+  ## mode adjoints the inverse of the actual Hessian (posterior_adj); see
+  ## bigirt_clip_inverses in src/laplace_backend.cpp. For everyone else both
+  ## are the posterior covariance. The correlation gradient's -Sigma/2 is
+  ## neither and keeps the real covariance. Using the covariance regardless
+  ## missed central differences by up to 85 per cent on the beta gradient;
+  ## zeroing the slope instead, as from early to late November 2026, by 55 per
+  ## cent on the correlation gradient.
+  posterior_ld <- posterior; posterior_adj <- posterior
+  clip_idx <- as.integer(posterior$clip_index %||% integer(0))
+  if(length(clip_idx) && !is.null(posterior$covariance)){
+    posterior_ld$covariance[, , clip_idx] <- posterior$clip_ld
+    posterior_adj$covariance[, , clip_idx] <- posterior$clip_adj
+  }
   person_terms <- NULL
   row_effective <- NULL
   if(need_person_terms){
@@ -1039,6 +1001,7 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       which(bigIRT_laplace_person_pred_within_varying(row_context)) else integer(0)
     fused <- if(length(beta_vary))
       bigIRT_laplace_person_beta_fused(sdat = sdat, posterior = posterior_ld,
+        adjoint_covariance = posterior_adj$covariance,
         row_effective = row_effective, row_context = row_context,
         vary_idx = beta_vary) else NULL
     person_terms <- if(!is.null(fused)) fused[c("score", "slope")] else
@@ -1095,7 +1058,8 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
         prior_precision = prior_mats$precision_array,
         person_terms = person_terms,
         row_effective = row_effective,
-        fused_beta = if(!is.null(fused)) fused$beta else NULL
+        fused_beta = if(!is.null(fused)) fused$beta else NULL,
+        adjoint_covariance = posterior_adj$covariance
       ), sdat, "sum")
   }
   ability_mean_sec <- 0
@@ -1104,7 +1068,7 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     ability_mean_contrib <- bigIRT_laplace_ability_mean_contribution(
       state = curState,
       sdat = sdat,
-      posterior = posterior,
+      posterior = posterior_adj,
       prior_precision_matrix = prior_mats$precision,
       layout = context$direct_layout,
       person_terms = person_terms
@@ -1121,6 +1085,7 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
       sdat = sdat,
       layout = context$direct_layout,
       posterior = posterior,
+      adjoint_covariance = posterior_adj$covariance,
       prior_precision_matrix = prior_mats$precision,
       logdet_slope = person_terms$slope,
       jitter = jitter
@@ -1133,7 +1098,8 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   laplace2_value <- 0; laplace2_skipped <- NA_integer_
   if(isTRUE(context$laplace2) && is.null(agq_rule)){
     l2 <- do.call(bigIRT_laplace2_fg_cpp_impl, c(kargs, list(
-      theta_mode = posterior$theta_mode, grain_size = context$grain_size)))
+      theta_mode = posterior$theta_mode, grain_size = context$grain_size,
+      floor = context$laplace2_floor %||% 0)))
     laplace2_value <- l2$value; laplace2_skipped <- l2$skipped
     lay <- context$direct_layout
     add_blk <- function(idx, g) if(length(idx)) approx_grad[idx] <<- approx_grad[idx] + as.numeric(g)[seq_along(idx)]
@@ -1229,11 +1195,8 @@ bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
   ## wrong side of the tolerance. Each enters only through the item prior, so
   ## its curvature is exact and needs no data pass:
   ##   d2/dmu2  =  Nitems / sd^2  +  1 / muSD^2.
-  mean_blocks <- list(
-    B_mean = c(sd = "BSDx",     musd = "BMeanSD"),
-    A_mean = c(sd = "invspASD", musd = "AMeanSD"),
-    C_mean = c(sd = "logitCSD", musd = "logitCMeanSD"),
-    D_mean = c(sd = "logitDSD", musd = "logitDMeanSD"))
+  mean_blocks <- lapply(bigIRT_item_blocks, function(b) c(sd = b[["sd"]], musd = b[["meansd"]]))
+  names(mean_blocks) <- paste0(names(mean_blocks), "_mean")
   ## Signed loadings are centred at zero, not at the A mean, so only the
   ## softplus ones count towards its curvature.
   n_free <- c(B_mean = length(ev$state$Bpars),
@@ -1476,8 +1439,10 @@ bigIRT_laplace_person_pred_varies <- function(X, ids, tol = 1e-10, first = match
   }, logical(1))
 }
 
+## `adjoint_covariance` is the mode adjoint's covariance, which differs from
+## posterior$covariance (the log-determinant's) only for a clipped person.
 bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row_context, layout, prior_precision, person_terms, row_effective = NULL, impl = c("cpp", "R"),
-                                                   fused_beta = NULL){
+                                                   fused_beta = NULL, adjoint_covariance = NULL){
   out <- matrix(0, nrow = sdat$Nscales, ncol = sdat$NpersonPreds)
   if(length(layout$ability_beta) == 0L || sdat$NpersonPreds == 0L) return(out)
   if(is.null(posterior$covariance)) stop("laplace_direct Abilitybeta gradients require posterior covariances.")
@@ -1487,7 +1452,8 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
   N <- as.integer(sdat$Nsubs)
   P <- as.integer(sdat$NpersonPreds)
   ids <- as.integer(row_context$ids)
-  Sig <- posterior$covariance
+  ## The mode adjoint's covariance, for the Q Sigma g term below.
+  Sig <- adjoint_covariance %||% posterior$covariance
   sacc <- person_terms$score
   gacc <- person_terms$slope
 
@@ -1575,7 +1541,7 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
       bigIRT_laplace_ability_beta_rows(
         sdat = sdat, posterior = posterior, row_effective = row_effective,
         row_context = row_context, gacc = gacc, vary_idx = vary_idx,
-        impl = impl)
+        impl = impl, adjoint_covariance = adjoint_covariance %||% posterior$covariance)
   }
 
   dimnames(out) <- NULL
@@ -1588,7 +1554,8 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
 ## reference the two are checked against.
 bigIRT_laplace_ability_beta_rows <- function(sdat, posterior, row_effective,
                                              row_context, gacc, vary_idx,
-                                             impl = c("cpp", "R")){
+                                             impl = c("cpp", "R"),
+                                             adjoint_covariance = posterior$covariance){
   impl <- match.arg(impl)
   K <- as.integer(sdat$Nscales)
   N <- as.integer(sdat$Nsubs)
@@ -1608,13 +1575,13 @@ bigIRT_laplace_ability_beta_rows <- function(sdat, posterior, row_effective,
       ids = ids, y = y,
       eta = row_effective$eta_row, c_row = row_effective$c_row,
       d_row = row_effective$d_row,
-      loadings = lo, sigma = posterior$covariance,
+      loadings = lo, sigma = posterior$covariance, sigma_adj = adjoint_covariance,
       cg = gacc, x = X, vary_idx = as.integer(vary_idx - 1L),
       fixed = fixed, N = N, K = K))
   }
 
   pieces <- bigIRT_laplace_row_gradient_pieces(sdat, posterior, row_effective, row_context)
-  Sig <- posterior$covariance
+  Sig <- adjoint_covariance
   q <- numeric(length(ids))
   for(m in seq_len(K)) for(n in seq_len(K))
     q <- q + gacc[ids, m] * Sig[m, n, ids] * lo[, n]
@@ -1624,10 +1591,10 @@ bigIRT_laplace_ability_beta_rows <- function(sdat, posterior, row_effective,
 }
 
 bigIRT_laplace_ability_beta_rows_cpp_impl <- function(ids, y, eta, c_row, d_row,
-    loadings, sigma, cg, x, vary_idx, fixed, N, K){
+    loadings, sigma, cg, x, vary_idx, fixed, N, K, sigma_adj = sigma){
   .Call(`_bigIRT_laplace_ability_beta_rows_cpp_impl`, as.integer(ids),
     as.numeric(y), as.numeric(eta), as.numeric(c_row), as.numeric(d_row),
-    loadings, as.numeric(sigma), cg, x, as.integer(vary_idx), fixed,
+    loadings, as.numeric(sigma), as.numeric(sigma_adj), cg, x, as.integer(vary_idx), fixed,
     as.integer(N), as.integer(K))
 }
 
@@ -1637,7 +1604,8 @@ bigIRT_laplace_ability_beta_rows_cpp_impl <- function(ids, y, eta, c_row, d_row,
 ## route.
 bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
                                              row_context, vary_idx,
-                                             grain_size = 64L){
+                                             grain_size = 64L,
+                                             adjoint_covariance = posterior$covariance){
   if(!length(vary_idx)) return(NULL)
   K <- as.integer(sdat$Nscales)
   N <- as.integer(sdat$Nsubs)
@@ -1664,7 +1632,7 @@ bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
   .Call(`_bigIRT_laplace_person_beta_grouped_cpp_impl`,
     row_context$person_row_order, row_context$person_row_start, y,
     row_effective$eta_row, row_effective$c_row, row_effective$d_row, lo,
-    posterior$covariance, X, vi, fixed, N, K, grain_size)
+    posterior$covariance, adjoint_covariance, X, vi, fixed, N, K, grain_size)
 }
 
 bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL){

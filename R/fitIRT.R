@@ -172,16 +172,6 @@ bigIRT_fit_status_warnings <- function(status, sdat, backend){
   certificate <- status$certificate
   cert_converged <- if(is.null(certificate)) NA else bigIRT_certificate_converged(certificate$status)
   diverged <- status$diverged
-  ## Partial clipping pervasive at the fitted point of a Laplace fit, where it
-  ## zeroes part of the log-determinant gradient. A Laplace evaluation clips
-  ## each such person twice (mode solve, item kernel), hence the halving.
-  ## Quadrature and MAP fits do not use that gradient.
-  clip_persons <- status$clipped_partial / 2
-  if(identical(status$marginal, "laplace") && isTRUE(clip_persons > max(10, 0.01 * sdat$Nsubs)))
-    warning(sprintf(paste0("Laplace curvature is partially clipped for %d of %d persons at the ",
-      "fitted point, where the log-determinant gradient is then approximate; treat item ",
-      "standard errors and convergence diagnostics with care, or refit with ",
-      "control = irtControl(refine = \"agq\")."), as.integer(clip_persons), as.integer(sdat$Nsubs)), call. = FALSE)
   ## The certificate's verdict, in its own words: a gradient means nothing
   ## to anyone reading it, the objective still available does.
   if(isFALSE(cert_converged))
@@ -193,7 +183,7 @@ bigIRT_fit_status_warnings <- function(status, sdat, backend){
       "Their values are arbitrary points on a ray to infinity; ",
       if(isTRUE(as.logical(sdat$dopriors))) "the item priors in force did not prevent it. " else
         "item priors (priors = TRUE) would bound them. ",
-      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope()),
+      "See laplaceStatus$diverged."), format(bigIRT_runaway_slope(sdat)),
       bigIRT_name_list(paste0("item ", diverged$item, " ", diverged$parameter, " = ",
         bigIRT_format_each(diverged$value)))), call. = FALSE)
   if(identical(certificate$status, "saturated"))
@@ -412,7 +402,9 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   Where the data's own contribution to the curvature is not positive
 #'   semidefinite, it is clipped to the nearest matrix that is, rather than
 #'   swapped for Fisher: swapping is discontinuous in the item parameters and
-#'   a line search cannot cope with it. A consequence worth knowing is that
+#'   a line search cannot cope with it. The gradient carries the clip's own
+#'   derivative, so it stays the derivative of the value where the clip binds
+#'   for some dimensions and not others. A consequence worth knowing is that
 #'   the reported person posterior SD can never exceed the ability prior SD.
 #'
 #'   \code{"map"}: the joint posterior mode over item parameters and abilities.
@@ -457,7 +449,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   about another -- so a fixed identity should be a choice.
 #'   The Laplace estimator optimises it as
 #'   part of the parameter vector, each partial correlation within
-#'   \eqn{\pm}0.999 (\code{options(bigIRT.corr_max)}), with a warning if one
+#'   \eqn{\pm}0.999 (\code{irtControl(corrMax)}), with a warning if one
 #'   ends there. Under \code{marginalApprox = "map"} it is an
 #'   error: as a parameter of the joint posterior the correlation runs to the
 #'   boundary (the prior's normalising constant grows without bound as a
@@ -636,6 +628,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   cores = 6, verbose = 0L, keepInternals = FALSE, startFrom = NULL, abilityBetaMap = NULL, ...){
 
   bigIRT_check_dots(list(...))
+  bigIRT_check_options()
   ## "Absent" is NULL; the body below still tests these with is.na().
   if(is.null(personDat)) personDat <- NA
   if(is.null(itemDat)) itemDat <- NA
@@ -656,6 +649,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ebayesMethod <- ctl$ebayesMethod; ebayesIter <- ctl$ebayesIter
   ebayesCoarse <- ctl$ebayesCoarse; ebayesMinSD <- ctl$ebayesMinSD
   ebayesmultiplier <- ctl$ebayesMultiplier
+  ## How the Fisher optimiser's metric is built; carried in the evaluation
+  ## context, where the solvers read it.
+  metricSettings <- list(type = ctl$metric, dense_max = ctl$metricDenseMax,
+    max_nnz = ctl$metricMaxNnz, corr = ctl$corrMetric)
   if(!(isTRUE(priors) || isFALSE(priors) || is.list(priors)))
     stop("`priors` must be TRUE, FALSE or irtPriors().", call. = FALSE)
   pri <- bigIRT_complete(if(is.list(priors)) priors else NULL, irtPriors, "priors")
@@ -684,20 +681,12 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     trainingRows = trainingRows,
     predictors = unique(c(personPreds, AitemPreds, BitemPreds, CitemPreds, DitemPreds)))
 
-  ## Partial eigenvalue clipping is the one place where the log-determinant
-  ## gradient is zeroed without log|H| being exactly flat. It needs K > 1,
-  ## and it does happen during fitting -- a few person-evaluations per fit at
-  ## three dimensions -- but it is harmless at that rate: with it active for
-  ## 2 of 300 persons the item gradient still matched central differences at
-  ## 1.7e-7, indistinguishable from the unclipped 1e-7.
-  ##
-  ## So the count is recorded rather than warned about, and the warning is
-  ## reserved for clipping being pervasive at the fitted point. It used to
-  ## count along the whole optimisation path, line-search trials included, so
-  ## the verdict depended on the optimiser (3,944 clips under one, 17,652
-  ## under another, for the same 3D 4PL fit). The optimiser now counts at its
-  ## final evaluation only; see laplaceStatus$clipped_partial and the warning
-  ## after the fit. bigIRT_laplace_clip_counts() still has running totals.
+  ## Persons whose data curvature is clipped to positive semidefinite are
+  ## counted (laplaceStatus$clipped_partial, clipped_full) at the fitted
+  ## point only; the optimiser resets the count before its final evaluation.
+  ## The gradient takes the clip's own derivative (bigirt_clip_inverses), so
+  ## the count is a diagnostic, not a warning. bigIRT_laplace_clip_counts()
+  ## still has running totals.
   bigIRT_laplace_clip_counts(reset = TRUE)
   marginalApprox <- match.arg(marginalApprox)
   ## Two estimators. (The aliases "none", for "map", and "laplace_fast" and
@@ -735,6 +724,11 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   restore_input_row_order <- prep$restore_input_row_order
   apply_fit_dimnames <- prep$apply_fit_dimnames
   rm(prep, dat, personPreds)
+  ## The run-off screen's settings travel with the prepared data, so that the
+  ## certificate, the refinement and anything screening the fit afterwards
+  ## all use the fit's own (bigIRT_runaway_slope).
+  sdat$runawaySlope <- as.numeric(ctl$runawaySlope)
+  sdat$runawayProbeItems <- as.integer(ctl$runawayProbeItems)
 
   ## ---- Estimation -------------------------------------------------------
   ## Both estimators optimise the item-side parameters -- item parameters,
@@ -859,8 +853,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   marginal_kind <- switch(laplaceRefine, none = "none", agq = "agq", laplace2 = "laplace2",
     auto = auto_kind)
   marginal_rule <- switch(marginal_kind, none = NULL,
-    agq = bigIRT_agq_rules(sdat$Nscales, nodes = agqNodes, points = agqPoints),
-    laplace2 = structure(list(desc = "laplace2"), class = "bigIRT_laplace2"))
+    agq = bigIRT_agq_rules(sdat$Nscales, nodes = agqNodes, points = agqPoints,
+      inflate = ctl$agqInflate, nodes3 = ctl$agqNodes3),
+    laplace2 = structure(list(desc = "laplace2", floor = ctl$laplace2Floor),
+      class = "bigIRT_laplace2"))
   agq_rule <- if(isMAP) NULL else marginal_rule
   ## The ability-mean, ability-beta and correlation gradients of the Laplace
   ## objective all carry an adjoint term built from H_i^-1, so each of them
@@ -875,6 +871,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       budget = if(is.numeric(laplaceCertify))
         max(0, as.numeric(laplaceCertify)[1], na.rm = TRUE) else Inf,
       tolerance = 10 * laplaceTol,
+      floor = ctl$saturationFloor, dense_max = ctl$certifyDenseMax,
+      escalate = ctl$certifyEscalate,
       ## So that a verdict naming items names them as the data did.
       item_labels = bigIRT_index_labels(itemIndex),
       scale_labels = bigIRT_index_labels(scaleIndex))
@@ -888,7 +886,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## empirical-Bayes round is refined too, at its coarse tolerance: the
   ## hyperparameter update reads the item estimates, and Laplace-biased ones
   ## bias it (on a 2,000-item 3PL, Laplace-only rounds took the guessing SD to
-  ## 1.83 on one dataset, refined rounds to 0.46). options(bigIRT.agq_eb_rounds
+  ## 1.83 on one dataset, refined rounds to 0.46). irtControl(ebayesRefine
   ## = FALSE) refines the final pass only.
   fit_pass <- function(state, sdat, final){
     pp <- bigIRT_laplace_prior_mats(sdat, jitter = laplaceJitter)$precision_array
@@ -904,96 +902,20 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
       plot_every = laplacePlotEvery, verbose = verbose,
       trace_fn = function(msg) laplace_trace(2, msg),
       optimizer = laplaceOptimizer,
-      refine = if(!final && !isTRUE(getOption("bigIRT.agq_eb_rounds", TRUE))) NULL else agq_rule,
+      refine = if(!final && !isTRUE(ctl$ebayesRefine)) NULL else agq_rule,
+      metric = metricSettings, corr_max = ctl$corrMax,
       certify = if(final) certifySpec, objective = estimator)
     list(fit = fit, prior_precision = pp)
   }
 
   ## Empirical Bayes: refit, update the prior hyperparameters from the fit,
-  ## repeat until they stop moving.
-  eb_rounds <- if(isTRUE(ebayes)) max(1L, as.integer(ebayesIter)) else 0L
-  eb_trace <- list()
-  eb_prev_delta <- setNames(rep(NA_real_, 4L), c("B", "C", "D", "A"))
-  eb_prev_sdat <- sdat
-  eb_frozen <- character(0)
-  for(eb_round in seq_len(eb_rounds + 1L)){
-    pass <- fit_pass(state, sdat, final = !(eb_rounds > 0L && eb_round <= eb_rounds))
-    directFit <- pass$fit
-    priorPrecision <- pass$prior_precision
-
-    if(eb_round > eb_rounds) break
-    ## Training rows only. Every row used to go in here, so held-out responses
-    ## added their design information to the hyperparameter update (their
-    ## scores do not enter, which is why flipping them never showed it).
-    eb_rows <- bigIRT_laplace_row_context(sdat, rows = bigIRT_laplace_training_rows(sdat))
-    eb_ctx <- bigIRT_laplace_item_context(sdat, row_context = eb_rows)
-    eb_state <- directFit$state
-    eb_theta <- directFit$eval$posterior$theta_mode
-    eb_eff <- bigIRT_laplace_row_effective(state = eb_state, sdat = sdat,
-      thetaBase = eb_theta, rows = eb_rows$rows, context = eb_rows)
-    eb_before <- c(sdat$BSDx[1], sdat$logitCSD[1], sdat$logitDSD[1], sdat$invspASD[1])
-    eb_prev_sdat <- sdat
-    eb_upd <- if(identical(ebayesMethod, "laplace")){
-      ## Laplace over the item block: a real objective in the hyperparameters
-      ## rather than a moment rule, so it neither floors nor runs away.
-      bigIRT_laplace_hyper_update(state = eb_state, sdat = sdat, context = eb_ctx,
-        row_effective = eb_eff, row_context = eb_rows,
-        posterior = directFit$eval$posterior, thetaBase = eb_theta,
-        fixed = eb_frozen)
-    } else {
-      bigIRT_laplace_eb_update(state = eb_state, sdat = sdat, context = eb_ctx,
-        row_effective = eb_eff, row_context = eb_rows, thetaBase = eb_theta,
-        multiplier = ebayesmultiplier, min_sd = ebayesMinSD)
-    }
-    sdat <- eb_upd$sdat
-    eb_after <- c(sdat$BSDx[1], sdat$logitCSD[1], sdat$logitDSD[1], sdat$invspASD[1])
-    eb_trace[[eb_round]] <- list(round = eb_round, before = eb_before, after = eb_after,
-      iters = as.integer(directFit$optim$iter %||% NA_integer_))
-    laplace_trace(1, sprintf("Empirical Bayes round %d: B %.3f->%.3f  logitC %.3f->%.3f  logitD %.3f->%.3f  invspA %.3f->%.3f",
-      eb_round, eb_before[1], eb_after[1], eb_before[2], eb_after[2],
-      eb_before[3], eb_after[3], eb_before[4], eb_after[4]))
-    ## The next round starts from this one's estimates, person modes included.
-    state <- eb_state
-    state$AbilityBase <- eb_theta
-    ## Each round maximises a proper objective, but against the fit from the
-    ## round before, so this is a fixed-point iteration and individual blocks
-    ## can stop contracting. A 4PL upper asymptote pinned by few responses
-    ## does exactly that: its SD descends, turns, and climbs away while
-    ## difficulty and discrimination are still converging nicely. Freeze only
-    ## the block that reverses and let the others carry on.
-    ## Reversal, not rate, is the signal. A converging block can take a bigger
-    ## step than the one before -- difficulty ran 10 -> 1.93 -> 1.25 -> 0.78,
-    ## converging the whole way -- so freezing on a grown step throws away
-    ## good rounds. A block that has been shrinking and turns around is the
-    ## one that is not going to settle.
-    delta <- eb_after - eb_before
-    rel_vec <- abs(delta) / pmax(abs(eb_before), 1e-8)
-    names(rel_vec) <- names(delta) <- c("B", "C", "D", "A")
-    reversed <- is.finite(eb_prev_delta) & sign(delta) != sign(eb_prev_delta) &
-      rel_vec > 1e-3
-    grew <- names(rel_vec)[reversed]
-    if(length(grew)){
-      laplace_trace(1, sprintf("Empirical Bayes: freezing %s at round %d (update reversed direction)",
-        paste(grew, collapse = ", "), eb_round))
-      for(nm in grew){
-        fld <- switch(nm, B = "BSDx", C = "logitCSD", D = "logitDSD", A = "invspASD")
-        sdat[[fld]] <- eb_prev_sdat[[fld]]
-      }
-      eb_frozen <- union(eb_frozen, grew)
-    }
-    eb_prev_delta <- delta
-    ## Settling early must not skip the final pass. Every empirical-Bayes
-    ## round runs at a deliberately coarse tolerance -- `ebayesCoarse` times
-    ## the requested one, a thousandfold by default -- because its only job is
-    ## to give the hyperparameter step something to work from. The pass that
-    ## follows the last update is the one whose estimates are returned, and it
-    ## runs at the requested tolerance with the Newton polish. Breaking out
-    ## here returned a fit optimised a thousand times too loosely and never
-    ## polished, which left it just the wrong side of the gradient tolerance.
-    ## Retiring the budget instead makes the next iteration that final pass.
-    if(max(rel_vec[setdiff(names(rel_vec), eb_frozen)], 0) < 1e-3 ||
-       length(eb_frozen) >= length(rel_vec)) eb_rounds <- eb_round
-  }
+  ## repeat until they stop moving (bigIRT_fit_ebayes); without it, one pass.
+  eb <- bigIRT_fit_ebayes(state, sdat, fit_pass,
+    rounds = if(isTRUE(ebayes)) max(1L, as.integer(ebayesIter)) else 0L,
+    method = ebayesMethod, multiplier = ebayesmultiplier, min_sd = ebayesMinSD,
+    trace = laplace_trace)
+  directFit <- eb$fit; priorPrecision <- eb$prior_precision; sdat <- eb$sdat
+  eb_trace <- eb$trace
   directSec <- wall_time_sec() - t_direct
   state <- directFit$state
   sdat$AbilityCorr <- if(!is.null(state$AbilityCorr)) state$AbilityCorr else sdat$AbilityCorr
@@ -1054,140 +976,13 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     niter = finalPosterior$niter,
     converged = finalPosterior$converged
   )
-  direct_terminate <- if(!is.null(directFit$optim$terminate$what)) as.character(directFit$optim$terminate$what) else "unknown"
-  directDiag <- if(length(directFit$history)) data.table::rbindlist(directFit$history, fill = TRUE) else NULL
-  ## The tolerance applies to a gradient measured against the objective, not
-  ## to a raw norm whose size tracks the number of items and responses.
-  directTolScale <- match.arg(laplaceTolScale, c("relative", "per_obs"))
-  directGradDenom <- switch(directTolScale,
-    relative = max(1, abs(if(!is.null(directFit$optim$logLik)) directFit$optim$logLik else 1)),
-    per_obs  = max(1, as.numeric(sdat$Nobs)))
-  directGradScaled <- directFit$optim$masked_grad_norm / max(1, directGradDenom)
-  ## The Fisher-shaped optimiser stops on the predicted gain, in nats, which
-  ## is the scale-free criterion; a scaled gradient norm is not, and can sit
-  ## just above laplaceGradTol at a point with 1e-4 nats left to gain.
-  ## "noise_floor" is the same verdict reached when the line search can no
-  ## longer resolve the objective's own warm-start noise.
-  gain_converged <- identical(laplaceOptimizer, "fisher") &&
-    direct_terminate %in% c("gain", "noise_floor")
-  strict_direct <- isTRUE(directGradScaled < laplaceGradTol) || gain_converged
-  ## Where the curvature certificate reached a verdict (R/certify.R), it
-  ## decides `converged`: the rules above are estimates of the same quantity
-  ## and cannot see a transform that has gone flat. NA keeps them.
-  certificate <- directFit$optim$certificate
-  cert_converged <- if(is.null(certificate)) NA else bigIRT_certificate_converged(certificate$status)
-  ## Item parameters that have run off along their item's own ray
-  ## (R/certify.R): the certificate's table, which also says what pulling
-  ## each item back gained, or the backend's screen where no certificate
-  ## reached one. NULL when nothing ran off.
-  diverged <- certificate$diverged
-  if(is.null(diverged) && length(directFit$optim$runaway$item))
-    diverged <- cbind(bigIRT_runaway_named(directFit$optim$runaway, sdat$Nscales,
-      bigIRT_index_labels(itemIndex), bigIRT_index_labels(scaleIndex))[,
-      c("item", "parameter", "value")], pullback_gain = NA_real_)
-  ## A single scaled norm sums over every parameter, so it cannot say which
-  ## block is responsible and it hides one stuck parameter among thousands.
-  ## It also lets a small block with a naturally larger gradient dominate the
-  ## whole criterion.  The gate stays as it is -- changing it would move every
-  ## existing fit -- but the shape of the gradient is recorded, and the case
-  ## that actually caused trouble is flagged: a handful of parameters holding
-  ## most of the norm.
-  dgrad <- directFit$optim$grad
-  dlay <- directFit$optim$layout
-  block_tab <- NULL; block_imbalance <- FALSE
-  if(length(dgrad) && !is.null(dlay)){
-    sl <- dlay[vapply(dlay, length, integer(1)) > 0L]
-    if(length(sl)){
-      bn <- vapply(sl, function(i) sum(dgrad[i]^2), numeric(1))
-      block_tab <- data.frame(block = names(sl),
-        n = vapply(sl, length, integer(1)),
-        norm = sqrt(bn),
-        max_abs = vapply(sl, function(i) max(abs(dgrad[i])), numeric(1)),
-        share = if(sum(bn) > 0) bn / sum(bn) else bn * 0,
-        row.names = NULL, stringsAsFactors = FALSE)
-      ## Share alone is not the diagnosis. Once the fit is at its optimum the
-      ## polish has driven the item blocks to nearly zero, so whatever it does
-      ## not touch holds most of a negligible total -- true, and meaningless.
-      ## Imbalance is only worth flagging when it is what stopped the fit.
-      block_imbalance <- !isTRUE(strict_direct) &&
-        any(block_tab$share > 0.5 & block_tab$n < 0.05 * length(dgrad))
-    }
-  }
-  fit$laplaceStatus <- list(
-    estimator = estimator,
-    ## The certificate's verdict when it reached one (R/certify.R), the
-    ## optimiser's own labels otherwise.
-    converged = if(is.na(cert_converged)) strict_direct && is.null(diverged) else cert_converged,
-    reason = if(!is.na(cert_converged)) certificate$status else
-      if(!is.null(diverged)) "diverged" else
-      if(gain_converged) "predicted_gain" else
-      if(isTRUE(strict_direct)) "approx_gradient" else
-      if(direct_terminate %in% c("linesearch_failed", "not_descent")) "linesearch_failed" else
-      "max_iter",
-    certificate = certificate,
-    diverged = diverged,
-    outer_iters = if(!is.null(directFit$optim$iter)) directFit$optim$iter else max(2L, as.integer(laplaceOuterIter)),
-    beta_frozen = bigIRT_laplace_beta_frozen(sdat, directFit$optim$layout),
-    initialized_from = if(is.null(startFrom)) "prior" else "startFrom",
-    gradient_type = if(isMAP) "map_envelope" else
-      if(!is.null(directFit$optim$refine)) "agq_fisher_identity" else
-      "mode_adjusted_laplace_item_gradient",
-    estimated_corr = estimateAbilityCorr,
-    last_item_grad_norm = directFit$optim$masked_grad_norm,
-    last_item_grad_scaled = directGradScaled,
-    max_abs_grad = if(length(dgrad)) max(abs(dgrad)) else NA_real_,
-    rms_grad = if(length(dgrad)) sqrt(mean(dgrad^2)) else NA_real_,
-    gradient_blocks = block_tab,
-    block_imbalance = block_imbalance,
-    polish_steps = if(!is.null(directFit$optim$polish$steps)) directFit$optim$polish$steps else 0L,
-    polish_gain = if(!is.null(directFit$optim$polish$gain)) directFit$optim$polish$gain else 0,
-    item_prior_value = if(!is.null(directFit$eval$prior$value))
-      as.numeric(directFit$eval$prior$value) else NA_real_,
-    ## log|P0| of the ability prior the objective was evaluated with, for
-    ## logLik()'s normalising constant: normalise = TRUE rewrites
-    ## abilityPrior$precision for the new metric, and reading the constant
-    ## from there moved logLik() under a pure reparameterisation.
-    ability_prior_logdet = as.numeric(determinant(as.matrix(directFit$eval$prior_mats$precision),
-      logarithm = TRUE)$modulus),
-    ## The objective `logLik` (and fit$optim$logLik) is the value of: "map"
-    ## for the joint posterior, "agq" or "laplace2" when a Laplace fit was
-    ## refined (laplaceRefine), "laplace" otherwise. For a refined fit
-    ## laplace_logLik is the Laplace objective at the Laplace optimum the
-    ## refinement started from.
-    marginal = if(isMAP) "map" else
-      if(!is.null(directFit$optim$refine) && !isTRUE(directFit$optim$refine$reverted))
-      directFit$optim$refine$approx else "laplace",
-    ## MAP only: the marginal log-likelihood at the MAP estimates (see
-    ## above), the item prior density it includes, and the approximation.
-    marginal_logLik = mapMarginal$value,
-    marginal_item_prior = mapMarginal$item_prior,
-    marginal_approx = mapMarginal$approx,
-    ## Persons whose curvature was clipped to positive semidefinite at the
-    ## fitted point (each is counted by the mode solve, and by the Laplace
-    ## item kernel when that runs).
-    clipped_partial = if(isMAP) NA_integer_ else
-      as.integer(directFit$optim$clip_final[["partial"]] %||% NA_integer_),
-    clipped_full = if(isMAP) NA_integer_ else
-      as.integer(directFit$optim$clip_final[["full"]] %||% NA_integer_),
-    agq_rule = if(!is.null(directFit$optim$refine)) directFit$optim$refine$rule else NULL,
-    ## Persons where the second-order correction itself (not the mode
-    ## solve) was skipped, e.g. for a numerically unusable local expansion.
-    ## NA when laplace2 did not run at all (no refinement, or agq instead).
-    laplace2_skipped = directFit$eval$laplace2_skipped,
-    laplace_logLik = if(isMAP) NA_real_ else
-      if(!is.null(directFit$optim$refine)) directFit$optim$refine$laplace_value else directFit$eval$value,
-    refine = directFit$optim$refine,
-    item_grad_denominator = directGradDenom,
-    last_outer_seconds = directSec,
-    ebayes_rounds = length(eb_trace),
-    ebayes_iters = sum(vapply(eb_trace, function(z) z$iters, integer(1)), na.rm = TRUE) +
-      as.integer(directFit$optim$iter %||% 0L),
-    optimizer_terminate = direct_terminate,
-    optimizer_terminate_value = if(!is.null(directFit$optim$terminate$val)) directFit$optim$terminate$val else NA_real_,
-    ## Which curvature shaped the Fisher optimiser: "dense", "blockdiag", or
-    ## NA when the mize path ran.
-    optimizer_metric = if(!is.null(directFit$optim$metric)) as.character(directFit$optim$metric) else NA_character_
-  )
+  fit$laplaceStatus <- bigIRT_fit_status(directFit, sdat, estimator = estimator,
+    optimizer = laplaceOptimizer, tolScale = laplaceTolScale, gradTol = laplaceGradTol,
+    maxIter = laplaceOuterIter, warm = !is.null(startFrom),
+    estimateAbilityCorr = estimateAbilityCorr, mapMarginal = mapMarginal,
+    seconds = directSec, eb_trace = eb_trace,
+    item_labels = bigIRT_index_labels(itemIndex), scale_labels = bigIRT_index_labels(scaleIndex))
+  direct_terminate <- fit$laplaceStatus$optimizer_terminate
   ## Everything the verdict depends on is known here, so it is decided here,
   ## once, and only then reported. (It used to be revised some 400 lines
   ## later, after the certificate's warning had gone out under the earlier
@@ -1206,45 +1001,16 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## correlation; bigIRT_laplace_corr_bounds): the data do not tell those
   ## dimensions apart.
   if(isTRUE(estimateAbilityCorr) && length(state$AbilityCorrPars)){
-    cb <- bigIRT_laplace_corr_bounds(list(corr = seq_along(state$AbilityCorrPars)), laplaceCorrParam)
+    cb <- bigIRT_laplace_corr_bounds(list(corr = seq_along(state$AbilityCorrPars)), laplaceCorrParam,
+      rmax = ctl$corrMax)
     if(any(abs(state$AbilityCorrPars) >= cb$natural * (1 - 1e-6)))
-      warning("A latent correlation is at the bound the estimator holds it within (", getOption("bigIRT.corr_max", .999),
+      warning("A latent correlation is at the bound the estimator holds it within (", ctl$corrMax,
         " as a partial correlation): the data do not tell those dimensions apart. Correlations:\n",
         paste(utils::capture.output(print(round(fit$abilityPrior$corr, 3))), collapse = "\n"), call. = FALSE)
   }
-  if(isTRUE(collectDirectDiag)){
-    if(length(directFit$history)){
-      fit$laplaceDiagnostics <- directDiag
-    } else {
-      fit$laplaceDiagnostics <- data.table::data.table(
-        outerIter = 1L,
-        objective = directFit$eval$value,
-        relativeImprove = NA_real_,
-        itemStepRms = NA_real_,
-        personStepRms = NA_real_,
-        itemGradNorm = directFit$optim$masked_grad_norm,
-        meanPosteriorSD = if("covariance" %in% names(finalPosterior)) mean(bigIRT_posterior_sd_vector(finalPosterior$covariance), na.rm = TRUE) else NA_real_,
-        maxPosteriorSD = if("covariance" %in% names(finalPosterior)) max(unlist(lapply(seq_len(dim(finalPosterior$covariance)[3]), function(ii) sqrt(pmax(diag(finalPosterior$covariance[,,ii]), 0)))), na.rm = TRUE) else NA_real_,
-        personConverged = all(finalPosterior$converged),
-        itemStepSec = directSec,
-        objectiveEvalSec = NA_real_,
-        outerIterSec = directSec,
-        itemTargetEvals = directFit$optim$target_evals,
-        itemMaskedGradNorm = directFit$optim$masked_grad_norm,
-        optimizerIter = if(!is.null(directFit$optim$iter)) directFit$optim$iter else NA_integer_,
-        optimizerTerminate = direct_terminate,
-        optimizerTerminateValue = if(!is.null(directFit$optim$terminate$val)) directFit$optim$terminate$val else NA_real_,
-        personMeanNiter = mean(finalPosterior$niter, na.rm = TRUE),
-        personMaxNiter = max(finalPosterior$niter, na.rm = TRUE)
-      )
-    }
-    if(isTRUE(laplacePlot)){
-      try({
-        bigIRT_plot_laplace_diag_df(fit$laplaceDiagnostics)
-        bigIRT_refresh_plot_device()
-      }, silent = TRUE)
-    }
-  }
+  if(isTRUE(collectDirectDiag))
+    fit <- bigIRT_fit_diagnostics(fit, directFit, finalPosterior, seconds = directSec,
+      direct_terminate = direct_terminate, plot = laplacePlot)
   if(verbose >= 2L){
     final_t <- directFit$optim$timings
     laplace_trace(2, sprintf(
@@ -1278,191 +1044,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     directSec
   ))
 
-  if(normalise){   #normalise pars
-    ## Marked, because the optimiser's state, the certificate and anything
-    ## computed from them (itemInformation) stay on the fitted metric.
-    fit$normalised <- TRUE
-    ## Standardise by the latent distribution of the fitted metric (posterior
-    ## modes plus posterior variance), not by the spread of the point
-    ## estimates, which are shrunk: that flattened the discriminations by
-    ## about a fifth at ten responses per person, on a metric the ability prior
-    ## had already fixed. Falls back to the point estimates when the fit kept
-    ## no posterior precision.
-    latentMoments <- bigIRT_latent_moments(fit)
-    if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2 && ncol(fit$pars$A) > 1){
-      abilityCorrNorm <- NULL
-      if(!is.null(fit$abilityPrior$corr)) abilityCorrNorm <- fit$abilityPrior$corr
-      normpars <- normaliseMIRT(
-        B = fit$pars$B,
-        Ability = fit$pars$Ability,
-        A = fit$pars$A,
-        AbilityCorr = abilityCorrNorm,
-        normaliseScale = normaliseScale,
-        normaliseMean = normaliseMean,
-        AbilitySD = latentMoments$sd,
-        AbilityMean = latentMoments$mean
-      )
-      ## In place, so the item and person labels stay: assigning the
-      ## returned vector left pars$B unnamed, and itemPars, scoreTest and
-      ## improveModel then labelled the items 1..J.
-      fit$pars$Ability[] <- normpars$Ability
-      fit$pars$B[] <- normpars$B
-      fit$pars$A[] <- normpars$A
-
-      ## The abilities moved as theta' = ((theta - center) inv_chol + shift)
-      ## sign rotation (normaliseMIRT); the rest of the person side follows.
-      SR <- diag(normpars$sign, ncol(fit$pars$Ability)) %*% normpars$rotation
-      fit <- bigIRT_normalise_person_side(fit, center = normpars$center,
-        M = normpars$inv_chol %*% SR / normpars$global_scale,
-        shift = as.numeric(normpars$latent_shift %*% SR))
-      if(!is.null(fit$abilityPrior)){
-        ## The normalised metric's latent SDs are normaliseScale by
-        ## construction; the spread of the transformed point estimates is
-        ## smaller and is not the latent quantity.
-        fit$abilityPrior$sd <- rep(normaliseScale, ncol(fit$pars$Ability))
-        ## Preserve what the model estimated before overwriting it.
-        ##
-        ## The line below replaces the latent correlation with the empirical
-        ## correlation of the fitted ability point estimates. Those are not the
-        ## same quantity: point estimates are attenuated by their own
-        ## estimation error, so the empirical value is a lower bound on the
-        ## latent one. With normalise = TRUE the estimated correlation was
-        ## therefore unreachable from the returned object, which is how a
-        ## Mindsteps fit came to report .320 for both.
-        if(!is.null(fit$abilityPrior$corr))
-          fit$abilityPrior$corr_latent <- as.matrix(fit$abilityPrior$corr)
-        fit$abilityPrior$corr <- stats::cor(fit$pars$Ability, use = "pairwise.complete.obs")
-        fit$abilityPrior$precision <- solve(
-          diag(fit$abilityPrior$sd, ncol(fit$pars$Ability)) %*%
-            fit$abilityPrior$corr %*%
-            diag(fit$abilityPrior$sd, ncol(fit$pars$Ability)) +
-            diag(1e-8, ncol(fit$pars$Ability))
-        )
-      }
-    } else {
-      ## One dimension (the branch above takes every fit with more).
-      a_scale <- as.numeric(fit$pars$A[, 1])
-      normpars <- normaliseIRT(B = as.numeric(fit$pars$B), Ability = fit$pars$Ability[, 1],
-        A = a_scale, normaliseScale = normaliseScale, normaliseMean = normaliseMean,
-        AbilitySD = latentMoments$sd[1], AbilityMean = latentMoments$mean[1])
-      fit$pars$Ability[, 1] <- normpars$Ability
-      fit$pars$B[] <- normpars$B
-      fit$pars$A[, 1] <- normpars$A
-      fit <- bigIRT_normalise_person_side(fit, center = normpars$center,
-        M = 1 / normpars$scale, shift = normaliseMean)
-      if(!is.null(fit$abilityPrior)){
-        ## As in more dimensions: the normalised latent SD is normaliseScale.
-        fit$abilityPrior$sd <- normaliseScale
-        fit$abilityPrior$precision <- matrix(1 / normaliseScale^2, 1, 1)
-      }
-    }
-  }
-  ###compute some output details
-  itemA <- if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2){
-    fit$pars$A[cbind(seq_len(nrow(fit$pars$A)), itemSetup$scale)]
-  } else {
-    fit$pars$A
-  }
-  item_labels <- rownames(fit$pars$B)
-  if(is.null(item_labels) || length(item_labels) == 0L){
-    item_labels <- rownames(fit$pars$A)
-  }
-  if(is.null(item_labels) || length(item_labels) == 0L){
-    item_labels <- names(fit$pars$B)
-  }
-  if(is.null(item_labels) || length(item_labels) == 0L){
-    item_labels <- as.character(unique(itemSetup$original))
-  }
-  fit$itemPars <- data.frame(item=item_labels,A=itemA,B=fit$pars$B,C=fit$pars$C,D=fit$pars$D)
-  colnames(fit$itemPars)[1] <- item
-  if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2 && ncol(fit$pars$A) > 1){
-    loadingCols <- as.data.frame(fit$pars$A)
-    colnames(loadingCols) <- paste0("A_", colnames(fit$pars$A))
-    fit$itemPars <- cbind(fit$itemPars, loadingCols)
-  }
-  if(length(item_pred_names)>0){
-    colnames(fit$pars$itemPredsMean) <- item_pred_names
-    fit$itemPars <- cbind(fit$itemPars, fit$pars$itemPredsMean)
-  }
-
-  ## Person posterior SDs from the per-person posterior precision, which every
-  ## fit keeps (the curvature at the person's mode, conditional on the item
-  ## parameters, by either estimator). They used to come only from the
-  ## covariance, kept with irtControl(keepCovariance = TRUE) (or set by the
-  ## empirical-Bayes rounds), so a fit with ebayes = FALSE -- what the paper
-  ## recommends -- returned no _SD columns at all. Under normalise = TRUE
-  ## they are on the normalised metric (bigIRT_normalise_person_side).
-  if(is.null(fit$pars$sAbilitySD) &&
-     !is.null(fit$personPosterior$precision)){
-    P <- fit$personPosterior$precision; K <- ncol(as.matrix(fit$pars$Ability))
-    if(length(dim(P)) == 3L && dim(P)[1] == K && dim(P)[3] == nrow(as.matrix(fit$pars$Ability)))
-      fit$pars$sAbilitySD <- t(matrix(vapply(seq_len(dim(P)[3]), function(i)
-        sqrt(diag(solve(matrix(P[, , i], K)))), numeric(K)), nrow = K))
-  }
-  fit$personPars <- data.frame(id=rownames(fit$pars$Ability),fit$pars$Ability)
-  colnames(fit$personPars)[1] = id
-  if(!is.null(fit$pars$sAbilitySD)){
-    abilitySD <- fit$pars$sAbilitySD
-    if(is.null(dim(abilitySD))) abilitySD <- matrix(abilitySD, ncol = ncol(fit$pars$Ability))
-    colnames(abilitySD) <- paste0(colnames(fit$pars$Ability), "_SD")
-    fit$personPars <- cbind(fit$personPars, abilitySD)
-  }
-  if(length(person_pred_names)>0){
-    colnames(fit$pars$personPredsMean) <- person_pred_names
-    fit$personPars <- cbind(fit$personPars, fit$pars$personPredsMean)
-  }
-
-  ###Covariate effect summary
-  fit$covariateEffects <- list()
-  if(fit$prepared$NpersonPreds > 0){
-    colnames(fit$pars$Abilitybeta) <- person_pred_names
-    fit$covariateEffects$Ability <- fit$pars$Abilitybeta
-    ## Standardised by the latent SD (posterior modes plus posterior
-    ## variance), as normalise is. The SD of the shrunk point estimates is
-    ## smaller -- .75 against .98 at ten responses a person -- and divided
-    ## into the coefficient it inflated the standardised effect by as much.
-    lmom <- bigIRT_latent_moments(fit)
-    ability_sd <- if(!is.null(lmom)) lmom$sd else apply(as.matrix(fit$pars$Ability), 2, sd)
-    ability_sd[!is.finite(ability_sd) | ability_sd == 0] <- 1
-    pred_sd <- bigIRT_col_sd(fit$prepared$personPreds, seq_len(ncol(fit$prepared$personPreds)))
-    fit$covariateEffects$AbilityStd <- sweep(fit$pars$Abilitybeta, 1, ability_sd, "/")
-    fit$covariateEffects$AbilityStd <- sweep(fit$covariateEffects$AbilityStd, 2, pred_sd, "*")
-  }
-  if(fit$prepared$NAitemPreds > 0 && pl > 1){
-    dimnames(fit$pars$Abeta)[[2]] <- (AitemPreds)
-    fit$covariateEffects$A <- fit$pars$Abeta
-    ## Over the loadings the model has, not the structural zeros of a
-    ## multidimensional loading matrix, which used to be counted in.
-    a_live <- as.numeric(fit$pars$A); a_live <- a_live[is.finite(a_live) & a_live != 0]
-    fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(a_live))
-  }
-  if(fit$prepared$NBitemPreds > 0){
-    dimnames(fit$pars$Bbeta)[[2]] <- (BitemPreds)
-    fit$covariateEffects$B<- fit$pars$Bbeta
-    fit$covariateEffects$BStd <- t(t(fit$pars$Bbeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$BitemPreds) / sd(fit$pars$B))
-  }
-  if(fit$prepared$NCitemPreds > 0 && pl > 2){
-    dimnames(fit$pars$Cbeta)[[2]] <- (CitemPreds)
-    fit$covariateEffects$C<- fit$pars$Cbeta
-    fit$covariateEffects$CStd <- t(t(fit$pars$Cbeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$CitemPreds) / sd(fit$pars$C))
-  }
-  if(fit$prepared$NDitemPreds > 0 && pl > 3){
-    dimnames(fit$pars$Dbeta)[[2]] <- (DitemPreds)
-    fit$covariateEffects$D<- fit$pars$Dbeta
-    fit$covariateEffects$DStd <- t(t(fit$pars$Dbeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$DitemPreds) / sd(fit$pars$D))
-  }
-
-  if(all(c("b_row", "c_row", "d_row", "row_loadings") %in% names(fit$pars))){
-    fit$rowEffective <- list(
-      id = fit$prepared$id,
-      theta_mean = fit$pars$Ability,
-      b = fit$pars$b_row,
-      c = fit$pars$c_row,
-      d = fit$pars$d_row,
-      loadings = fit$pars$row_loadings,
-      source = "fit"
-    )
-  }
+  if(normalise) fit <- bigIRT_fit_normalise(fit, normaliseScale, normaliseMean)
+  fit <- bigIRT_fit_tables(fit, itemSetup, item = item, id = id, pl = pl,
+    item_pred_names = item_pred_names, person_pred_names = person_pred_names,
+    preds = list(A = AitemPreds, B = BitemPreds, C = CitemPreds, D = DitemPreds))
 
   ## The call, with any large argument value -- the data, or a previous fit
   ## passed as startFrom -- replaced by a placeholder. Called through

@@ -81,7 +81,7 @@ bigIRT_agq_default_nodes <- function(K) c(9L, 7L, 5L)[min(max(as.integer(K), 1L)
 ## scale. The kernel's formula stays exact: with Z = s z the weights become
 ## -log M + d log s - (s^2 - 1)|z|^2 / 2.
 bigIRT_agq_rules <- function(K, nodes = NULL, points = NULL, inflate = NULL, pairs = is.null(points),
-  nodes3 = bigIRT_agq_default_nodes3()){
+  nodes3 = 3L){
   K <- as.integer(K)
   Z <- vector("list", K); W <- vector("list", K); desc <- character(K)
   grp <- vector("list", K); coef <- vector("list", K)
@@ -167,12 +167,9 @@ bigIRT_anova_rule <- function(d, Q, Q3 = 0L){
     log_weights = unlist(ws), coefs = vapply(terms, function(x) x$coef, 1))
 }
 
-## Nodes for the three-way correction of the pairwise expansion (0: none).
-bigIRT_agq_default_nodes3 <- function() as.integer(getOption("bigIRT.agq_nodes3", 3L))
-
 ## Measured at nine dimensions (dev/optim/mdim_study.R): 1.15 gave the
 ## smallest error at 256, 1024 and 4096 points; 1.5 was worse than none.
-bigIRT_agq_default_inflate <- function(d) getOption("bigIRT.agq_default_inflate", 1.15)
+bigIRT_agq_default_inflate <- function(d) 1.15
 
 bigIRT_agq_default_points <- function(d) 256L
 
@@ -245,13 +242,14 @@ bigIRT_agq_fg_cpp_impl <- function(id, score, theta_mode, precision,
 ## Second-order Laplace (src/laplace2_backend.cpp): the leading correction to
 ## each person's Laplace value and its exact gradient. Arguments as for the
 ## quadrature kernel, without the rule and the posterior precision (the
-## kernel rebuilds the observed Hessian at the mode itself).
+## kernel rebuilds the observed Hessian at the mode itself). `floor` is
+## irtControl(laplace2Floor), the optional curvature floor.
 bigIRT_laplace2_fg_cpp_impl <- function(id, score, theta_mode,
   person_pred, fixed_ability, fixed_ability_value,
   A_ref, A_fixed_value, A_pred, A_signed, B_ref, B_fixed_value, B_pred,
   C_ref, C_fixed_value, C_pred, D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
-  prior_mean, prior_precision, free_mask, grain_size = 64L){
+  prior_mean, prior_precision, free_mask, grain_size = 64L, floor = 0){
   nr <- length(id); K <- ncol(theta_mode)
   .Call(`_bigIRT_laplace2_fg_cpp_impl`,
     as.integer(id), as.integer(score), as.matrix(theta_mode), as.matrix(person_pred),
@@ -266,7 +264,7 @@ bigIRT_laplace2_fg_cpp_impl <- function(id, score, theta_mode,
     as.numeric(logitDpars), as.matrix(logitDbeta),
     as.matrix(prior_mean), as.numeric(prior_precision),
     bigirt_int_matrix(free_mask, nrow(theta_mode), K),
-    as.numeric(getOption("bigIRT.laplace2_floor", 0)), as.integer(grain_size))
+    as.numeric(floor), as.integer(grain_size))
 }
 
 ## The correction's gradient in the packed correlation parameters, from its

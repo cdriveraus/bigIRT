@@ -217,7 +217,7 @@ is not zero is a strong assumption -- it discards what one dimension says
 about another -- so a fixed identity should be a choice.
 The Laplace estimator optimises it as
 part of the parameter vector, each partial correlation within
-\eqn{\pm}0.999 (\code{options(bigIRT.corr_max)}), with a warning if one
+\eqn{\pm}0.999 (\code{irtControl(corrMax)}), with a warning if one
 ends there. Under \code{marginalApprox = "map"} it is an
 error: as a parameter of the joint posterior the correlation runs to the
 boundary (the prior's normalising constant grows without bound as a

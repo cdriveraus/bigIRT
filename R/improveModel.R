@@ -113,6 +113,9 @@
 #'   simulated adaptive bank, against 5 with them kept).
 #' @param checkpoint A directory to keep completed steps in, so that an
 #'   interrupted run resumes; `NULL` (default) keeps nothing.
+#' @param checkpointCompress Logical. Write checkpoint steps gzip-compressed:
+#'   a large fit shrinks about sevenfold, at a few minutes a write, which
+#'   suits a disk shared with other work. Default `FALSE`, for speed.
 #' @param difImpact,asymptotePooled,partitions Offer the impact of DIF
 #'   covariates, pooled asymptotes and partitions into correlated dimensions
 #'   (see Details).
@@ -167,9 +170,11 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   holdout = 0.2, alpha = 0.05, minEffect = 0.03, minAsymptote = 0.05, minGroupSD = 0.3,
   minZ = stats::qnorm(.95), minGain = 0, nsimDim = 19L, maxRounds = 3L, maxGroups = 2L, seed = 1L, cores = 1L,
   verbose = TRUE, fitArgs = list(control = irtControl(refine = "agq")), checkpoint = NULL,
+  checkpointCompress = FALSE,
   difImpact = TRUE, asymptotePooled = TRUE, partitions = TRUE,
   order = c("ability", "dimensions", "asymptotes", "dif"), commonEffects = TRUE, abilityTerms = list(),
   combineBydim = TRUE, gateCluster = NULL){
+  bigIRT_check_options()
   kinds_all <- c("ability", "dimensions", "asymptotes", "dif")
   order <- match.arg(order, kinds_all, several.ok = TRUE)
   if(length(order) != length(kinds_all) || anyDuplicated(order))
@@ -251,7 +256,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   if(!is.null(gateCluster)) fp$gateCluster <- gateCluster
   ## Each fit's training log-likelihood and parameter count (from the fit).
   train_ll <- function(f) if(!is.null(f)) tryCatch(bigIRT_modify_train_loglik(f), error = function(e) NULL) else NULL
-  step <- bigIRT_modify_checkpoint(checkpoint, fp)
+  step <- bigIRT_modify_checkpoint(checkpoint, fp, compress = checkpointCompress)
   secs <- function(t0) proc.time()[[3]] - t0
   timing <- list()
   spec <- list(personPreds = personPreds, abil = list(), impact = character(), dif = list(), lower = character(),
@@ -289,7 +294,8 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
       say("refitting the current model: its fit is not in the checkpoint")
       cur <<- fit_spec(spec, train)
       if(!is.null(checkpoint) && !is.null(holder)){
-        v <- holder$tr; v$fit <- cur; bigIRT_modify_store(checkpoint, holder$name, fp, holder$s, v)
+        v <- holder$tr; v$fit <- cur
+        bigIRT_modify_store(checkpoint, holder$name, fp, holder$s, v, compress = checkpointCompress)
       }
     }
     cur
@@ -731,7 +737,7 @@ bigIRT_build_id <- function(){
     if(length(f)) unname(tools::md5sum(f)))
 }
 
-bigIRT_modify_checkpoint <- function(dir, fp){
+bigIRT_modify_checkpoint <- function(dir, fp, compress = FALSE){
   if(is.null(dir)) return(function(name, spec, run) run())
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   function(name, spec, run){
@@ -744,21 +750,18 @@ bigIRT_modify_checkpoint <- function(dir, fp){
     ## A step that failed (it carries an error) is not stored, so a rerun
     ## tries it again rather than reusing the failure.
     if(!is.null(v$error)) return(v)
-    bigIRT_modify_store(dir, name, fp, spec, v)
+    bigIRT_modify_store(dir, name, fp, spec, v, compress = compress)
     v
   }
 }
 
 ## Writes a checkpoint step, to a temporary name first so that an interrupted
 ## write cannot leave a truncated file behind.
-bigIRT_modify_store <- function(dir, name, fp, spec, value){
+bigIRT_modify_store <- function(dir, name, fp, spec, value, compress = FALSE){
   f <- file.path(dir, paste0(name, ".rds"))
   tmp <- paste0(f, ".part")
-  ## Uncompressed by default, for speed; option bigIRT.checkpoint_compress =
-  ## TRUE writes gzip (a large fit shrinks about sevenfold, at a few minutes a
-  ## write), for a disk shared with other work.
-  saveRDS(list(fp = fp, spec = spec, value = value), tmp,
-    compress = isTRUE(getOption("bigIRT.checkpoint_compress", FALSE)))
+  ## Uncompressed by default, for speed (improveModel(checkpointCompress)).
+  saveRDS(list(fp = fp, spec = spec, value = value), tmp, compress = isTRUE(compress))
   if(file.exists(f)) unlink(f)
   file.rename(tmp, f)
   invisible(f)

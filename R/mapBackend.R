@@ -138,6 +138,7 @@ bigIRT_map_marginal <- function(state, sdat, prior_precision, theta_init, rule =
     corr_paramization = corr_paramization, cores = cores,
     agq = if(identical(approx, "agq")) rule else NULL, laplace2 = identical(approx, "laplace2"))
   ctx <- built$context; state <- built$state; layout <- built$layout
+  if(identical(approx, "laplace2")) ctx$laplace2_floor <- rule$floor %||% 0
   par <- bigIRT_laplace_pack_direct_state(state, sdat, layout = layout)
   ev <- bigIRT_laplace_direct_objective(par = par, state = state, sdat = sdat,
     prior_precision = prior_precision, theta_init = theta_init, jitter = jitter,

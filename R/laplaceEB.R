@@ -93,7 +93,9 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
     list(mean = mu, sd = max(sqrt(max(tau2, 0)) * multiplier, min_sd))
   }
   out <- list(sdat = sdat, changed = character(0))
-  set_block <- function(sd_name, mean_name, est, info, fixed_mean){
+  set_block <- function(b, est, info){
+    nm <- bigIRT_item_blocks[[b]]
+    sd_name <- nm[["sd"]]; mean_name <- nm[["centre"]]; fixed_mean <- sdat[[nm[["fixed"]]]]
     tau_old <- as.numeric(out$sdat[[sd_name]])[1]
     upd <- em_sd(est, info, tau_old)
     if(is.null(upd)) return(invisible(NULL))
@@ -111,18 +113,17 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
   ## min_sd whatever the data said. With nothing fixed the two lengths agree,
   ## which is why it never showed.
   if(length(state$Bpars) >= 3L)
-    set_block("BSDx", "BMeandat", state$Bpars,
-      sum_by(w, context$B_ref, length(state$Bpars)), sdat$fixedBMean)
+    set_block("B", state$Bpars, sum_by(w, context$B_ref, length(state$Bpars)))
 
   ## Free-parameter length is the reliable signal: a 2PL leaves logitCpars
   ## empty rather than recording a model order in standata.
   if(length(state$logitCpars) >= 3L){
     ic <- sum_by(((1 - gg) * bigIRT_dc_dx(cr))^2 / r, context$C_ref, length(state$logitCpars))
-    set_block("logitCSD", "logitCMeandat", state$logitCpars, ic, sdat$fixedCMean)
+    set_block("C", state$logitCpars, ic)
   }
   if(length(state$logitDpars) >= 3L){
     id <- sum_by((gg * bigIRT_dd_dx(dr))^2 / r, context$D_ref, length(state$logitDpars))
-    set_block("logitDSD", "logitDMeandat", state$logitDpars, id, sdat$fixedDMean)
+    set_block("D", state$logitDpars, id)
   }
   ## Discrimination enters through a*theta, so its information carries theta^2
   ## and the softplus derivative. Only the unidimensional case is handled; with
@@ -141,9 +142,9 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
     dspr[keep] <- dsp[aref[keep]]
     ia <- sum_by(w * (th * dspr)^2, aref, length(state$invspApars))
     if(any(signedA))
-      set_block("invspASD", "invspAMeandat", state$invspApars[!signedA], ia[which(!signedA)], sdat$fixedAMean)
+      set_block("A", state$invspApars[!signedA], ia[which(!signedA)])
     else
-      set_block("invspASD", "invspAMeandat", state$invspApars, ia, sdat$fixedAMean)
+      set_block("A", state$invspApars, ia)
   }
   out
 }
@@ -254,8 +255,7 @@ bigIRT_laplace_hyper_pieces <- function(state, sdat, context, row_effective,
   ## prior was not centred on: joint-MAP loadings averaging 2-3 on the raw
   ## scale, against a fixed centre of .542, got a tight tau about their own
   ## mean that the fit then applied about .542.
-  fixed_mean <- c(B = "fixedBMean", A = "fixedAMean", C = "fixedCMean", D = "fixedDMean")
-  mean_names <- c(B = "BMeandat", A = "invspAMeandat", C = "logitCMeandat", D = "logitDMeandat")
+  fixed_mean <- bigIRT_block_field("fixed"); mean_names <- bigIRT_block_field("centre")
   centre <- vapply(active, function(b)
     if(identical(as.integer(sdat[[fixed_mean[[b]]]])[1], 1L)) as.numeric(sdat[[mean_names[[b]]]])[1]
     else NA_real_, numeric(1))
@@ -316,9 +316,8 @@ bigIRT_laplace_hyper_update <- function(state, sdat, context, row_effective, row
   pieces <- bigIRT_laplace_hyper_pieces(state, sdat, context, row_effective,
                                         row_context, posterior, thetaBase)
   if(is.null(pieces)) return(list(sdat = sdat, tau = NULL))
-  sd_names <- c(B = "BSDx", A = "invspASD", C = "logitCSD", D = "logitDSD")
-  mean_names <- c(B = "BMeandat", A = "invspAMeandat", C = "logitCMeandat", D = "logitDMeandat")
-  fixed_mean <- c(B = "fixedBMean", A = "fixedAMean", C = "fixedCMean", D = "fixedDMean")
+  sd_names <- bigIRT_block_field("sd"); mean_names <- bigIRT_block_field("centre")
+  fixed_mean <- bigIRT_block_field("fixed")
   start <- vapply(pieces$active, function(nm)
     max(as.numeric(sdat[[sd_names[[nm]]]])[1], min_sd), numeric(1))
   frozen <- pieces$active %in% fixed

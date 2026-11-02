@@ -173,8 +173,8 @@ test_that("a loading on the flat tail of its softplus is not thrown by the metri
   e <- list(f = -r0$value, g = -r0$approx_grad, ev = r0, x = par)
   gfun <- function(p) -run(p)$approx_grad
   for(impl in c("cpp", "R")) for(type in c("dense", "blockdiag")){
-    withr::local_options(bigIRT.dense_impl = impl, bigIRT.blockdiag_impl = impl)
-    minv <- bigIRT:::bigIRT_laplace_metric_solver(e, ev$sdat, ev$context, lay, gfun, type = type)
+    minv <- bigIRT:::bigIRT_laplace_metric_solver(e, ev$sdat, ev$context, lay, gfun, type = type,
+      impl = impl)
     step <- -minv(e$g)
     expect_true(all(is.finite(step)), label = paste(impl, type))
     expect_lt(abs(step[k]), 1, label = paste(impl, type, "step on the flat loading"))

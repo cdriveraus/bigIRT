@@ -33,6 +33,7 @@ improveModel(
   verbose = TRUE,
   fitArgs = list(control = irtControl(refine = "agq")),
   checkpoint = NULL,
+  checkpointCompress = FALSE,
   difImpact = TRUE,
   asymptotePooled = TRUE,
   partitions = TRUE,
@@ -88,6 +89,10 @@ simulated adaptive bank, against 5 with them kept).}
 
 \item{checkpoint}{A directory to keep completed steps in, so that an
 interrupted run resumes; \code{NULL} (default) keeps nothing.}
+
+\item{checkpointCompress}{Logical. Write checkpoint steps gzip-compressed:
+a large fit shrinks about sevenfold, at a few minutes a write, which
+suits a disk shared with other work. Default \code{FALSE}, for speed.}
 
 \item{difImpact, asymptotePooled, partitions}{Offer the impact of DIF
 covariates, pooled asymptotes and partitions into correlated dimensions

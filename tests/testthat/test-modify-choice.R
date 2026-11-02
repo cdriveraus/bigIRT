@@ -71,18 +71,26 @@ test_that("a resumed run refits the current model when its fit is not in the che
     score = stats::rbinom(N * J, 1, stats::plogis(a[jj] * th[ii] - b[jj] + dif[jj] * g[ii])))
   ck <- file.path(tempdir(), "improve_ck_refit")
   unlink(ck, recursive = TRUE)
-  run <- function() suppressMessages(improveModel(d, pl = 2, personCovariates = "g", dif = "B",
-    asymptotes = character(), nsimDim = 0L, maxRounds = 1L, cores = 1, verbose = FALSE, checkpoint = ck))
+  run <- function(compress = FALSE) suppressMessages(improveModel(d, pl = 2,
+    personCovariates = "g", dif = "B", asymptotes = character(), nsimDim = 0L, maxRounds = 1L,
+    cores = 1, verbose = FALSE, checkpoint = ck, checkpointCompress = compress))
+  ## gzip files open with 1f 8b; uncompressed RDS with "X\n".
+  gz <- function(f) identical(readBin(f, "raw", 2L), as.raw(c(0x1f, 0x8b)))
   r1 <- run()
   acc <- r1$path[r1$path$accepted]
   expect_gte(nrow(acc), 1L)
   last <- file.path(ck, paste0("round", acc$round[nrow(acc)], "_", acc$batch[nrow(acc)], ".rds"))
+  expect_false(gz(last))
   x <- readRDS(last); expect_false(is.null(x$value$fit))
   x$value$fit <- NULL; saveRDS(x, last)
   unlink(file.path(ck, "final.rds"))
-  r2 <- run()
+  ## Resumed with compression: the refit current model is stored again (one
+  ## write path) and the final step written afresh (the other).
+  r2 <- run(compress = TRUE)
   expect_identical(r2$spec, r1$spec)
   expect_false(is.null(readRDS(last)$value$fit))
+  expect_true(gz(last))
+  expect_true(gz(file.path(ck, "final.rds")))
   expect_equal(r2$fit$itemPars$B, r1$fit$itemPars$B, tolerance = 1e-3)
   unlink(ck, recursive = TRUE)
 })
