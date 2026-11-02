@@ -2510,7 +2510,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     priorPrecision <- pass$prior_precision
 
     if(eb_round > eb_rounds) break
-    eb_rows <- bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
+    ## Training rows only. Every row used to go in here, so held-out responses
+    ## added their design information to the hyperparameter update (their
+    ## scores do not enter, which is why flipping them never showed it).
+    eb_rows <- bigIRT_laplace_row_context(sdat, rows = bigIRT_laplace_training_rows(sdat))
     eb_ctx <- bigIRT_laplace_item_context(sdat, row_context = eb_rows)
     eb_state <- directFit$state
     eb_theta <- directFit$eval$posterior$theta_mode
