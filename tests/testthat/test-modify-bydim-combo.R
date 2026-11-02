@@ -27,7 +27,8 @@ test_that("an effect by dimension and DIF inside the dimension are both kept", {
   x <- combo_data(809049)
   run <- function(cb) suppressMessages(improveModel(x$d, pl = 2, personPreds = "g", personCovariates = "g",
     difCovariates = "g", itemSets = "subdomain", dif = "B", asymptotes = character(), nsimDim = 0L, maxRounds = 2L,
-    cores = 1, verbose = FALSE, fitArgs = list(laplaceRefine = "agq", dropPerfectScores = FALSE), combineBydim = cb))
+    cores = 1, verbose = FALSE, fitArgs = list(dropPerfectScores = FALSE,
+      control = irtControl(refine = "agq")), combineBydim = cb))
   items_of <- function(r) as.integer(unlist(lapply(Filter(function(t) t$covariate == "g", r$spec$dif), `[[`, "items")))
   r1 <- run(TRUE)
   it1 <- items_of(r1)

@@ -13,10 +13,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
     n <- nrow(s$dat)
     set.seed(seed + 1); tr <- sort(sample.int(n, floor(0.85 * n)))
-    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      trainingRows = tr, keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, trainingRows = tr, keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
   }
 
   test_that("test information is positive and the SEM is its inverse root", {

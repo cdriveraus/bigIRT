@@ -74,7 +74,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")){
     expect_length(sdcol, 1L)
     expect_true(all(is.finite(f$personPars[[sdcol]]) & f$personPars[[sdcol]] > 0))
     ## The same SDs the full posterior covariance gives.
-    fk <- suppressWarnings(do.call(fitIRT, c(args, list(laplaceKeepCovariance = TRUE))))
+    fk <- suppressWarnings(do.call(fitIRT, c(args, list(control = irtControl(keepCovariance = TRUE)))))
     expect_equal(f$personPars[[sdcol]], fk$personPars[[grep("_SD$", names(fk$personPars), value = TRUE)]],
       tolerance = 1e-6)
   })

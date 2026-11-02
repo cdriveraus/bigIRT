@@ -31,13 +31,13 @@ cores=2
     persondat <- dat$dat[!duplicated(id),]
     setnames(persondat,'Ability','1')
 
-    fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=10,priors=T,
+    fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=10,
       BitemPreds = c('V1','V2','V3'),
       AitemPreds = c('V1','V2','V3'),
       # personPreds = c('V1','V2','V3'),
       personDat = persondat,
-      betaScale = 100,
-      normalise = F,ebayes = T,ebayesmultiplier = 2)
+      priors = irtPriors(betaSD = 100),
+      normalise = F,ebayes = T,control = irtControl(ebayesMultiplier = 2))
 
     # apply(fit$pars$invspAbeta,1,mean)
     # apply(fit$pars$Bbeta,2,mean)
@@ -92,12 +92,10 @@ cores=2
     persondat <- dat$dat[!duplicated(id),]
     setnames(persondat,'Ability','1')
 
-    fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=1,priors=T,
-      AitemPreds = c('V1','V2','V3'),
-      BitemPreds = c('V1','V2','V3'),
-      personDat = persondat,
-      betaScale = 10,
-      normalise = F,ebayes = T,ebayesmultiplier = 2,itemSpecificBetas = F)
+    fit <- fitIRT(dat$dat, cores=cores, pl=2, verbose=1, priors = irtPriors(betaSD = 10),
+      AitemPreds = c('V1','V2','V3'), BitemPreds = c('V1','V2','V3'), personDat = persondat,
+      normalise = F, ebayes = T, itemSpecificBetas = F,
+      control = irtControl(ebayesMultiplier = 2))
 
 
     fit$pars$Bbeta
@@ -148,12 +146,10 @@ cores=2
     persondat <- dat$dat[!duplicated(id),]
     setnames(persondat,'Ability','1')
 
-    fit <- fitIRT(dat$dat,cores=cores,pl=3,verbose=1,priors=T,
-      CitemPreds = c('V1','V2','V3'),
-      BitemPreds = c('V1','V2','V3'),
-      personDat = persondat,
-      betaScale = 10,
-      normalise = F,ebayes = F,ebayesmultiplier = 2,itemSpecificBetas = F)
+    fit <- fitIRT(dat$dat, cores=cores, pl=3, verbose=1, priors = irtPriors(betaSD = 10),
+      CitemPreds = c('V1','V2','V3'), BitemPreds = c('V1','V2','V3'), personDat = persondat,
+      normalise = F, ebayes = F, itemSpecificBetas = F,
+      control = irtControl(ebayesMultiplier = 2))
 
     # np=normaliseIRT(A = fit$itemPars$A,B= fit$itemPars$B,Ability = fit$personPars$X1,normbase = 'Ability')
     #

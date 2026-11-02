@@ -44,7 +44,8 @@ dimnames(L) <- list(rownames(sim$A), sort(unique(as.character(sim$dat$Scale))))
 options(bigIRT.agq_default_inflate = 1.15, bigIRT.laplace2_floor = 0)
 fitv <- function(refine, points = NULL) suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores,
   loadings = L, marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
-  laplaceRefine = refine, agqPoints = points, keepInternals = TRUE, dropPerfectScores = FALSE))
+  keepInternals = TRUE, dropPerfectScores = FALSE,
+  control = irtControl(refine = refine, agqPoints = points)))
 lapfit <- fitv("none")
 cached_par <- function(tag, refine, points = NULL){
   f <- sprintf("pairs_fit_K%d_pl%d_%s.rds", K, pl, tag)

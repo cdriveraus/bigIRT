@@ -34,7 +34,7 @@
 ##
 ## ## Two routes to the Hessian
 ##
-## "fast" (what `laplaceCertify = TRUE` runs). Each item's block comes from one
+## "fast" (what `irtControl(certify = TRUE)` runs). Each item's block comes from one
 ## quadrature pass: with the nodes held at the fitted posterior the objective
 ## is an ordinary sum over persons, and its item blocks are, by the Louis
 ## identity, the node-weighted sum of each row's h + s s' less the outer product
@@ -62,7 +62,7 @@
 ## absorption of each item included (src/map_backend.cpp, checked against
 ## central differences in test-map.R).
 ##
-## "exact" (`laplaceCertify = "exact"`, or a number of seconds as its
+## "exact" (`irtControl(certify = "exact")`, or a number of seconds as its
 ## budget). Central differences (step 1e-4) of the analytic gradient in every
 ## free coordinate, in the optimiser's coordinates. On a quadrature-refined fit the
 ## nodes are held at the fitted centre, where the Fisher-identity gradient is
@@ -159,7 +159,7 @@
 ## and intercept scaled together, the threshold held -- and nothing pulls it
 ## back. Without item priors the optimiser can walk an item out along that ray
 ## without bound. The case that found this was a three-dimensional 2PL with
-## `priors = FALSE` and `laplaceRefine = "agq"`: the Laplace stage left an item
+## `priors = FALSE` and `irtControl(refine = "agq")`: the Laplace stage left an item
 ## at a discrimination of 58, the quadrature rounds with held nodes took it to
 ## 6197 with an intercept of 3041, and the quadrature objective ended 46 nats
 ## below where the refinement started. Halving that item gained 10.7 nats.
@@ -1109,7 +1109,7 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
       "curvature, as this fit was not refined)"),
       sprintf(paste0("; the exact route, which keeps the coupling between items, ",
         "would take about %.0f s, beyond the %s s of option bigIRT.certify_escalate ",
-        "(laplaceCertify = \"exact\" runs it)"), 2 * m * t_eval, format(escalate)))
+        "(irtControl(certify = \"exact\") runs it)"), 2 * m * t_eval, format(escalate)))
   }
   v <- wrap(v)
   out$status <- v$status; out$certified <- v$certified; out$reason <- v$reason

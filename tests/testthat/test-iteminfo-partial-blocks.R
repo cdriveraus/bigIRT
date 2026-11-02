@@ -247,7 +247,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("exact covariance: the dense and block-Schur routes map each item to its free coordinates", {
     H <- dense_hessian(fxB)
     fe <- quiet(fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", itemDat = ancB,
-      ebayes = FALSE, keepInternals = TRUE, laplaceCertify = "exact"))
+      ebayes = FALSE, keepInternals = TRUE, control = irtControl(certify = "exact")))
     expect_identical(fe$optim$par, fxB$f$optim$par)
     ce <- fe$laplaceStatus$certificate
     expect_equal(ce$route, "dense")
@@ -263,7 +263,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       bigIRT:::bigIRT_coordinate_names(lay)[c(lay$B_mean, lay$A_mean)])
     fs <- withr::with_options(list(bigIRT.certify_dense_max = 10),
       quiet(fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", itemDat = ancB,
-        ebayes = FALSE, keepInternals = TRUE, laplaceCertify = "exact")))
+        ebayes = FALSE, keepInternals = TRUE, control = irtControl(certify = "exact"))))
     expect_identical(fs$optim$par, fxB$f$optim$par)
     expect_equal(fs$laplaceStatus$certificate$route, "blockschur")
     ## Block-Schur: the inverse without the coupling between items, which is
@@ -387,7 +387,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     anc <- data.frame(Item = t4$Item, A = NA_real_, B = NA_real_, C = NA_real_, D = NA_real_)
     anc$B[1:3] <- t4$B[1:3]; anc$A[4:6] <- t4$A[4:6]
     anc$C[7:10] <- t4$C[7:10]; anc$D[11:14] <- t4$D[11:14]
-    fx <- fixture(s4$dat, pl = 4, itemDat = anc[1:14, ], laplaceRefine = "none")
+    fx <- fixture(s4$dat, pl = 4, itemDat = anc[1:14, ], control = irtControl(refine = "none"))
     expect_equal(c(fx$d$sdat$NfixedB, fx$d$sdat$NfixedA, fx$d$sdat$NfixedC, fx$d$sdat$NfixedD),
                  c(3L, 3L, 4L, 4L))
     ii <- check_profile(fx, c("B", "A", "C", "D"))

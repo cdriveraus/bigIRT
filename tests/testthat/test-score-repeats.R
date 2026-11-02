@@ -36,8 +36,8 @@ test_that("item screens change only for items someone answered twice", {
   d <- rbind(d, r2); data.table::setorder(d, id, Item, rep1)
   d[, score := rbinom(.N, 1, plogis(a[Item] * th[id] - b[Item]))]
   d[, Scale := 1L]
-  f <- fitIRT(d, item = "Item", pl = 2, cores = 1, laplaceRefine = "agq", dropPerfectScores = FALSE, verbose = 0,
-    laplaceCertify = FALSE)
+  f <- fitIRT(d, item = "Item", pl = 2, cores = 1, dropPerfectScores = FALSE, verbose = 0,
+    control = irtControl(refine = "agq", certify = FALSE))
   sc <- scoreContributions(f)
   on <- bigIRT:::bigIRT_modify_asymptotes(f, sc)
   old <- options(bigIRT.score_repeat_cov = FALSE)

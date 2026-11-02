@@ -6,7 +6,8 @@ suppressPackageStartupMessages({library(bigIRT); library(data.table); library(Ma
 source(file.path(Sys.getenv("BENCH_DIR", "."), "models.R"))
 ns <- asNamespace("bigIRT"); G <- function(nm) get(nm, ns)
 dat <- bench_data(regime, seed)
-fa <- c(list(dat = dat), bench_fit_args(regime), list(keepInternals = TRUE, laplaceOuterIter = 2))
+fa <- c(list(dat = dat), bench_fit_args(regime), list(keepInternals = TRUE,
+  control = irtControl(maxIter = 2)))
 fit <- suppressWarnings(do.call(fitIRT, fa))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = FALSE)
 tm <- function(expr){ t0 <- proc.time()[["elapsed"]]; v <- force(expr); list(v = v, s = proc.time()[["elapsed"]] - t0) }

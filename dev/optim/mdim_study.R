@@ -34,8 +34,8 @@ cat(sprintf("K %d, N %d, items %d, rows %d, free loadings %d (cross %d)\n", K, N
   nrow(sim$dat), sum(is.na(L)), sum(is.na(L)) - nrow(A)))
 t0 <- proc.time()[["elapsed"]]
 fit <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
-  marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
-  laplaceRefine = "none", keepInternals = TRUE, dropPerfectScores = FALSE))
+  marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE, keepInternals = TRUE,
+  dropPerfectScores = FALSE, control = irtControl(refine = "none")))
 t_fit <- proc.time()[["elapsed"]] - t0
 st <- fit$laplaceStatus
 cat(sprintf("Laplace fit: %.1f s, %d evaluations, %s iterations, terminate %s, metric %s, npar %d\n",

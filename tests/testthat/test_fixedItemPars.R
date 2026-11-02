@@ -34,7 +34,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")& .Machine$sizeof.pointer != 4){
       personDat = persondat,
       itemDat = itemdat,
       # betaScale = 1,
-      normalise = F,ebayes = T,ebayesmultiplier = 2,itemSpecificBetas = FALSE)
+      normalise = F,ebayes = T,control = irtControl(ebayesMultiplier = 2),itemSpecificBetas = FALSE)
 
 
     fitis <- fitIRT(dat$dat,cores=cores,pl=2,verbose=0,priors=TRUE,
@@ -42,7 +42,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")& .Machine$sizeof.pointer != 4){
       personDat = persondat,
       itemDat = itemdat,
       # betaScale = 1,
-      normalise = F,ebayes = T,ebayesmultiplier = 2,itemSpecificBetas = TRUE)
+      normalise = F,ebayes = T,control = irtControl(ebayesMultiplier = 2),itemSpecificBetas = TRUE)
 
     pis=checkP(fitis) # p recomputed in R from the reported parameters (helper-checkP.R)
     p=checkP(fit)

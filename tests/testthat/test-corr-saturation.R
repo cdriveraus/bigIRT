@@ -35,9 +35,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   sat_args <- function(d, ...){
     pp <- grep("^pc", names(d), value = TRUE)
     c(list(dat = d, score = "score", id = "id", item = "Item", scale = "Scale", pl = 4L,
-      estimateAbilityCorr = TRUE, cores = 4, verbose = 0, laplaceCertify = FALSE, laplaceRefine = "none",
-      dropPerfectScores = FALSE, personPreds = pp,
-      abilityBetaMap = matrix(rep(seq_along(pp), each = 3L), 3L, length(pp), dimnames = list(paste0("s", 1:3), pp))),
+      estimateAbilityCorr = TRUE, cores = 4, verbose = 0, dropPerfectScores = FALSE,
+      personPreds = pp,
+      abilityBetaMap = matrix(rep(seq_along(pp), each = 3L), 3L, length(pp), dimnames = list(paste0("s", 1:3), pp)),
+      control = irtControl(certify = FALSE, refine = "none")),
       list(...))
   }
 
@@ -120,8 +121,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d[, Scale := paste0("s", sc[Item])]
     d[, score := stats::rbinom(.N, 1, stats::plogis(a1[Item] * th[id] - b[Item]))]
     w <- character()
-    f <- withCallingHandlers(fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
-      estimateAbilityCorr = TRUE, cores = 4, verbose = 0, laplaceRefine = "none"),
+    f <- withCallingHandlers(fitIRT(d, score = "score", id = "id", item = "Item",
+      scale = "Scale", pl = 2L, estimateAbilityCorr = TRUE, cores = 4, verbose = 0,
+      control = irtControl(refine = "none")),
       warning = function(m){ w <<- c(w, conditionMessage(m)); invokeRestart("muffleWarning") })
     expect_true(any(grepl("latent correlation is at the bound", w)))
     expect_gt(f$abilityPrior$corr[1, 2], .99)

@@ -27,8 +27,8 @@ options(bigIRT.agq_default_inflate = 1.15, bigIRT.laplace2_floor = 0,
 fitv <- function(refine, nodes = NULL, points = NULL){
   t <- system.time(f <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
     marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
-    laplaceRefine = refine, agqNodes = nodes, agqPoints = points, keepInternals = TRUE,
-    dropPerfectScores = FALSE)))[["elapsed"]]
+    keepInternals = TRUE, dropPerfectScores = FALSE,
+    control = irtControl(refine = refine, agqNodes = nodes, agqPoints = points))))[["elapsed"]]
   f$sec <- t; f
 }
 ## PAIRS_REF=<M> (environment): measure against an M-point QMC optimum,

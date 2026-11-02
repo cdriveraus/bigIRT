@@ -20,8 +20,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ii <- rep(seq_len(N), 3 * J); jj <- rep(seq_len(3 * J), each = N)
     d <- data.table::data.table(id = ii, Item = jj, Scale = sub[jj], g = g[ii],
       score = stats::rbinom(N * 3 * J, 1, stats::plogis(a[jj] * th[cbind(ii, match(sub[jj], c("A", "B", "C")))] - b[jj])))
-    fit <- function(pp, ki) suppressWarnings(fitIRT(d, pl = 2, personPreds = pp, normalise = FALSE,
-      estimateAbilityCorr = TRUE, cores = 2, laplaceRefine = "agq", keepInternals = ki))
+    fit <- function(pp, ki) suppressWarnings(fitIRT(d, pl = 2, personPreds = pp,
+      normalise = FALSE, estimateAbilityCorr = TRUE, cores = 2, keepInternals = ki,
+      control = irtControl(refine = "agq")))
     f0k <- fit(character(), TRUE); f0 <- fit(character(), FALSE); f1 <- fit("g", FALSE)
     ## The stored prior is the estimate's.
     Rk <- stats::cov2cor(solve(matrix(f0k$internals$priorPrecision[, , 1], 3, 3)))

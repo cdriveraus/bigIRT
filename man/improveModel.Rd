@@ -31,7 +31,7 @@ improveModel(
   seed = 1L,
   cores = 1L,
   verbose = TRUE,
-  fitArgs = list(laplaceRefine = "agq"),
+  fitArgs = list(control = irtControl(refine = "agq")),
   checkpoint = NULL,
   difImpact = TRUE,
   asymptotePooled = TRUE,
@@ -81,7 +81,7 @@ look dependent too.}
 
 \item{verbose}{Print progress.}
 
-\item{fitArgs}{Further \code{\link[=fitIRT]{fitIRT()}} arguments (default \code{laplaceRefine = "agq"}).
+\item{fitArgs}{Further \code{\link[=fitIRT]{fitIRT()}} arguments (default \code{irtControl(refine = "agq")}).
 Leave \code{dropPerfectScores} at its default (FALSE): dropping all-correct
 persons biases the upper-asymptote screen (null size 15 per cent on a
 simulated adaptive bank, against 5 with them kept).}

@@ -243,10 +243,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   ## default fit carries none.
   direct_fit <- function(sim, pl, ecorr = FALSE, priors = TRUE, modify = identity,
                          certify = list(route = "fast", tolerance = 1e-3), tol = 1e-4){
-    f <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = 1, priors = priors,
-      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0,
-      keepInternals = TRUE, estimateAbilityCorr = ecorr, laplaceCertify = FALSE))
+    f <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = 1, priors = priors, ebayes = FALSE,
+      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+      keepInternals = TRUE, estimateAbilityCorr = ecorr,
+      control = irtControl(maxIter = 2, certify = FALSE)))
     sdat <- f$internals$sdat
     st <- modify(bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = "cpc"))
@@ -321,7 +321,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       BMean = 0, BSD = 1, logitCMean = -1.4, logitCSD = .25)
     list(sim = s, fit = fitIRT(s$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
       ebayes = FALSE, keepInternals = TRUE, dropPerfectScores = FALSE,
-      laplaceCertify = "exact"))
+      control = irtControl(certify = "exact")))
   })
 
   test_that("the certificate's slopes find a flat transform and pass a live one", {
@@ -403,36 +403,36 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ## The exact route, by name: on an unrefined fit it is the one that
     ## measures the fitted (Laplace) objective's own curvature, and this checks
     ## its wording. The fast route is checked below for the verdict alone.
-    f <- suppressWarnings(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace",
-      cores = 1L, ebayes = FALSE, dropPerfectScores = FALSE, laplaceOuterIter = 3,
-      laplaceRefine = "none", laplaceCertify = "exact"))
+    f <- suppressWarnings(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
+      ebayes = FALSE, dropPerfectScores = FALSE,
+      control = irtControl(maxIter = 3, refine = "none", certify = "exact")))
     ce <- f$laplaceStatus$certificate
     expect_equal(ce$status, "suboptimal")
     expect_false(f$laplaceStatus$converged)
     expect_equal(f$laplaceStatus$reason, "suboptimal")
     expect_gt(ce$gap, 1e-3)
     expect_warning(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-      ebayes = FALSE, dropPerfectScores = FALSE, laplaceOuterIter = 3,
-      laplaceRefine = "none", laplaceCertify = "exact"), "not certified as converged \\(suboptimal\\)")
+      ebayes = FALSE, dropPerfectScores = FALSE,
+      control = irtControl(maxIter = 3, refine = "none", certify = "exact")), "not certified as converged \\(suboptimal\\)")
     ## The fast route catches the same stop. Its item blocks there are the
     ## quadrature marginal's at the Laplace modes, not the Laplace objective's,
     ## and three iterations from the start that curvature is indefinite, so it
     ## says "not a maximum" rather than how far: both are true, and neither
     ## certifies.
-    ff <- suppressWarnings(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace",
-      cores = 1L, ebayes = FALSE, dropPerfectScores = FALSE, laplaceOuterIter = 3,
-      laplaceRefine = "none", laplaceCertify = TRUE))
+    ff <- suppressWarnings(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
+      ebayes = FALSE, dropPerfectScores = FALSE,
+      control = irtControl(maxIter = 3, refine = "none", certify = TRUE)))
     expect_false(ff$laplaceStatus$converged)
     expect_true(ff$laplaceStatus$certificate$status %in% c("suboptimal", "notmaximum"))
     ## And when it says "not a maximum" it says by whose curvature, and what to
     ## ask for instead.
     if(identical(ff$laplaceStatus$certificate$status, "notmaximum"))
-      expect_match(ff$laplaceStatus$certificate$reason, "laplaceCertify = \"exact\"", fixed = TRUE)
+      expect_match(ff$laplaceStatus$certificate$reason, "irtControl(certify = \"exact\")", fixed = TRUE)
   })
 
   test_that("a certificate over budget is skipped, says so, and leaves the optimiser's verdict", {
-    expect_message(f <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace",
-      cores = 1L, ebayes = FALSE, dropPerfectScores = FALSE, laplaceCertify = 1e-6),
+    expect_message(f <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
+      ebayes = FALSE, dropPerfectScores = FALSE, control = irtControl(certify = 1e-6)),
       "not certified: the exact curvature would need")
     ce <- f$laplaceStatus$certificate
     expect_equal(ce$status, "skipped")
@@ -441,11 +441,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_true(f$laplaceStatus$converged)
     expect_lt(ce$evaluations, 5L)
     ## FALSE turns it off altogether.
-    off <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-      ebayes = FALSE, dropPerfectScores = FALSE, laplaceCertify = FALSE)
+    off <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L, ebayes = FALSE,
+      dropPerfectScores = FALSE, control = irtControl(certify = FALSE))
     expect_null(off$laplaceStatus$certificate)
     expect_error(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-      laplaceCertify = "yes"), "laplaceCertify must be")
+      control = irtControl(certify = "yes")), "laplaceCertify must be")
   })
 
   test_that("by default a fit is certified by the fast route, and its errors come from it", {
@@ -482,7 +482,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     dat <- if(is.data.frame(sim)) sim else sim$dat
     f <- suppressWarnings(do.call(fitIRT, c(list(dat, pl = pl, marginalApprox = "laplace",
       cores = 1L, keepInternals = TRUE, dropPerfectScores = FALSE, ebayes = FALSE,
-      estimateAbilityCorr = ecorr, laplaceRefine = "agq"), args)))
+      estimateAbilityCorr = ecorr, control = irtControl(refine = "agq")), args)))
     d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     ctx <- d$context; ctx$agq_centre <- d$eval$posterior
     ev <- function(p, cx) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
@@ -549,14 +549,15 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s <- simIRT(Nsubs = 600L, Nitems = 10L, Nscales = 1, AMean = 1.1, ASD = .25, BMean = 0,
       BSD = 1, logitCMean = -1.6, logitCSD = .2)
     r <- louis_vs_fd(with_covariates(s$dat), 3L, items = c(2, 9), args = list(AitemPreds = "v",
-      BitemPreds = c("v", "w"), CitemPreds = "w", itemSpecificBetas = TRUE, betaScale = 2))
+      BitemPreds = c("v", "w"), CitemPreds = "w", itemSpecificBetas = TRUE,
+      priors = irtPriors(betaSD = 2)))
     expect_lt(r$worst, 1e-6)
     expect_setequal(r$slots, c("B", "A1", "C", "beta"))
   })
 
   test_that("the fast certificate agrees with the exact one, for a few evaluations", {
-    f <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-      ebayes = FALSE, keepInternals = TRUE, dropPerfectScores = FALSE, laplaceCertify = TRUE)
+    f <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L, ebayes = FALSE,
+      keepInternals = TRUE, dropPerfectScores = FALSE, control = irtControl(certify = TRUE))
     fast <- f$laplaceStatus$certificate; ex <- fit3$fit$laplaceStatus$certificate
     expect_equal(fast$route, "fast")
     expect_equal(fast$status, ex$status)
@@ -583,14 +584,14 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       BSD = 1, logitCMean = -20, logitCSD = 0)
     args <- list(with_covariates(s$dat), pl = 2L, cores = 1L, ebayes = FALSE,
       dropPerfectScores = FALSE, AitemPreds = "w", BitemPreds = c("v", "w"),
-      itemSpecificBetas = TRUE, betaScale = 2)
+      itemSpecificBetas = TRUE, priors = irtPriors(betaSD = 2))
     for(est in c("laplace", "map")){
       f <- do.call(fitIRT, c(args, marginalApprox = est))
       fast <- f$laplaceStatus$certificate
       expect_equal(fast$route, "fast", label = est)
       expect_lte(fast$evaluations, 4L, label = est)
       ex <- do.call(fitIRT, c(args, marginalApprox = est,
-        laplaceCertify = "exact"))$laplaceStatus$certificate
+        control = list(irtControl(certify = "exact"))))$laplaceStatus$certificate
       expect_equal(fast$status, ex$status, label = est)
       expect_lt(abs(log(fast$gap / ex$gap)), log(2), label = est)
     }
@@ -636,7 +637,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       expect_gt(f0$laplaceStatus$certificate$nnegative, 0L)
       expect_match(f0$laplaceStatus$certificate$reason, "bigIRT.certify_escalate")
       f <- fit_seed(seed)
-      fx <- fit_seed(seed, laplaceCertify = "exact")
+      fx <- fit_seed(seed, control = irtControl(certify = "exact"))
       ce <- f$laplaceStatus$certificate
       expect_equal(f$itemPars, f0$itemPars)
       expect_equal(ce$status, fx$laplaceStatus$certificate$status)

@@ -30,11 +30,9 @@ test_that("laplace updates supported person-predictor effects", {
     AbilityPredEffects = matrix(c(.4, -.25), nrow = 1),
     logitCMean = -20, logitCSD = 0
   )
-  fit <- fitIRT(
-    sim$dat, pl = 2, marginalApprox = "laplace",
-    personPreds = c("P1", "P2"), dropPerfectScores = FALSE,
-    normalise = FALSE, cores = 1, laplaceOuterIter = 16, verbose = 0
-  )
+  fit <- fitIRT(sim$dat, pl = 2, marginalApprox = "laplace", personPreds = c("P1", "P2"),
+    dropPerfectScores = FALSE, normalise = FALSE, cores = 1, verbose = 0,
+    control = irtControl(maxIter = 16))
 
   ## The coefficients are optimised jointly with the item block now, so there
   ## is no separate update counter. The sign assertions below are the real
@@ -56,12 +54,9 @@ test_that("laplace uses correctly expanded joint covariate rows", {
     AbilityPredEffects = matrix(0.45, 1, 1),
     logitCMean = -20, logitCSD = 0
   )
-  fit_args <- list(
-    dat = sim$dat, pl = 2, marginalApprox = "laplace",
-    BitemPreds = "item_x", personPreds = "person_x",
-    dropPerfectScores = FALSE, normalise = FALSE, priors = TRUE,
-    ebayes = FALSE, laplaceOuterIter = 12, verbose = 0
-  )
+  fit_args <- list(dat = sim$dat, pl = 2, marginalApprox = "laplace", BitemPreds = "item_x",
+    personPreds = "person_x", dropPerfectScores = FALSE, normalise = FALSE, priors = TRUE,
+    ebayes = FALSE, verbose = 0, control = irtControl(maxIter = 12))
   fit_one <- do.call(fitIRT, c(fit_args, list(cores = 1L)))
   context <- bigIRT:::bigIRT_laplace_row_context(fit_one$prepared)
   item_groups <- split(seq_along(context$items), context$items)
@@ -88,9 +83,8 @@ test_that("laplace gradient differentiates through resolved person modes", {
   sim <- simIRT(Nsubs = 40, Nitems = 8, Nscales = 1, NitemsAnswered = 5,
     ASD = 0.2, BSD = 0.8)
   fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
-    dropPerfectScores = FALSE, normalise = FALSE,
-    marginalApprox = "laplace", estimateAbilityCorr = FALSE,
-    laplaceOuterIter = 2, verbose = 0)
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
+    estimateAbilityCorr = FALSE, verbose = 0, control = irtControl(maxIter = 2))
   sdat <- fit$prepared
   state <- bigIRT:::bigIRT_laplace_initial_state(sdat)
   layout <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
@@ -128,18 +122,9 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
     loadingSparsity = 0.4
   )
 
-  fit <- expect_warning(fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = FALSE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 3,
-    verbose = 0
-  ), "iteration limit")
+  fit <- expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 3)), "iteration limit")
 
   expect_true(is.list(fit$personPosterior))
   expect_true(all(c("mode", "precision", "precision_chol", "logdet_precision") %in% names(fit$personPosterior)))
@@ -174,18 +159,9 @@ test_that("laplace reports the iteration limit it stopped at", {
     loadingSparsity = 0.5
   )
 
-  fit <- expect_warning(fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = FALSE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 1,
-    verbose = 0
-  ), "iteration limit")
+  fit <- expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 1)), "iteration limit")
 
   expect_true(is.list(fit$personPosterior))
   expect_identical(fit$laplaceStatus$initialized_from, "prior_anchored")
@@ -203,18 +179,9 @@ test_that("laplace returns posterior outputs", {
     loadingSparsity = 0.4
   )
 
-  fit <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = FALSE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 4,
-    verbose = 0
-  )
+  fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 4))
 
   expect_true(is.list(fit$personPosterior))
   expect_true(all(c("mode", "precision", "precision_chol", "logdet_precision") %in% names(fit$personPosterior)))
@@ -239,19 +206,9 @@ test_that("laplace final person parameters use the resolved posterior modes", {
     loadingSparsity = 0.3
   )
 
-  fit <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = FALSE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 12,
-    laplaceGradTol = 1e-3,
-    verbose = 0
-  )
+  fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 12, gradTol = 1e-3))
 
   expect_equal(unname(as.matrix(fit$pars$Ability)), unname(as.matrix(fit$personPosterior$mode)), tolerance = 1e-8)
   expect_gt(sd(as.numeric(fit$pars$Ability)), 0)
@@ -269,20 +226,9 @@ test_that("laplace can estimate positive 2D AbilityCorr", {
     loadingSparsity = 0.3
   )
 
-  fit <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = TRUE,
-    marginalApprox = "laplace",
-    estimateAbilityCorr = TRUE,
-    laplaceOuterIter = 20,
-    laplaceGradTol = 5e-2,
-    verbose = 0
-  )
+  fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace",
+    estimateAbilityCorr = TRUE, verbose = 0, control = irtControl(maxIter = 20, gradTol = 5e-2))
 
   expect_true(isTRUE(fit$laplaceStatus$estimated_corr))
   expect_true(is.matrix(fit$abilityPrior$corr))
@@ -306,20 +252,9 @@ test_that("laplace estimated AbilityCorr is SPD in 3D", {
     loadingSparsity = 0.25
   )
 
-  fit <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = TRUE,
-    marginalApprox = "laplace",
-    estimateAbilityCorr = TRUE,
-    laplaceOuterIter = 20,
-    laplaceGradTol = 5e-2,
-    verbose = 0
-  )
+  fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace",
+    estimateAbilityCorr = TRUE, verbose = 0, control = irtControl(maxIter = 20, gradTol = 5e-2))
 
   eig <- eigen(fit$abilityPrior$corr, symmetric = TRUE, only.values = TRUE)$values
   expect_equal(unname(diag(fit$abilityPrior$corr)), rep(1, 3), tolerance = 1e-8)
@@ -336,48 +271,19 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
     NitemsAnswered = 6
   )
 
-  fit_default <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = TRUE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 12,
-    verbose = 0
-  )
-  fit_false <- fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = TRUE,
-    marginalApprox = "laplace",
-    estimateAbilityCorr = FALSE,
-    laplaceOuterIter = 12,
-    verbose = 0
-  )
+  fit_default <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 12))
+  fit_false <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace",
+    estimateAbilityCorr = FALSE, verbose = 0, control = irtControl(maxIter = 12))
   expect_equal(unname(as.matrix(fit_default$pars$A)), unname(as.matrix(fit_false$pars$A)), tolerance = 1e-8)
   expect_equal(unname(as.matrix(fit_default$pars$Ability)), unname(as.matrix(fit_false$pars$Ability)), tolerance = 1e-8)
 
   expect_warning(
-    fit_1d <- fitIRT(
-      sim$dat,
-      pl = 2,
-      cores = 1,
-      priors = TRUE,
-      ebayes = FALSE,
-      dropPerfectScores = FALSE,
-      normalise = TRUE,
-      marginalApprox = "laplace",
-      estimateAbilityCorr = TRUE,
-      laplaceOuterIter = 6,
-      verbose = 0
-    ),
+    fit_1d <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+      dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace",
+      estimateAbilityCorr = TRUE, verbose = 0, control = irtControl(maxIter = 6)),
     "ignored for unidimensional fits"
   )
   expect_false(isTRUE(fit_1d$laplaceStatus$estimated_corr))

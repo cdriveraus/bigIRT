@@ -61,9 +61,10 @@ if(identical(kind, "study")){
     stats::plogis(bank$a[dat$Item] * theta[cbind(dat$id, dat$Scale)] - bank$b[dat$Item])
   dat[, score := stats::rbinom(.N, 1, p)]
   cores <- 1L
-  fit_sec <- system.time(fit <- suppressWarnings(fitIRT(dat, pl = 3L, marginalApprox = "laplace",
-    cores = cores, keepInternals = TRUE, dropPerfectScores = FALSE, verbose = 0L,
-    estimateAbilityCorr = K > 1L, laplaceRefine = if(identical(arm, "laplace")) "none" else "auto")))[["elapsed"]]
+  fit_sec <- system.time(fit <- suppressWarnings(fitIRT(dat, pl = 3L,
+    marginalApprox = "laplace", cores = cores, keepInternals = TRUE, dropPerfectScores = FALSE,
+    verbose = 0L, estimateAbilityCorr = K > 1L,
+    control = irtControl(refine = if(identical(arm, "laplace")) "none" else "auto"))))[["elapsed"]]
   fast <- certify_post(fit, "fast", cores)
   exact <- certify_post(fit, "exact", cores)
   out <- list(kind = kind, cell = cell, rep = rep, arm = arm, host = Sys.info()[["nodename"]],

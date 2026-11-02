@@ -90,11 +90,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")){
       d[, x := stats::rnorm(1), by = id]
       d[, score := as.integer(stats::runif(.N) <
         stats::plogis(stats::qlogis(pmin(pmax(p, 1e-6), 1 - 1e-6)) + .8 * x))]
-      args <- list(dat = d, pl = 2, cores = 1, personPreds = "x", laplaceKeepCovariance = TRUE,
-        dropPerfectScores = FALSE, laplaceRefine = "none", laplaceCertify = FALSE,
-        estimateAbilityCorr = cfg$ecorr)
+      args <- list(dat = d, pl = 2, cores = 1, personPreds = "x", dropPerfectScores = FALSE,
+        estimateAbilityCorr = cfg$ecorr,
+        control = irtControl(keepCovariance = TRUE, refine = "none", certify = FALSE))
       f0 <- suppressWarnings(do.call(fitIRT, c(args, list(normalise = FALSE))))
-      f1 <- suppressWarnings(do.call(fitIRT, c(args, list(normalise = TRUE, normaliseMean = .3))))
+      f1 <- suppressWarnings(do.call(fitIRT, c(args, list(normalise = list(mean = .3)))))
       lab <- paste0("K = ", K, if(cfg$ecorr) ", correlation estimated" else "")
       ## Asserted first, so the rest cannot pass by nothing having moved.
       expect_gt(max(abs(f1$pars$Ability - f0$pars$Ability)), .1, label = lab)

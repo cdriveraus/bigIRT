@@ -12,7 +12,7 @@ dat <- bench_data(regime, seed)
 proto <- readRDS(args[3])
 fa <- bench_fit_args(regime)
 run <- function(refine){
-  t <- system.time(f <- do.call(fitIRT, c(list(dat = dat), fa, list(laplaceRefine = refine))))[["elapsed"]]
+  t <- system.time(f <- do.call(fitIRT, c(list(dat = dat), fa, list(control = irtControl(refine = refine)))))[["elapsed"]]
   list(fit = f, sec = t)
 }
 r0 <- run("none"); r1 <- run("auto")

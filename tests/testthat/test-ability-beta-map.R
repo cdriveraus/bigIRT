@@ -30,9 +30,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   ## The objective as the optimiser sees it, at a point away from the start.
   evaluator <- function(dat, args, ecorr = FALSE, map = FALSE, jitter_par = 0.15){
-    f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, cores = 1, priors = TRUE, ebayes = FALSE,
-      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = if(map) "map" else "laplace",
-      laplaceOuterIter = 2, laplaceCertify = FALSE, verbose = 0, keepInternals = TRUE), args)))
+    f <- suppressWarnings(do.call(fitIRT, utils::modifyList(list(dat = dat, cores = 1, priors = TRUE,
+      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
+      marginalApprox = if(map) "map" else "laplace", verbose = 0, keepInternals = TRUE,
+      control = irtControl(maxIter = 2, certify = FALSE)), args)))
     sdat <- f$internals$sdat
     st <- B$bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- B$bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -82,8 +83,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   test_that("Laplace ability-coefficient gradient with shared and zeroed coefficients (2PL, correlations)", {
     s <- sim2(4001)
-    d <- evaluator(s$dat, list(pl = 2, personPreds = c("V1", "V2"), betaScale = 2,
-      abilityBetaMap = bmap(scales_of(s$dat))), ecorr = TRUE)
+    d <- evaluator(s$dat, list(pl = 2, personPreds = c("V1", "V2"),
+      abilityBetaMap = bmap(scales_of(s$dat)), priors = irtPriors(betaSD = 2)), ecorr = TRUE)
     expect_identical(as.integer(d$sdat$abilityBetaMap), c(1L, 1L, 2L, 0L))
     expect_length(d$layout$ability_beta, 2L)
     expect_lt(relerr(d$ev, d$par, d$layout$ability_beta), 1e-6)
@@ -98,7 +99,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("Laplace gradient with the map holds in a 3PL and with partly fixed persons", {
     s <- sim2(4011, pl = 3)
     sc <- scales_of(s$dat)
-    d <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"), betaScale = 2, abilityBetaMap = bmap(sc)))
+    d <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"), abilityBetaMap = bmap(sc),
+      priors = irtPriors(betaSD = 2)))
     expect_lt(relerr(d$ev, d$par, d$layout$ability_beta), 1e-6)
     expect_lt(relerr(d$ev, d$par, head(d$layout$C, 3L)), 1e-6)
     ## Forty persons with the first ability fixed (personDat), ten with both:
@@ -108,8 +110,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ids <- unique(s$dat$id)[1:50]
     pdat <- data.frame(id = ids, a = stats::rnorm(50), b = c(rep(NA, 40), stats::rnorm(10)))
     names(pdat)[2:3] <- sc
-    d2 <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"), betaScale = 2, abilityBetaMap = bmap(sc),
-      personDat = pdat, estMeans = c("ability", "A", "C")))
+    d2 <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"), abilityBetaMap = bmap(sc),
+      personDat = pdat, estMeans = c("ability", "A", "C"), priors = irtPriors(betaSD = 2)))
     expect_lt(relerr(d2$ev, d2$par, d2$layout$ability_beta), 1e-6)
     expect_lt(relerr(d2$ev, d2$par, d2$layout$ability_mean), 1e-6)
     ctx2 <- d2$ctx; ctx2$laplace2 <- TRUE
@@ -122,15 +124,16 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     dat[, x1 := stats::rnorm(.N)]; dat[, x2 := stats::rnorm(1), by = id]
     sc <- scales_of(dat)
     m <- matrix(c(1, 1, 2, 3), 2, 2, dimnames = list(sc, c("x1", "x2")))
-    d <- evaluator(dat, list(pl = 2, personPreds = c("x1", "x2"), betaScale = 2, abilityBetaMap = m))
+    d <- evaluator(dat, list(pl = 2, personPreds = c("x1", "x2"), abilityBetaMap = m,
+      priors = irtPriors(betaSD = 2)))
     expect_length(d$layout$ability_beta, 3L)
     expect_lt(relerr(d$ev, d$par, d$layout$ability_beta), 1e-6)
   })
 
   test_that("fixed-node quadrature gradient with shared and zeroed coefficients (3PL)", {
     s <- sim2(5103, Np = 300, pl = 3)
-    d <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"), betaScale = 2,
-      abilityBetaMap = bmap(scales_of(s$dat))), ecorr = TRUE)
+    d <- evaluator(s$dat, list(pl = 3, personPreds = c("V1", "V2"),
+      abilityBetaMap = bmap(scales_of(s$dat)), priors = irtPriors(betaSD = 2)), ecorr = TRUE)
     lap <- d$ev(d$par)
     ctx <- d$ctx; ctx$agq <- B$bigIRT_agq_rules(d$sdat$Nscales, nodes = 5L); ctx$agq_centre <- lap$posterior
     f <- function(v) d$ev(v, ctx)
@@ -140,8 +143,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   test_that("joint-MAP gradient with shared and zeroed coefficients", {
     s <- sim2(6001, Np = 200)
-    d <- evaluator(s$dat, list(pl = 2, personPreds = c("V1", "V2"), betaScale = 2,
-      abilityBetaMap = bmap(scales_of(s$dat))), map = TRUE, jitter_par = 0.3)
+    d <- evaluator(s$dat, list(pl = 2, personPreds = c("V1", "V2"),
+      abilityBetaMap = bmap(scales_of(s$dat)), priors = irtPriors(betaSD = 2)), map = TRUE, jitter_par = 0.3)
     expect_lt(relerr(d$ev, d$par, d$layout$ability_beta), 1e-5)
   })
 

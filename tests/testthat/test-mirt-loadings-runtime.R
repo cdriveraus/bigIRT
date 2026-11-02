@@ -105,18 +105,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20
     )
 
-    fit <- fitIRT(
-      sim$dat,
-      pl = 2,
-      cores = 1,
-      priors = TRUE,
-      ebayes = FALSE,
-      marginalApprox = "laplace",
-      laplaceOuterIter = 1,
-      dropPerfectScores = FALSE,
-      normalise = FALSE,
-      verbose = 0
-    )
+    fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+      marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE, verbose = 0,
+      control = irtControl(maxIter = 1))
 
     expectedRowEff <- c("b_row", "c_row", "d_row", "eta_row", "row_loadings")
     expect_true(

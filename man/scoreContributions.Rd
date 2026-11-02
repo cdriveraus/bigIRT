@@ -82,7 +82,7 @@ zero over an item's responses only when the item parameters sit at that
 marginal's optimum. A fit that ended on the Laplace objective (the default
 for a one-dimensional 2PL) is close to it but not at it; \code{\link[=scoreTest]{scoreTest()}}
 allows for the gap, but with few responses per person a fit refined with
-\code{laplaceRefine = "agq"} is the cleaner basis. Measured with ten items per
+\code{irtControl(refine = "agq")} is the cleaner basis. Measured with ten items per
 person, 5,000 persons and a covariate related to ability: refining shrank
 the item score sums fifteenfold and moved the LM test's false-positive rate
 from 5.3 to 4.0 per cent (600 tests each).

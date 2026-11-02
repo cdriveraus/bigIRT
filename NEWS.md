@@ -217,6 +217,32 @@
 
 No compatibility shims; each fails loudly on old calls.
 
+* `fitIRT()`'s tuning and prior arguments are grouped. 39 arguments went:
+  - How the fit is computed goes in `control = irtControl(...)`:
+    `refine`, `certify`, `maxIter`, `tol`, `gradTol`, `tolScale`, `polish`,
+    `personTol`, `jitter`, `corrParam`, `optimizer`, `agqNodes`, `agqPoints`,
+    `keepCovariance`, `diagnostics`, `plot`, `plotEvery` and the
+    empirical-Bayes settings (`ebayesMethod`, `ebayesIter`, `ebayesCoarse`,
+    `ebayesMinSD`, `ebayesMultiplier`). These were `laplaceRefine`,
+    `laplaceCertify`, `laplaceOuterIter` and so on.
+  - The priors go in `priors = irtPriors(...)`: `Amean`, `Asd`, `AmeanSD`,
+    `Bmean`, ..., `abilityMean`, `abilitySD`, `abilityMeanSD`, `betaSD`.
+    These were `invspAMeandat`, `BSD`, `logitCSD`, `AbilitySD`,
+    `betaScale` and so on. `priors = TRUE` or `FALSE` still works.
+  - `normalise` takes `TRUE` or `list(scale = , mean = )` in place of
+    `normaliseScale` and `normaliseMean`.
+
+  Each constructor keeps only the settings given, so lists merged with
+  `modifyList()` (as `improveModel(fitArgs = )` does) do not reset each
+  other. A call with an old name stops and says where it went.
+
+  Other changes to the arguments:
+  - "Absent" is now `NULL` for `personDat`, `itemDat`, `loadings`,
+    `loadingsFixed`, `AbilityCorr` and `trainingRows`.
+  - Defaults are no longer computed from `dat` in the signature.
+  - `improveModel()`'s default `fitArgs` is
+    `list(control = irtControl(refine = "agq"))`.
+
 * `marginalApprox` takes `"laplace"` or `"map"`. The aliases `"none"`,
   `"laplace_fast"` and `"laplace_direct"` are gone.
 * `laplaceCorrParam = "stan_corsqrt"` is now `"cpc"` (canonical partial

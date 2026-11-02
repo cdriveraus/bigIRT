@@ -31,8 +31,8 @@ sim <- simIRT(Nsubs = N, Nitems = ni, Nscales = K, NitemsAnswered = ni, mirt = T
 L <- ifelse(abs(sim$A) > 0, NA_real_, 0)
 dimnames(L) <- list(rownames(sim$A), sort(unique(as.character(sim$dat$Scale))))
 fit <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
-  marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
-  laplaceRefine = "none", keepInternals = TRUE, dropPerfectScores = FALSE))
+  marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE, keepInternals = TRUE,
+  dropPerfectScores = FALSE, control = irtControl(refine = "none")))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = TRUE, cores = cores)
 lap <- d$eval
 evr <- function(rule){

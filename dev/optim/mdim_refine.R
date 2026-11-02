@@ -27,8 +27,8 @@ dimnames(L) <- list(rownames(sim$A), sort(unique(as.character(sim$dat$Scale))))
 fitv <- function(refine, points = NULL){
   t <- system.time(f <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
     marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
-    laplaceRefine = refine, agqPoints = points, keepInternals = TRUE,
-    dropPerfectScores = FALSE)))[["elapsed"]]
+    keepInternals = TRUE, dropPerfectScores = FALSE,
+    control = irtControl(refine = refine, agqPoints = points))))[["elapsed"]]
   f$sec <- t; f
 }
 options(bigIRT.agq_default_inflate = 1.15)
@@ -36,8 +36,9 @@ fits <- list(laplace = fitv("none"), laplace2 = fitv("laplace2"))
 if(K <= 3){
   fits$agq_default <- fitv("agq")
   ref_fit <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
-    marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE, laplaceRefine = "agq",
-    agqNodes = 9L, keepInternals = TRUE, dropPerfectScores = FALSE))
+    marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
+    keepInternals = TRUE, dropPerfectScores = FALSE,
+    control = irtControl(refine = "agq", agqNodes = 9L)))
   fits$qmc16384 <- ref_fit   # the reference slot: a 9^K product rule here
 } else for(M in c(4096L, 16384L)) fits[[paste0("qmc", M)]] <- fitv("agq", M)
 d <- G("bigIRT_direct_eval_from_fit")(fits$laplace, keep_covariance = TRUE, cores = cores)

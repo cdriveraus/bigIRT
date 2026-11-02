@@ -32,23 +32,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
       AbilityPredEffects = matrix(c(0.42, -0.24), 1, 2)
     )
 
-    fit_args <- list(
-      dat = sim$dat,
-      pl = 2,
-      cores = 1,
-      priors = TRUE,
-      ebayes = FALSE,
-      dropPerfectScores = FALSE,
-      normalise = FALSE,
-      verbose = 0,
-      AitemPreds = c("I1", "I2"),
-      BitemPreds = c("I1", "I2"),
-      personPreds = c("P1", "P2"),
-      betaScale = 25
-    )
+    fit_args <- list(dat = sim$dat, pl = 2, cores = 1, priors = irtPriors(betaSD = 25),
+      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE, verbose = 0,
+      AitemPreds = c("I1", "I2"), BitemPreds = c("I1", "I2"), personPreds = c("P1", "P2"))
 
     fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "map")))
-    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace", laplaceOuterIter = 80)))
+    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace",
+      control = irtControl(maxIter = 80))))
 
     expect_equal(dim(fit_lap$pars$Abilitybeta), c(1, 2))
     expect_equal(dim(fit_lap$pars$Abeta), c(1, 2))
@@ -89,24 +79,14 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
       AbilityPredEffects = matrix(c(0.35, -0.22), 1, 2)
     )
 
-    fit_args <- list(
-      dat = sim$dat,
-      pl = 4,
-      cores = 1,
-      priors = TRUE,
-      ebayes = FALSE,
-      dropPerfectScores = FALSE,
-      normalise = FALSE,
-      verbose = 0,
-      BitemPreds = c("I1", "I2"),
-      CitemPreds = c("I1", "I2"),
-      DitemPreds = c("I1", "I2"),
-      personPreds = c("P1", "P2"),
-      betaScale = 25
-    )
+    fit_args <- list(dat = sim$dat, pl = 4, cores = 1, priors = irtPriors(betaSD = 25),
+      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE, verbose = 0,
+      BitemPreds = c("I1", "I2"), CitemPreds = c("I1", "I2"), DitemPreds = c("I1", "I2"),
+      personPreds = c("P1", "P2"))
 
     fit_jml <- do.call(fitIRT, c(fit_args, list(marginalApprox = "map")))
-    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace", laplaceOuterIter = 100)))
+    fit_lap <- do.call(fitIRT, c(fit_args, list(marginalApprox = "laplace",
+      control = irtControl(maxIter = 100))))
 
     expect_equal(dim(fit_lap$pars$Cbeta), c(1, 2))
     expect_equal(dim(fit_lap$pars$Dbeta), c(1, 2))
@@ -147,24 +127,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") && .Machine$sizeof.pointer != 4 &&
       logitCSD = 0
     )
 
-    fit <- fitIRT(
-      sim$dat,
-      pl = 2,
-      marginalApprox = "laplace",
-      priors = TRUE,
-      ebayes = FALSE,
-      estimateAbilityCorr = TRUE,
-      cores = 1,
-      loadings = loadings,
-      AitemPreds = c("I1", "I2"),
-      BitemPreds = c("I1", "I2"),
-      personPreds = c("P1", "P2"),
-      dropPerfectScores = FALSE,
-      normalise = FALSE,
-      verbose = 0,
-      betaScale = 25,
-      laplaceOuterIter = 60
-    )
+    fit <- fitIRT(sim$dat, pl = 2, marginalApprox = "laplace", priors = irtPriors(betaSD = 25),
+      ebayes = FALSE, estimateAbilityCorr = TRUE, cores = 1, loadings = loadings,
+      AitemPreds = c("I1", "I2"), BitemPreds = c("I1", "I2"), personPreds = c("P1", "P2"),
+      dropPerfectScores = FALSE, normalise = FALSE, verbose = 0,
+      control = irtControl(maxIter = 60))
 
     expect_equal(dim(fit$pars$Abilitybeta), c(K, 2))
     expect_equal(dim(fit$covariateEffects$Ability), c(K, 2))

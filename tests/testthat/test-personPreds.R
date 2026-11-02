@@ -39,12 +39,12 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")& .Machine$sizeof.pointer != 4){
 
     # dat$dat[,c('V1','V2')] <- dat$dat[,c('V1','V2')] * 10
 
-    fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=1,priors=T,
+    fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=1,
       personPreds = c('V1','V2'),dropPerfectScores = T,
       # integrateAbility = T,integrateWidth = .5,
       # itemDat = itemdat,
-      betaScale = 100,tol=1e-2,
-      normalise = F,ebayes = T,ebayesmultiplier = 2)
+      priors = irtPriors(betaSD = 100),
+      normalise = F,ebayes = T,control = irtControl(tol = 1e-2, ebayesMultiplier = 2))
 
     parsfit<-bigIRT:::normaliseIRT(B = fit$itemPars$B,Ability = fit$personPars$X1,A = fit$itemPars$A)
     parstrue<-bigIRT:::normaliseIRT(B = dat$B,Ability = dat$Ability,A = dat$A)

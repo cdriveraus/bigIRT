@@ -6,8 +6,9 @@ test_that("normalise = TRUE keeps item labels at K > 1 and refuses standard erro
   set.seed(3)
   s <- simIRT(Nsubs = 300, Nitems = 10, Nscales = 2, NitemsAnswered = 10, ASD = .3, BSD = 1,
     logitCMean = -20, logitCSD = 0)
-  f0 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none")
-  f1 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none", normalise = TRUE)
+  f0 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, control = irtControl(refine = "none"))
+  f1 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, normalise = TRUE,
+    control = irtControl(refine = "none"))
   ## pars$B used to come back as an unnamed vector, so everything reading it
   ## labelled the items 1..J.
   expect_identical(dim(f1$pars$B), dim(f0$pars$B))

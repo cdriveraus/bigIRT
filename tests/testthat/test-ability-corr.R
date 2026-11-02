@@ -18,8 +18,7 @@ test_that("laplace recovers a known latent correlation", {
 
   fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
-    estimateAbilityCorr = TRUE, verbose = 0,
-    laplaceTol = 0.1, laplaceOuterIter = 300L))
+    estimateAbilityCorr = TRUE, verbose = 0, control = irtControl(tol = 0.1, maxIter = 300L)))
 
   est <- fit$abilityPrior$corr
   expect_true(isTRUE(fit$abilityPrior$estimated))
@@ -45,8 +44,7 @@ test_that("the latent correlation stays at the identity when not requested", {
 
   fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
-    estimateAbilityCorr = FALSE, verbose = 0,
-    laplaceTol = 0.1, laplaceOuterIter = 100L))
+    estimateAbilityCorr = FALSE, verbose = 0, control = irtControl(tol = 0.1, maxIter = 100L)))
 
   expect_false(isTRUE(fit$abilityPrior$estimated))
   expect_equal(fit$abilityPrior$corr, diag(3), tolerance = 1e-10)
@@ -66,10 +64,9 @@ test_that("the correlation estimate corrects the bias in the person modes", {
     AMean = 1, ASD = .2, BMean = 0, BSD = 1,
     logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0,
     AbilityCorr = trueR)
-  fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE,
-    ebayes = FALSE, marginalApprox = "laplace", dropPerfectScores = FALSE,
-    normalise = FALSE, estimateAbilityCorr = TRUE, verbose = 0,
-    laplaceOuterIter = 60))
+  fit <- suppressMessages(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
+    estimateAbilityCorr = TRUE, verbose = 0, control = irtControl(maxIter = 60)))
 
   est <- as.matrix(fit$abilityPrior$corr)[1, 2]
   modes_only <- stats::cor(fit$personPosterior$mode)[1, 2]
@@ -86,7 +83,8 @@ test_that("the default estimates the correlation wherever it is identified, and 
   sim <- simIRT(Nsubs = 800, Nitems = 20, Nscales = 2, NitemsAnswered = c(10, 10),
     AMean = 1.2, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0,
     AbilityCorr = matrix(c(1, .7, .7, 1), 2, 2))
-  fa <- list(dat = sim$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none", dropPerfectScores = FALSE)
+  fa <- list(dat = sim$dat, pl = 2, cores = 1, verbose = 0, dropPerfectScores = FALSE,
+    control = irtControl(refine = "none"))
   one <- function(...){
     w <- character()
     f <- withCallingHandlers(do.call(fitIRT, utils::modifyList(fa, list(...))),
@@ -111,8 +109,8 @@ test_that("the default estimates the correlation wherever it is identified, and 
     "needs marginalApprox")
   ## One dimension: nothing to estimate and nothing to warn about.
   one_d <- sim$dat[sim$dat$Scale == sim$dat$Scale[1], ]
-  u <- withCallingHandlers(fitIRT(one_d, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none",
-    dropPerfectScores = FALSE), warning = function(m){
+  u <- withCallingHandlers(fitIRT(one_d, pl = 2, cores = 1, verbose = 0,
+    dropPerfectScores = FALSE, control = irtControl(refine = "none")), warning = function(m){
       if(grepl("estimateAbilityCorr", conditionMessage(m))) stop("warned: ", conditionMessage(m))
       invokeRestart("muffleWarning") })
   expect_false(isTRUE(u$abilityPrior$estimated_corr))

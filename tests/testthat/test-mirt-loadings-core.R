@@ -7,7 +7,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   ## iterations of the joint-MAP estimator are enough to build it; the
   ## estimates themselves are not under test here.
   quick_fit <- function(...) suppressWarnings(fitIRT(..., marginalApprox = "map",
-    laplaceOuterIter = 2, laplaceCertify = FALSE))
+    control = irtControl(maxIter = 2, certify = FALSE)))
 
   test_that("legacy scale bridge builds one-hot loading standata", {
     set.seed(11)

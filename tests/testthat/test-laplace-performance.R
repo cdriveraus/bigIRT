@@ -11,19 +11,9 @@ test_that("laplace records timing and optimizer diagnostics", {
     loadingSparsity = 0.3
   )
 
-  fit <- expect_warning(fitIRT(
-    sim$dat,
-    pl = 2,
-    cores = 1,
-    priors = TRUE,
-    ebayes = FALSE,
-    dropPerfectScores = FALSE,
-    normalise = FALSE,
-    marginalApprox = "laplace",
-    laplaceOuterIter = 3,
-    laplaceDiagnostics = TRUE,
-    verbose = 0
-  ), "iteration limit")
+  fit <- expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+    control = irtControl(maxIter = 3, diagnostics = TRUE)), "iteration limit")
 
   dx <- fit$laplaceDiagnostics
   expect_s3_class(dx, "data.table")

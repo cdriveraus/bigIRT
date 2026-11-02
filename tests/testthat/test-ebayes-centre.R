@@ -15,8 +15,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     set.seed(1)
     s <- simIRT(Nsubs = 400, Nitems = 40, Nscales = 1, AMean = 1, ASD = .2, BMean = 0, BSD = 1,
       logitCMean = -20, logitCSD = 0)
-    f <- suppressWarnings(fitIRT(s$dat, pl = 2, cores = 1, ebayes = TRUE, estMeans = character(0),
-      invspAMeandat = 2.5, dropPerfectScores = FALSE))
+    f <- suppressWarnings(fitIRT(s$dat, pl = 2, cores = 1, ebayes = TRUE,
+      estMeans = character(0), dropPerfectScores = FALSE, priors = irtPriors(Amean = 2.5)))
     m <- merge(s$itemPars, f$itemPars, by = "Item", suffixes = c(".true", ".fit"))
     raw <- log(expm1(m$A.fit))
     ## The centre stayed where it was put, and the SD covers the distance to it.

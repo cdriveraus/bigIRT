@@ -29,7 +29,7 @@ for(cs in cases){
   if(cs$preds){ args$personPreds <- matrix(rnorm(1500 * 2), ncol = 2); args$AbilityPredEffects <- matrix(c(.5, -.4), args$Nscales, 2, byrow = TRUE) }
   s <- do.call(simIRT, args)
   fa <- list(dat = s$dat, pl = cs$pl, marginalApprox = "laplace", cores = 1, ebayes = FALSE,
-    keepInternals = TRUE, estMeans = cs$est, laplaceOuterIter = 5)
+    keepInternals = TRUE, estMeans = cs$est, control = irtControl(maxIter = 5))
   if(cs$preds) fa$personPreds <- c("V1", "V2")
   f <- suppressWarnings(do.call(fitIRT, fa))
   d <- G("bigIRT_direct_eval_from_fit")(f, keep_covariance = TRUE)

@@ -21,9 +21,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   direct_evaluator <- function(sim, sdat_args = list(), ecorr = FALSE,
                                paramization = "normalized_chol",
                                state_paramization = paramization) {
-    f <- do.call(fitIRT, c(list(dat = sim$dat, pl = 2, cores = 1, priors = TRUE,
-      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE), sdat_args))
+    f <- do.call(fitIRT, utils::modifyList(list(dat = sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
+      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+      keepInternals = TRUE, control = irtControl(maxIter = 2)), sdat_args))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = paramization)
@@ -65,7 +65,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
     ## betaScale is deliberately tight: the prior term that used to be
     ## overwritten scales as 1/betaScale^2 and vanishes under a loose prior.
-    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), betaScale = 2))
+    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), priors = irtPriors(betaSD = 2)))
     expect_gt(length(d$layout$ability_beta), 0L)
     expect_lt(slot_relerr(d, d$layout$ability_beta), 1e-6)
   })
@@ -81,7 +81,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0,
       personPreds = matrix(stats::rnorm(Np * 2), Np, 2),
       AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
-    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), betaScale = 2), ecorr = TRUE)
+    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), priors = irtPriors(betaSD = 2)), ecorr = TRUE)
     expect_gt(length(d$layout$corr), 0L)
     d$par[d$layout$corr] <- 0.5
     expect_lt(slot_relerr(d, d$layout$ability_beta), 1e-6)
@@ -133,7 +133,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0,
       personPreds = matrix(stats::rnorm(Np * 2), Np, 2),
       AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
-    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), betaScale = 2),
+    d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), priors = irtPriors(betaSD = 2)),
       ecorr = TRUE, paramization = "cpc")
     d$par[d$layout$corr] <- 0.8
     expect_lt(slot_relerr(d, d$layout$corr), 1e-6)
@@ -147,8 +147,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0,
       itemPreds = ip, BitemPredEffects = matrix(c(.8, -.5), 1, 2))
-    d <- direct_evaluator(sim, list(BitemPreds = c("V1", "V2"),
-      itemSpecificBetas = FALSE, betaScale = 2))
+    d <- direct_evaluator(sim, list(BitemPreds = c("V1", "V2"), itemSpecificBetas = FALSE,
+      priors = irtPriors(betaSD = 2)))
     expect_lt(slot_relerr(d, head(d$layout$B, 4L)), 1e-6)
     expect_lt(slot_relerr(d, head(d$layout$A, 4L)), 1e-6)
     expect_gt(length(d$layout$B_beta), 0L)
@@ -182,7 +182,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d <- data.table::copy(s$dat)
     d[, x := stats::rnorm(.N)]   # varies within person
     f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, personPreds = "x",
-      laplaceOuterIter = 2, laplaceCertify = FALSE, laplaceRefine = "none", keepInternals = TRUE))
+      keepInternals = TRUE, control = irtControl(maxIter = 2, certify = FALSE, refine = "none")))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -209,9 +209,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   ## information are the same number, so the adjoint got the right matrix by
   ## accident.
   direct_evaluator_pl <- function(sim, pl) {
-    f <- fitIRT(dat = sim$dat, pl = pl, cores = 1, priors = TRUE,
-      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE)
+    f <- fitIRT(dat = sim$dat, pl = pl, cores = 1, priors = TRUE, ebayes = FALSE,
+      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+      keepInternals = TRUE, control = irtControl(maxIter = 2))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = "normalized_chol")
@@ -276,9 +276,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     skip_on_cran()
     set.seed(3)
     lap_eval <- function(dat, args){
-      f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, pl = 3, cores = 1, priors = TRUE,
-        dropPerfectScores = FALSE, laplaceOuterIter = 2, laplaceCertify = FALSE,
-        laplaceRefine = "none", keepInternals = TRUE), args)))
+      f <- suppressWarnings(do.call(fitIRT, utils::modifyList(list(dat = dat, pl = 3, cores = 1, priors = TRUE,
+        dropPerfectScores = FALSE, keepInternals = TRUE,
+        control = irtControl(maxIter = 2, certify = FALSE, refine = "none")), args)))
       sdat <- f$internals$sdat
       st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
       pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -344,8 +344,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       AbilityPredEffects = matrix(c(.5, -.3), 2, 1))
     d <- data.table::as.data.table(sim$dat)
     args <- list(pl = 2, cores = 1, priors = TRUE, personPreds = "V1",
-      marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE,
-      verbose = 0, laplaceOuterIter = 25)
+      marginalApprox = "laplace", dropPerfectScores = FALSE, normalise = FALSE, verbose = 0,
+      control = irtControl(maxIter = 25))
     fit_a <- do.call(fitIRT, c(list(dat = d), args))
     set.seed(9)
     fit_b <- do.call(fitIRT, c(list(dat = d[sample(.N)]), args))

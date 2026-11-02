@@ -64,7 +64,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s <- simIRT(Nsubs = 600, Nitems = 8, AMean = 1.2, ASD = .3, BSD = 1,
       logitCMean = -2, logitCSD = .5, logitDMean = 2, logitDSD = .5)
     f <- suppressWarnings(fitIRT(s$dat, pl = 4, marginalApprox = "laplace", cores = 1,
-      ebayes = FALSE, keepInternals = TRUE, laplaceKeepCovariance = TRUE))
+      ebayes = FALSE, keepInternals = TRUE, control = irtControl(keepCovariance = TRUE)))
     chk <- fd_info_check(f)
     expect_setequal(chk$active, c("B", "A", "C", "D"))
     expect_lt(chk$worst, 1e-5)
@@ -77,8 +77,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20, logitCSD = 0, personPreds = X,
       AbilityPredEffects = matrix(c(.8, -.6), 1))
     f <- suppressWarnings(fitIRT(s$dat, pl = 2, marginalApprox = "laplace", cores = 1,
-      ebayes = FALSE, keepInternals = TRUE, laplaceKeepCovariance = TRUE,
-      personPreds = c("V1", "V2")))
+      ebayes = FALSE, keepInternals = TRUE, personPreds = c("V1", "V2"),
+      control = irtControl(keepCovariance = TRUE)))
     chk <- fd_info_check(f)
     expect_true("A" %in% chk$active)
     expect_lt(chk$worst, 1e-5)

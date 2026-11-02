@@ -22,8 +22,8 @@
 
     wdat <- data.frame(dcast(data.table(dat$dat),formula = 'id ~ Item',value.var='score')[,-1])
 
-    fit <- fitIRT(dat$dat,cores=1,pl=1,plot=F,verbose=0,priors=T,
-      normalise = T,ebayes = T,ebayesmultiplier = m)
+    fit <- fitIRT(dat$dat, cores=1, pl=1, plot=F, verbose=0, priors=T, normalise = T,
+      ebayes = T, control = irtControl(ebayesMultiplier = m))
 
 
     require(TAM)
@@ -62,4 +62,3 @@ LAVAAN MODEL:
     ggplot(data = of[variable %in% c('corrDiff','corrDiffTAM','pcorrDiffTAM'),],
       mapping = aes(x=ebayesmulti, y=value,colour=factor(variable),shape=factor(Nitems)))+
       geom_point()+theme_bw()
-

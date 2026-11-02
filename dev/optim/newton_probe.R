@@ -11,7 +11,7 @@ source(file.path(here, "models.R")); source(file.path(here, "scale_models.R"))
 ns <- asNamespace("bigIRT"); G <- function(nm) get(nm, ns)
 dat <- bench_data(regime, seed)
 fit <- suppressWarnings(do.call(fitIRT, c(list(dat = dat), bench_fit_args(regime),
-  list(keepInternals = TRUE, laplaceOuterIter = 2, laplaceRefine = "none"))))
+  list(keepInternals = TRUE, control = irtControl(maxIter = 2, refine = "none")))))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = FALSE)
 par <- readRDS(args[3])$par
 ev <- function(p, warm, tol = 1e-6) G("bigIRT_laplace_direct_objective")(par = p, state = d$state,

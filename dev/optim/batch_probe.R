@@ -29,8 +29,7 @@ G <- function(nm) get(nm, ns)
 dat <- bench_data(regime, seed)
 point <- function(iters){
   fa <- c(list(dat = dat), bench_fit_args(regime), list(keepInternals = TRUE,
-    laplaceOuterIter = max(iters, 2), laplaceOptimizer = "mize", laplacePolish = 0L,
-    laplacePersonTol = 1e-6))
+    control = irtControl(maxIter = max(iters, 2), optimizer = "mize", polish = 0L, personTol = 1e-6)))
   f <- suppressWarnings(do.call(fitIRT, fa))
   d <- G("bigIRT_direct_eval_from_fit")(f, keep_covariance = FALSE)
   if(iters == 0){

@@ -21,7 +21,8 @@ dimnames(L) <- list(rownames(sim$A), sort(unique(as.character(sim$dat$Scale))))
 fitv <- function(refine, nodes = NULL){
   t <- system.time(f <- (fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
     marginalApprox = "laplace", estimateAbilityCorr = K > 1, ebayes = FALSE,
-    laplaceRefine = refine, agqNodes = nodes, keepInternals = TRUE, dropPerfectScores = FALSE)))[["elapsed"]]
+    keepInternals = TRUE, dropPerfectScores = FALSE,
+    control = irtControl(refine = refine, agqNodes = nodes))))[["elapsed"]]
   f$sec <- t; f
 }
 fits <- list(laplace = fitv("none")); w <- NULL; f2 <- withCallingHandlers(fitv("laplace2"), warning = function(x){ w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") }); cat("warnings:", grep("refinement moved", w, value = TRUE), "

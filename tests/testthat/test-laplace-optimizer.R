@@ -15,7 +15,7 @@
 if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   opt_fit <- function(pl = 2, preds = FALSE, seed = 5, ns = 500, ni = 12, K = 1,
-    optimizer = "fisher", na = ni, ...){
+    optimizer = "fisher", na = ni, control = list(), ...){
     set.seed(seed)
     args <- list(Nsubs = ns, Nitems = ni, Nscales = K, AMean = 1.2, ASD = .3, BSD = 1,
       NitemsAnswered = na,
@@ -27,7 +27,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     }
     s <- do.call(simIRT, args)
     fa <- list(dat = s$dat, pl = pl, marginalApprox = "laplace", cores = 1, ebayes = FALSE,
-      keepInternals = TRUE, laplaceOptimizer = optimizer, ...)
+      keepInternals = TRUE, ...,
+      control = utils::modifyList(irtControl(optimizer = optimizer), control))
     if(preds) fa$personPreds <- c("V1", "V2")
     suppressWarnings(do.call(fitIRT, fa))
   }
@@ -263,8 +264,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     set.seed(3)
     s <- simIRT(Nsubs = 300, Nitems = 30, Nscales = 1, AMean = 1, ASD = .2, BMean = 0, BSD = .5,
       logitCMean = -20, logitCSD = 0)
-    f <- suppressWarnings(fitIRT(s$dat, pl = 2, cores = 1, ebayes = FALSE, BSD = .001,
-      invspASD = .001, dropPerfectScores = FALSE))
+    f <- suppressWarnings(fitIRT(s$dat, pl = 2, cores = 1, ebayes = FALSE,
+      dropPerfectScores = FALSE, priors = irtPriors(Bsd = .001, Asd = .001)))
     expect_equal(f$laplaceStatus$optimizer_metric, "blockdiag")
     expect_equal(f$laplaceStatus$certificate$status, "certified")
     expect_lt(f$laplaceStatus$certificate$gap, 1e-3)
@@ -280,12 +281,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s1 <- simIRT(Nsubs = 500, Nitems = 20, NitemsAnswered = 10, AMean = 1.2, ASD = .3, BSD = 1,
       logitCMean = -1.5, logitCSD = .5, itemPreds = ip, BitemPredEffects = matrix(c(.5, -.3), 1))
     f1 <- suppressWarnings(fitIRT(dat = s1$dat, pl = 3, marginalApprox = "laplace", cores = 1,
-      ebayes = FALSE, keepInternals = TRUE, BitemPreds = c("V1", "V2"), itemSpecificBetas = TRUE,
-      laplaceOuterIter = 5))
+      ebayes = FALSE, keepInternals = TRUE, BitemPreds = c("V1", "V2"),
+      itemSpecificBetas = TRUE, control = irtControl(maxIter = 5)))
     s2 <- simIRT(Nsubs = 500, Nitems = 24, Nscales = 2, NitemsAnswered = 12, AMean = 1.2, ASD = .3,
       BSD = 1, logitCMean = -20, logitCSD = 0)
     f2 <- suppressWarnings(fitIRT(dat = s2$dat, pl = 2, marginalApprox = "laplace", cores = 1,
-      ebayes = FALSE, keepInternals = TRUE, estimateAbilityCorr = TRUE, laplaceOuterIter = 5))
+      ebayes = FALSE, keepInternals = TRUE, estimateAbilityCorr = TRUE,
+      control = irtControl(maxIter = 5)))
     for(f in list(f1, f2)){
       d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
       gfun <- function(p) -bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
@@ -314,7 +316,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s2 <- simIRT(Nsubs = 400, Nitems = 24, Nscales = 2, NitemsAnswered = 12, AMean = 1.2, ASD = .3,
       BSD = 1, logitCMean = -20, logitCSD = 0)
     f2 <- suppressWarnings(fitIRT(dat = s2$dat, pl = 2, marginalApprox = "laplace", cores = 1,
-      ebayes = FALSE, keepInternals = TRUE, estimateAbilityCorr = TRUE, laplaceOuterIter = 5))
+      ebayes = FALSE, keepInternals = TRUE, estimateAbilityCorr = TRUE,
+      control = irtControl(maxIter = 5)))
     f1 <- opt_fit(pl = 3, preds = TRUE, ns = 400, ni = 16, na = 10, estMeans = c("A", "ability"))
     for(f in list(f1, f2)){
       d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
@@ -402,7 +405,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ## to be a silent no-op whatever laplacePolish was set to. A nonzero,
     ## explicitly requested value should now fail loudly by name instead.
     expect_error(
-      opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", laplacePolish = 4L),
+      opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", control = irtControl(polish = 4L)),
       "fisher"
     )
     ## The default (NA) resolves to the optimiser's own choice, silently:
@@ -413,7 +416,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_gt(f_mize$laplaceStatus$polish_steps, 0L)
     ## An explicit 0 is always allowed, on either optimiser -- it asks for no
     ## polish, which fisher already gives it.
-    f0 <- opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", laplacePolish = 0L)
+    f0 <- opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", control = irtControl(polish = 0L))
     expect_identical(f0$laplaceStatus$polish_steps, 0L)
   })
 

@@ -143,7 +143,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
                  BSD = 1, logitCMean = -1.5, logitCSD = .5)
     tp <- s3$itemPars
     anc <- data.frame(Item = tp$Item[1:3], A = NA_real_, B = tp$B[1:3], C = NA_real_)
-    fx <- info_fixture(s3$dat, pl = 3, itemDat = anc, laplaceRefine = "none")
+    fx <- info_fixture(s3$dat, pl = 3, itemDat = anc, control = irtControl(refine = "none"))
     expect_equal(fx$d$sdat$NfixedB, 3L)
     ii <- itemInformation(fx$f, method = "profile")
     expect_equal(ii$active, c("B", "A", "C"))

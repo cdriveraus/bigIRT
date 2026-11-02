@@ -8,7 +8,7 @@ source(file.path(here, "models.R")); source(file.path(here, "scale_models.R"))
 ns <- asNamespace("bigIRT"); G <- function(nm) get(nm, ns)
 dat <- bench_data(regime, seed)
 fit <- suppressWarnings(do.call(fitIRT, c(list(dat = dat), modifyList(bench_fit_args(regime),
-  list(cores = cores, keepInternals = TRUE, laplaceRefine = "none")))))
+  list(cores = cores, keepInternals = TRUE, control = irtControl(refine = "none"))))))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = FALSE, cores = cores)
 RcppParallel::setThreadOptions(numThreads = cores)
 ev <- d$eval; L <- d$layout; n <- length(d$par); N <- d$sdat$Nsubs

@@ -13,8 +13,8 @@ G <- function(nm) get(nm, ns)
 tm <- function(label, expr){ t0 <- proc.time()[["elapsed"]]; v <- force(expr)
   cat(sprintf("  %-28s %7.2f s\n", label, proc.time()[["elapsed"]] - t0)); invisible(v) }
 dat <- bench_data(regime, seed)
-fa <- c(list(dat = dat), bench_fit_args(regime), list(keepInternals = TRUE, laplaceOuterIter = 2,
-  laplaceOptimizer = "mize", laplacePolish = 0L))
+fa <- c(list(dat = dat), bench_fit_args(regime), list(keepInternals = TRUE,
+  control = irtControl(maxIter = 2, optimizer = "mize", polish = 0L)))
 fit <- suppressWarnings(do.call(fitIRT, fa))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = FALSE)
 cat(sprintf("%s: n = %d, rows = %d\n", regime, length(d$par), nrow(dat)))
