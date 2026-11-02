@@ -25,8 +25,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d$dif_g <- d$g * (d$Item %in% 1:2)
     d
   }
-  fit_q <- function(d, ...) suppressWarnings(fitIRT(d, cores = 1, verbose = 0, laplaceCertify = FALSE,
-    normalise = FALSE, laplaceRefine = "none", ...))
+  fit_q <- function(d, ...) suppressWarnings(fitIRT(d, cores = 1, verbose = 0,
+    normalise = FALSE, ..., control = irtControl(certify = FALSE, refine = "none")))
 
   test_that("a fit started from its own estimates stays at its optimum, in far fewer evaluations", {
     skip_on_cran()
@@ -73,7 +73,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     set.seed(3)
     d <- data.frame(id = rep(1:400, each = 10), Item = rep(1:10, 400), Scale = 1,
       score = stats::rbinom(4000, 1, .5))
-    a <- list(dat = d, pl = 2, cores = 1, verbose = 0, laplaceCertify = FALSE, laplaceRefine = "none")
+    a <- list(dat = d, pl = 2, cores = 1, verbose = 0,
+      control = irtControl(certify = FALSE, refine = "none"))
     f0 <- suppressWarnings(do.call(fitIRT, a))
     f1 <- suppressWarnings(do.call(fitIRT, c(a, list(startFrom = f0))))
     expect_lt(as.numeric(utils::object.size(f1$call)), 1e5)

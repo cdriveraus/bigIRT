@@ -15,9 +15,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   ## The joint-MAP objective at a perturbed point, as the optimiser sees it.
   map_evaluator <- function(dat, args = list(), seed = 1, jitter_par = 0.3){
-    f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, cores = 1, priors = TRUE,
-      dropPerfectScores = FALSE, marginalApprox = "map", laplaceOuterIter = 2,
-      laplaceCertify = FALSE, keepInternals = TRUE), args)))
+    f <- suppressWarnings(do.call(fitIRT, utils::modifyList(list(dat = dat, cores = 1, priors = TRUE,
+      dropPerfectScores = FALSE, marginalApprox = "map", keepInternals = TRUE,
+      control = irtControl(maxIter = 2, certify = FALSE)), args)))
     sdat <- f$internals$sdat
     st <- B$bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- B$bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -77,7 +77,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d4 <- s4$dat
     d4[, x1 := stats::rnorm(.N)]; d4[, x2 := stats::rnorm(1), by = id]; d4[, ip := stats::rnorm(1), by = Item]
     out$covariates <- map_evaluator(d4, list(pl = 2, personPreds = c("x1", "x2"),
-      AitemPreds = "ip", BitemPreds = "ip", estMeans = c("ability", "A"), betaScale = 2))
+      AitemPreds = "ip", BitemPreds = "ip", estMeans = c("ability", "A"),
+      priors = irtPriors(betaSD = 2)))
     ## Item-specific covariate effects on C, with items and persons partly fixed.
     s5 <- simIRT(Nsubs = 150, Nitems = 15, Nscales = 1, NitemsAnswered = 12, AMean = 1.2,
       ASD = .3, BMean = 0, BSD = 1, logitCMean = -1.5, logitCSD = .3)
@@ -102,7 +103,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     L6[items6[1:3], ] <- NA
     out$item_specific <- map_evaluator(d6, list(pl = 4, loadings = L6, signedLoadings = "cross",
       AitemPreds = "v", BitemPreds = c("v", "w"), CitemPreds = "w", DitemPreds = "v",
-      itemSpecificBetas = TRUE, betaScale = 2), jitter_par = 0.15)
+      itemSpecificBetas = TRUE, priors = irtPriors(betaSD = 2)), jitter_par = 0.15)
     out
   }
   cases <- map_cases()
@@ -223,8 +224,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     train <- sample(nrow(d), round(.9 * nrow(d)))
     args <- list(dat = d, pl = 3, cores = 1, loadings = L, signedLoadings = "cross",
       personPreds = "x", BitemPreds = "ip", AbilityCorr = matrix(c(1, .3, .3, 1), 2),
-      trainingRows = train, dropPerfectScores = FALSE, laplaceKeepCovariance = TRUE,
-      laplaceRefine = "none")
+      trainingRows = train, dropPerfectScores = FALSE,
+      control = irtControl(keepCovariance = TRUE, refine = "none"))
     fl <- suppressWarnings(do.call(fitIRT, c(args, list(marginalApprox = "laplace"))))
     fm <- suppressWarnings(do.call(fitIRT, c(args, list(marginalApprox = "map"))))
     expect_identical(fm$backend, "map")
@@ -254,8 +255,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d <- s$dat; d[, x := stats::rnorm(1), by = id]
     train <- sample(nrow(d), round(.9 * nrow(d)))
     fit <- fitIRT(d, pl = 2, cores = 1, marginalApprox = "map", personPreds = "x",
-      trainingRows = train, keepInternals = TRUE, laplaceKeepCovariance = TRUE,
-      dropPerfectScores = FALSE)
+      trainingRows = train, keepInternals = TRUE, dropPerfectScores = FALSE,
+      control = irtControl(keepCovariance = TRUE))
     expect_output(print(fit), "joint MAP")
     expect_output(print(summary(fit)), "joint MAP")
     for(m in c("exact", "profile", "hessian")){
@@ -287,13 +288,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("old arguments keep working, and unknown ones are refused", {
     set.seed(61)
     s <- simIRT(Nsubs = 60, Nitems = 8, Nscales = 1, NitemsAnswered = 8)
-    args <- list(dat = s$dat, pl = 1, marginalApprox = "map", laplaceCertify = FALSE,
-      dropPerfectScores = FALSE)
+    args <- list(dat = s$dat, pl = 1, marginalApprox = "map", dropPerfectScores = FALSE,
+      control = irtControl(certify = FALSE))
     ## Never changed a result: accepted in silence ("none" too, the old name).
     expect_no_warning(f <- do.call(fitIRT, c(args, list(plot = FALSE, noptimsteps = 3))))
     expect_identical(f$backend, "map")
     ## Configured the Stan path: accepted, and said to be ignored.
-    expect_warning(do.call(fitIRT, c(args, list(iter = 10))), "laplaceOuterIter")
+    expect_warning(do.call(fitIRT, c(args, list(iter = 10))), "maxIter")
     ## Anything else is a mistake, and an error rather than a silent no-op.
     expect_error(do.call(fitIRT, c(args, list(laplaceTolerance = 1e-3))),
       "unused argument: laplaceTolerance")

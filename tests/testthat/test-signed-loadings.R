@@ -53,11 +53,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   ## the direct objective at a point away from the start where the signed
   ## loadings are set to values of both signs.
   signed_evaluator <- function(ss, pl, signed = "cross") {
-    f <- suppressWarnings(fitIRT(ss$sim$dat, pl = pl, cores = 1, priors = TRUE,
-      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0,
-      keepInternals = TRUE, laplaceRefine = "none", laplaceCertify = FALSE,
-      loadings = ss$L, signedLoadings = signed))
+    f <- suppressWarnings(fitIRT(ss$sim$dat, pl = pl, cores = 1, priors = TRUE, ebayes = FALSE,
+      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
+      keepInternals = TRUE, loadings = ss$L, signedLoadings = signed,
+      control = irtControl(maxIter = 2, refine = "none", certify = FALSE)))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -133,11 +132,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ip <- matrix(stats::rnorm(nrow(ss$A)), ncol = 1)
     dt <- data.table::as.data.table(ss$sim$dat)
     dt$V1 <- ip[as.integer(as.character(dt$Item)), 1]
-    f <- suppressWarnings(fitIRT(dt, pl = 3, cores = 1, priors = TRUE, ebayes = FALSE,
-      dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
-      laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE, laplaceRefine = "none",
-      laplaceCertify = FALSE, loadings = ss$L, signedLoadings = "cross",
-      AitemPreds = "V1", betaScale = 2))
+    f <- suppressWarnings(fitIRT(dt, pl = 3, cores = 1, priors = irtPriors(betaSD = 2),
+      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
+      verbose = 0, keepInternals = TRUE, loadings = ss$L, signedLoadings = "cross",
+      AitemPreds = "V1", control = irtControl(maxIter = 2, refine = "none", certify = FALSE)))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -214,7 +212,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ss <- signed_sim(7402, 2L, 3L, Np = 400)
     f <- suppressWarnings(fitIRT(ss$sim$dat, pl = 3, marginalApprox = "laplace", cores = 1,
       ebayes = FALSE, keepInternals = TRUE, loadings = ss$L, signedLoadings = "cross",
-      laplaceCertify = FALSE))
+      control = irtControl(certify = FALSE)))
     d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     sgn <- bigIRT:::bigIRT_laplace_signed_A(d$sdat) == 1L
     expect_true(any(d$state$invspApars[sgn] < -0.2))
@@ -460,7 +458,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     dat <- ss$sim$dat; L <- ss$L
     ## Both estimators take signed loadings ("none" is the former name of "map").
     fm <- suppressWarnings(fitIRT(dat, pl = 2, loadings = L, signedLoadings = "cross",
-      marginalApprox = "map", laplaceOuterIter = 3, laplaceCertify = FALSE))
+      marginalApprox = "map", control = irtControl(maxIter = 3, certify = FALSE)))
     expect_identical(fm$backend, "map")
     expect_false(is.null(fm$prepared$signedA))
     expect_error(fitIRT(dat, pl = 1, marginalApprox = "laplace", signedLoadings = "cross"),
@@ -478,13 +476,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     Sc <- is.na(L); Sc[cbind(seq_len(nrow(L)), ss$prim)] <- FALSE
     perm <- rev(seq_len(nrow(Sc)))
     fa <- fitIRT(dat, pl = 2, cores = 1, marginalApprox = "laplace", loadings = L,
-      signedLoadings = Sc[perm, ], laplaceCertify = FALSE)
+      signedLoadings = Sc[perm, ], control = irtControl(certify = FALSE))
     fb <- fitIRT(dat, pl = 2, cores = 1, marginalApprox = "laplace", loadings = L,
-      signedLoadings = "cross", laplaceCertify = FALSE)
+      signedLoadings = "cross", control = irtControl(certify = FALSE))
     expect_identical(fa$prepared$signedA, fb$prepared$signedA)
     expect_identical(fa$itemPars, fb$itemPars)
     ## "cross" with the default one-hot loadings has nothing to sign, and says so.
     expect_warning(fitIRT(dat, pl = 2, cores = 1, marginalApprox = "laplace",
-      signedLoadings = "cross", laplaceCertify = FALSE), "no free cross-loadings")
+      signedLoadings = "cross", control = irtControl(certify = FALSE)), "no free cross-loadings")
   })
 }

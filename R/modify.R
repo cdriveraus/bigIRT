@@ -982,7 +982,7 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
 #' @param seed For the holdout split.
 #' @param cores Threads.
 #' @param verbose Print progress.
-#' @param fitArgs Further [fitIRT()] arguments (default `laplaceRefine = "agq"`).
+#' @param fitArgs Further [fitIRT()] arguments (default `irtControl(refine = "agq")`).
 #'   Leave `dropPerfectScores` at its default (FALSE): dropping all-correct
 #'   persons biases the upper-asymptote screen (null size 15 per cent on a
 #'   simulated adaptive bank, against 5 with them kept).
@@ -1041,7 +1041,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   itemSets = character(), dif = c("B", "A"), difCovariates = NULL, asymptotes = c("lower", "upper"),
   holdout = 0.2, alpha = 0.05, minEffect = 0.03, minAsymptote = 0.05, minGroupSD = 0.3,
   minZ = stats::qnorm(.95), minGain = 0, nsimDim = 19L, maxRounds = 3L, maxGroups = 2L, seed = 1L, cores = 1L,
-  verbose = TRUE, fitArgs = list(laplaceRefine = "agq"), checkpoint = NULL,
+  verbose = TRUE, fitArgs = list(control = irtControl(refine = "agq")), checkpoint = NULL,
   difImpact = TRUE, asymptotePooled = TRUE, partitions = TRUE,
   order = c("ability", "dimensions", "asymptotes", "dif"), commonEffects = TRUE, abilityTerms = list(),
   combineBydim = TRUE, gateCluster = NULL){
@@ -1077,7 +1077,8 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   ho <- local({ bigIRT_local_seed(seed)
     sample(persons, round(holdout * length(persons))) })
   train <- which(!dat[[id]] %in% ho)
-  fa <- utils::modifyList(list(cores = cores, verbose = 0, laplaceCertify = FALSE), fitArgs)
+  ## (modifyList merges the two control lists: irtControl() keeps only what is set.)
+  fa <- utils::modifyList(list(cores = cores, verbose = 0, control = irtControl(certify = FALSE)), fitArgs)
   base <- list(score = score, id = id, item = item, scale = scale, pl = as.integer(pl), fitArgs = fa,
     commonEffects = isTRUE(commonEffects), abilityTerms = abilityTerms)
   ## A batch is the current model with terms added, so it starts from the

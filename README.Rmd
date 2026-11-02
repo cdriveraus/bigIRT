@@ -78,7 +78,7 @@ tm <- system.time(
     marginalApprox = "laplace",   # the default since 0.1.9
     trainingRows = train,
     keepInternals = TRUE,         # keep what standard errors need
-    laplaceDiagnostics = TRUE,    # keep the optimiser trace for plotting
+    control = irtControl(diagnostics = TRUE),  # keep the optimiser trace
     cores = 2, dropPerfectScores = FALSE, normalise = FALSE,
     verbose = 0)
 )
@@ -166,8 +166,8 @@ the internal person-sorted order. `fit$pars$originalRow` maps between the two.
 | `ebayes` | `TRUE` estimates the prior hyperparameters from the data. Default `FALSE` since 0.1.9: on 3PL/4PL data it ruined interval coverage |
 | `dropPerfectScores` | Drops people and items all right or all wrong in the training rows before fitting |
 | `keepInternals` | Needed by `itemInformation()` and the tidiers |
-| `laplaceDiagnostics` | Keeps the optimiser trace for `plot(fit, "convergence")` |
-| `laplaceKeepCovariance` | Keeps full person posterior covariances. Needed by `looIRT()`. Large |
+| `priors` | `TRUE`, `FALSE`, or `irtPriors(...)` to change some of the priors |
+| `control` | `irtControl(...)`: how the fit is computed -- `refine`, `certify`, `maxIter`, `tol`, `keepCovariance` (needed by `looIRT()`; large), `diagnostics` (the optimiser trace for `plot(fit, "convergence")`), and the empirical-Bayes settings |
 
 ## Diagnostics and plots
 
@@ -252,7 +252,7 @@ unlist(heldoutMetrics(fit))
 
 `IRTic()` gives AIC and BIC with the person parameters correctly not counted,
 and `looIRT()` runs PSIS-LOO over draws from the person posteriors (refit with
-`laplaceKeepCovariance = TRUE` first).
+`control = irtControl(keepCovariance = TRUE)` first).
 
 ```{r ic}
 IRTic(fit)

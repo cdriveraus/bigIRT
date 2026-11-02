@@ -16,9 +16,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   agq_evaluator <- function(sim, pl, fit_args = list(), ecorr = FALSE) {
     ## Two iterations only, to get the prepared data; the fit itself is unused.
-    f <- suppressWarnings(do.call(fitIRT, c(list(dat = sim$dat, pl = pl, cores = 1,
+    f <- suppressWarnings(do.call(fitIRT, utils::modifyList(list(dat = sim$dat, pl = pl, cores = 1,
       priors = TRUE, ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE), fit_args)))
+      marginalApprox = "laplace", verbose = 0, keepInternals = TRUE,
+      control = irtControl(maxIter = 2)), fit_args)))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = "normalized_chol")
@@ -90,7 +91,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitDMean = 2, logitDSD = .3, itemPreds = ip, BitemPredEffects = matrix(c(.6, -.4), 1, 2))
     for(pl in 3:4) {
       d <- agq_evaluator(sim, pl = pl, list(BitemPreds = c("V1", "V2"),
-        itemSpecificBetas = FALSE, betaScale = 2))
+        itemSpecificBetas = FALSE, priors = irtPriors(betaSD = 2)))
       f <- fixed_agq(d, 9L)
       L <- d$layout
       for(b in c("A", "B", "C", "D")) if(length(L[[b]]))
@@ -110,8 +111,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -1.5, logitCSD = .3,
       personPreds = matrix(stats::rnorm(Np * 2), Np, 2),
       AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
-    d <- agq_evaluator(sim, pl = 3, list(personPreds = c("V1", "V2"), betaScale = 2,
-      estMeans = c("Ability", "A", "C")), ecorr = TRUE)
+    d <- agq_evaluator(sim, pl = 3, list(personPreds = c("V1", "V2"),
+      estMeans = c("Ability", "A", "C"), priors = irtPriors(betaSD = 2)), ecorr = TRUE)
     L <- d$layout
     expect_gt(length(L$ability_beta), 0L)
     expect_gt(length(L$ability_mean), 0L)
@@ -236,7 +237,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("auto refines a four-dimensional 3PL by the pairwise rule, reproducibly", {
     sim <- pair_sim(5107, Np = 250)
     f <- suppressWarnings(fitIRT(sim$dat, pl = 3, cores = 1, estimateAbilityCorr = TRUE,
-      ebayes = FALSE, marginalApprox = "laplace", keepInternals = TRUE, verbose = 0, dropPerfectScores = FALSE, agqNodes = 3L))
+      ebayes = FALSE, marginalApprox = "laplace", keepInternals = TRUE, verbose = 0,
+      dropPerfectScores = FALSE, control = irtControl(agqNodes = 3L)))
     st <- f$laplaceStatus
     expect_identical(st$marginal, "agq")
     expect_true(isTRUE(st$agq_rule$pairs))

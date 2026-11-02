@@ -36,8 +36,8 @@ for(nm in c("bigIRT_laplace_metric_solver")){
 for(refine in c("none", "laplace2")){
   tm$rows <- list()
   t <- system.time(fit <- suppressWarnings(fitIRT(sim$dat, pl = pl, cores = cores, loadings = L,
-    marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE, laplaceRefine = refine,
-    dropPerfectScores = FALSE)))[["elapsed"]]
+    marginalApprox = "laplace", estimateAbilityCorr = TRUE, ebayes = FALSE,
+    dropPerfectScores = FALSE, control = irtControl(refine = refine))))[["elapsed"]]
   x <- rbindlist(tm$rows)
   ## metric time includes the objective evaluations it makes; separate them.
   cat(sprintf("refine %-4s total %.1f s | objective evals %d, %.1f s (person %.1f, item/agq %.1f) | metric builds %d, %.1f s incl. evals | other %.1f s\n",

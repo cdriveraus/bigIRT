@@ -57,10 +57,10 @@ impact is a step that a linear term would not capture.
 Bz <- splines::ns(z, df = 3)
 dat[c("z1", "z2", "z3")] <- Bz[dat$id, ]
 fit <- fitIRT(dat, pl = 2, personPreds = c("z1", "z2", "z3"),
-  laplaceRefine = "agq", cores = 2, verbose = 0)
+  control = irtControl(refine = "agq"), cores = 2, verbose = 0)
 ```
 
-`laplaceRefine = "agq"` finishes the fit on the quadrature marginal, the
+`irtControl(refine = "agq")` finishes the fit on the quadrature marginal, the
 same one the score contributions are computed from, so their sums vanish at
 the estimates. It matters most when each person answers few items.
 
@@ -119,7 +119,7 @@ the item parameters held, and the scores are recomputed under that model
 before testing. Here the fit leaves `z` out entirely.
 
 ```{r adjust}
-fit0 <- fitIRT(dat, pl = 2, laplaceRefine = "agq", cores = 2, verbose = 0)
+fit0 <- fitIRT(dat, pl = 2, control = irtControl(refine = "agq"), cores = 2, verbose = 0)
 plain <- suppressWarnings(scoreTest(fit0, cov, parameters = "B", adjust = "none"))
 adjusted <- scoreTest(fit0, cov, parameters = "B")
 flag <- function(t) sort(as.integer(t$tests$item[t$tests$p_fdr < .05]))

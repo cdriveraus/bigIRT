@@ -17,8 +17,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   score_case <- function(dat, pl, args = list(), nodes = 5L){
     f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, pl = pl, cores = 1,
-      dropPerfectScores = FALSE, laplaceOuterIter = 3, laplaceCertify = FALSE,
-      laplaceRefine = "none", verbose = 0), args)))
+      dropPerfectScores = FALSE, verbose = 0,
+      control = irtControl(maxIter = 3, certify = FALSE, refine = "none")), args)))
     st <- bigIRT:::bigIRT_score_setup(f, cores = 1L)
     rule <- bigIRT:::bigIRT_score_rule(f, st$K, nodes = nodes)
     slots <- bigIRT:::bigIRT_score_free_slots(st$sdat)
@@ -163,7 +163,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     set.seed(14)
     sim <- simIRT(Nsubs = 120, Nitems = 10, Nscales = 1, AMean = 1, ASD = .3,
       BMean = 0, BSD = 1, logitCMean = -10, logitCSD = 0)
-    f <- suppressWarnings(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0, laplaceCertify = FALSE))
+    f <- suppressWarnings(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
+      control = irtControl(certify = FALSE)))
     sc1 <- scoreContributions(f, nodes = 1L)
     R <- sc1$rows
     th <- unname(f$personPosterior$mode[R$person, 1])
@@ -180,8 +181,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     set.seed(15)
     sim <- simIRT(Nsubs = 150, Nitems = 10, Nscales = 1, AMean = 1, ASD = .3,
       BMean = 0, BSD = 1, logitCMean = -10, logitCSD = 0, AbilitySD = 2, AbilityMean = 1)
-    f <- suppressWarnings(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = TRUE))
+    f <- suppressWarnings(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0, normalise = TRUE,
+      control = irtControl(certify = FALSE)))
     expect_error(scoreContributions(f), "normalise")
   })
 }
@@ -204,8 +205,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d <- data.table::data.table(id = rep(seq_len(N), J), Item = rep(seq_len(J), each = N), Scale = 1L,
       score = stats::rbinom(N * J, 1, P))
     d[, `:=`(zz = z[id], x = x[id])]
-    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("zz", "x"), estMeans = c("ability", "A"),
-      laplaceRefine = "agq", cores = 1, verbose = 0, laplaceCertify = FALSE, laplaceTol = 1e-9))
+    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("zz", "x"),
+      estMeans = c("ability", "A"), cores = 1, verbose = 0,
+      control = irtControl(refine = "agq", certify = FALSE, tol = 1e-9)))
     st <- bigIRT:::bigIRT_score_setup(f)
     rule <- bigIRT:::bigIRT_score_rule(f, 1L)
     st0 <- st
@@ -232,8 +234,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     P <- stats::plogis(matrix(a, N, J, byrow = TRUE) * (stats::rnorm(N) + (z > .5)) - B)
     d <- data.frame(id = rep(1:N, J), Item = rep(1:J, each = N), Scale = 1, score = stats::rbinom(N * J, 1, P))
     Bz <- splines::ns(z, df = 3); d[c("z1", "z2", "z3")] <- Bz[d$id, ]
-    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("z1", "z2", "z3"), laplaceRefine = "agq",
-      cores = 1, verbose = 0, laplaceCertify = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("z1", "z2", "z3"), cores = 1,
+      verbose = 0, control = irtControl(refine = "agq", certify = FALSE)))
     cv <- data.frame(id = rownames(f$pars$Ability)); cv$z <- z[as.integer(cv$id)]
     t0 <- scoreTest(f, cv, parameters = "B")
     t1 <- scoreTest(f, cv, parameters = "B", purify = TRUE)
@@ -360,7 +362,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     }))
     d[, agec := age - 10]
     f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = "agec", estMeans = c("ability", "A"),
-      laplaceRefine = "agq", cores = 1, verbose = 0, laplaceCertify = FALSE, laplaceTol = 1e-9))
+      cores = 1, verbose = 0, control = irtControl(refine = "agq", certify = FALSE, tol = 1e-9)))
     st <- bigIRT:::bigIRT_score_setup(f)
     expect_true(any(bigIRT:::bigIRT_laplace_person_pred_varies(st$args$person_pred, st$args$id)))
     rule <- bigIRT:::bigIRT_score_rule(f, 1L)
@@ -391,8 +393,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     P <- stats::plogis(matrix(a, N, J, byrow = TRUE) * th - matrix(b, N, J, byrow = TRUE))
     d <- data.frame(id = rep(1:N, J), Item = rep(1:J, each = N), Scale = 1,
       score = stats::rbinom(N * J, 1, P))
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0,
+      control = irtControl(refine = "agq", certify = FALSE)))
     cv <- data.frame(id = rownames(f0$pars$Ability)); cv$z <- z[as.integer(cv$id)]
     t_none <- suppressWarnings(scoreTest(f0, cv, parameters = "B", adjust = "none"))$tests
     r_adj <- scoreTest(f0, cv, parameters = "B"); t_adj <- r_adj$tests
@@ -414,8 +416,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     Bp <- splines::ns(zp, df = 3); Bp <- sweep(Bp, 2, colMeans(Bp))
     gap_adj <- diff(tapply(as.numeric(Bp %*% sc$ability_beta[1, ]), zp > .5, mean)) / sc$ability_sd[1]
     d[c("b1", "b2", "b3")] <- Bp[match(d$id, as.integer(cv$id)), ]
-    f1 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("b1", "b2", "b3"), laplaceRefine = "agq",
-      cores = 1, verbose = 0, laplaceCertify = FALSE))
+    f1 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("b1", "b2", "b3"), cores = 1,
+      verbose = 0, control = irtControl(refine = "agq", certify = FALSE)))
     gap_fit <- diff(tapply(as.numeric(Bp %*% f1$pars$Abilitybeta[1, ]), zp > .5, mean))
     expect_lt(abs(gap_adj - gap_fit), .05)
     ## 1 SD of impact on a step is a quarter of the total variance the fit
@@ -454,8 +456,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     y <- stats::rbinom(N * per, 1, stats::plogis(a[jj] * (th[ii] + .3 * ctx) - b[jj]))
     d <- data.frame(id = ii, Item = jj, Scale = 1, score = y, ctx = ctx)
     d$ctx_bar <- stats::ave(ctx, ii); d$ctx_dev <- ctx - d$ctx_bar
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("ctx_bar", "ctx_dev"), laplaceRefine = "agq",
-      cores = 1, verbose = 0, laplaceCertify = FALSE, dropPerfectScores = FALSE))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("ctx_bar", "ctx_dev"), cores = 1,
+      verbose = 0, dropPerfectScores = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     cv <- data.frame(id = rownames(f0$pars$Ability)); cv$z <- factor(z[as.integer(cv$id)])
     rf <- scoreTest(f0, cv, parameters = "B")
     ru <- scoreTest(f0, cv, parameters = "B", adjustMethod = "full")
@@ -482,8 +485,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ii <- rep(seq_len(N), each = per)
     d <- data.frame(id = ii, Item = jj, Scale = 1,
       score = stats::rbinom(N * per, 1, stats::plogis(a[jj] * th[ii] - b[jj])))
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, dropPerfectScores = FALSE))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, dropPerfectScores = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     sc <- scoreContributions(f0)
     B <- bigIRT:::bigIRT_score_adjust_basis(z[as.integer(sc$person_labels)], "person", sc, 3L, "z")
     st <- bigIRT:::bigIRT_score_setup(f0, cores = 1L, add_preds = B)
@@ -513,8 +516,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     vt <- stats::rnorm(N * per, 3 - .6 * y + .3 * th[ii], .7)
     d <- data.frame(id = ii, Item = jj, Scale = 1, score = y, ctx = ctx)
     d$ctx_bar <- stats::ave(ctx, ii); d$ctx_dev <- ctx - d$ctx_bar
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("ctx_bar", "ctx_dev"), laplaceRefine = "agq",
-      cores = 1, verbose = 0, laplaceCertify = FALSE, dropPerfectScores = FALSE))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("ctx_bar", "ctx_dev"), cores = 1,
+      verbose = 0, dropPerfectScores = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     sc <- scoreContributions(f0)
     cvv <- bigIRT:::bigIRT_score_covariates(sc, data.frame(vt = vt), "auto")
     B <- bigIRT:::bigIRT_score_adjust_basis(cvv$values$vt, cvv$level, sc, 3L, "vt")
@@ -542,8 +546,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     P <- stats::plogis(matrix(a, N, J, byrow = TRUE) * th - matrix(b, N, J, byrow = TRUE))
     d <- data.frame(id = rep(1:N, J), Item = rep(1:J, each = N), Scale = 1,
       score = stats::rbinom(N * J, 1, P))
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0,
+      control = irtControl(refine = "agq", certify = FALSE)))
     cv <- data.frame(id = rownames(f0$pars$Ability)); cv$z <- factor(z[as.integer(cv$id)])
     ra <- scoreTest(f0, cv, parameters = "B")$adjustment
     expect_lt(ra$ability_sd[1], .7)
@@ -568,8 +572,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     eta0 <- a[jj] * th[ii] - b[jj]
     d <- data.frame(id = ii, Item = jj, Scale = 1, g = g[ii],
       score = stats::rbinom(N * J, 1, stats::plogis(eta0 + shift[jj] * g[ii])))
-    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = "g", laplaceRefine = "agq", cores = 1,
-      verbose = 0, laplaceCertify = FALSE, dropPerfectScores = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = "g", cores = 1, verbose = 0,
+      dropPerfectScores = FALSE, control = irtControl(refine = "agq", certify = FALSE)))
     cv <- data.frame(id = rownames(f$pars$Ability)); cv$g <- factor(g[as.integer(cv$id)])
     r0 <- scoreTest(f, cv, parameters = "B")
     expect_null(r0$dtf); expect_identical(nrow(r0$effects), as.integer(J))
@@ -607,7 +611,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     th <- stats::rnorm(N); a <- stats::runif(J, .8, 1.6); b <- stats::rnorm(J)
     ii <- rep(seq_len(N), J); jj <- rep(seq_len(J), each = N)
     d <- data.frame(id = ii, Item = jj, Scale = 1, score = stats::rbinom(N * J, 1, stats::plogis(a[jj] * th[ii] - b[jj])))
-    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, laplaceCertify = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0,
+      control = irtControl(certify = FALSE)))
     sc <- scoreContributions(f)
     E <- sandwich::estfun(sc)
     expect_identical(dim(E), c(nrow(sc$persons), sum(sc$item_free)))

@@ -20,7 +20,8 @@ test_that("post-fit impact follows the fit's sharing pattern and matches a refit
   d <- data.table::CJ(id = seq_len(N), Item = seq_len(J))
   d[, `:=`(g = g[id], z = z[id], Scale = 1L)]
   d[, score := rbinom(.N, 1, plogis(a[Item] * th[id] - b[Item] + tl[Item] * u[id] + (Item <= 2) * .6 * g[id]))]
-  fa <- list(cores = 1, verbose = 0, laplaceCertify = FALSE, laplaceRefine = "agq", dropPerfectScores = FALSE)
+  fa <- list(cores = 1, verbose = 0, dropPerfectScores = FALSE,
+    control = irtControl(certify = FALSE, refine = "agq"))
   base <- list(score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L, fitArgs = fa,
     commonEffects = TRUE, abilityTerms = list())
   spec <- function(with_g) list(personPreds = if(with_g) c("g", "z") else "z", abil = list(), impact = character(),

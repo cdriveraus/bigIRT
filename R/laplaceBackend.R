@@ -2227,8 +2227,8 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
           "The %s refinement moved the objective by %.3g nats, which no approximation error of this size can explain; ",
         "the fit reverts to the Laplace optimum. ",
         if(identical(fit$refine$approx, "laplace2"))
-          "Second-order Laplace is not reliable with free asymptotes; laplaceRefine = \"agq\" is." else
-          "Refit with more quadrature points (agqNodes, agqPoints), or laplaceRefine = \"none\"."),
+          "Second-order Laplace is not reliable with free asymptotes; control = irtControl(refine = \"agq\") is." else
+          "Refit with more quadrature points (agqNodes, agqPoints), or control = irtControl(refine = \"none\")."),
         fit$refine$approx, if(isTRUE(gain_r < 0)) -gain_r else gain_r), call. = FALSE)
       context$agq <- NULL; context$laplace2 <- FALSE; context$agq_centre <- NULL
       cache_par <- NULL; cache_eval <- NULL

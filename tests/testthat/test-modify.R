@@ -53,8 +53,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d <- sim3(9)
     G1 <- gh_rule(80); G2 <- gh_rule(40)
     for(pl in 2:3){
-      f <- suppressWarnings(fitIRT(d, pl = pl, laplaceRefine = "agq", cores = 1, verbose = 0,
-        laplaceCertify = FALSE, normalise = FALSE))
+      f <- suppressWarnings(fitIRT(d, pl = pl, cores = 1, verbose = 0, normalise = FALSE,
+        control = irtControl(refine = "agq", certify = FALSE)))
       ex <- exact_setup(f)
       S <- 1:4; soi <- integer(7); soi[S] <- 1L
       vc <- bigIRT:::bigIRT_modify_vc_scores(f, soi, nodes = 41L)[, 1]
@@ -69,8 +69,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     skip_on_cran()
     d <- sim3(9)
     G1 <- gh_rule(80)
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     ex <- exact_setup(f)
     sc <- scoreContributions(f, nodes = 41L)
     R <- sc$rows[item == 3]
@@ -96,8 +96,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     skip_on_cran()
     d <- sim3(9)
     G1 <- gh_rule(80)
-    f <- suppressWarnings(fitIRT(d, pl = 3, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     ex <- exact_setup(f)
     sc <- scoreContributions(f, nodes = 41L)
     at <- bigIRT:::bigIRT_modify_asymptotes(f, sc, sides = "upper", minN = 10L)
@@ -113,8 +113,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     expect_equal(at[item == sc$item_labels[j], z], pc$Ustar / sqrt(as.numeric(pc$V)), tolerance = 1e-3)
     ## Every item fixed.
     ip <- f$itemPars
-    f0 <- suppressWarnings(fitIRT(d, pl = 2, itemDat = data.frame(Item = ip$Item, A = ip$A, B = ip$B, C = 0),
-      cores = 1, verbose = 0, laplaceCertify = FALSE, normalise = FALSE, laplaceRefine = "agq"))
+    f0 <- suppressWarnings(fitIRT(d, pl = 2,
+      itemDat = data.frame(Item = ip$Item, A = ip$A, B = ip$B, C = 0), cores = 1, verbose = 0,
+      normalise = FALSE, control = irtControl(certify = FALSE, refine = "agq")))
     a0 <- bigIRT:::bigIRT_modify_asymptotes(f0, scoreContributions(f0), minN = 10L)
     expect_identical(nrow(a0), 14L)
     expect_true(all(a0$identified > .999))
@@ -129,8 +130,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d <- sim3(9)
     G1 <- gh_rule(80)
     for(pl in 2:3){
-      f <- suppressWarnings(fitIRT(d, pl = pl, laplaceRefine = "agq", cores = 1, verbose = 0,
-        laplaceCertify = FALSE, normalise = FALSE))
+      f <- suppressWarnings(fitIRT(d, pl = pl, cores = 1, verbose = 0, normalise = FALSE,
+        control = irtControl(refine = "agq", certify = FALSE)))
       ex <- exact_setup(f); st <- ex$st
       rule <- bigIRT:::bigIRT_score_rule(f, 1L, 41L)
       slots <- bigIRT:::bigIRT_score_free_slots(st$sdat)
@@ -156,8 +157,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ii <- rep(seq_len(N), J); jj <- rep(seq_len(J), each = N)
     eta <- a[jj] * th[ii] - b[jj] + (jj == 1L) * 1.2 * (th[ii]^2 - 1)
     d <- data.frame(id = ii, Item = jj, Scale = 1, score = stats::rbinom(N * J, 1, stats::plogis(eta)))
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     sh <- bigIRT:::bigIRT_modify_shape(f)
     expect_equal(nrow(sh), J)
     expect_lt(sh[item == "1", p], 1e-10)
@@ -168,8 +169,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("the residual-covariance product M v matches M built by integration", {
     skip_on_cran()
     d <- sim3(4); d <- d[stats::runif(nrow(d)) > .2, ]
-    f <- suppressWarnings(fitIRT(d, pl = 3, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     ex <- exact_setup(f); st <- ex$st
     rule <- bigIRT:::bigIRT_score_rule(f, 1L, 41L)
     G1 <- gh_rule(80); J <- 7
@@ -212,8 +213,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     d[, set := sub[Item]]
     d[, score := as.integer(stats::runif(.N) < stats::plogis(th[id] + u[cbind(id, set)] - b[Item]))]
     d[, `:=`(Scale = 1L, set = paste0("s", set))]
-    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, laplaceCertify = FALSE,
-      laplaceRefine = "agq", normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(certify = FALSE, refine = "agq")))
     mt <- modificationTests(f, d, itemSets = "set", dif = character(), asymptotes = character(),
       exploratory = FALSE)
     sdh <- sqrt(mt$groups$tau2)
@@ -228,8 +229,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("overlapping item sets are each tested whole", {
     skip_on_cran()
     d <- sim3(9)
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     sc <- scoreContributions(f)
     both <- bigIRT:::bigIRT_modify_groups(f, sc, list(A = as.character(1:4), B = as.character(3:6)))
     a <- bigIRT:::bigIRT_modify_groups(f, sc, list(A = as.character(1:4)))
@@ -240,8 +241,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("heldoutLogLik is the held-out persons' exact marginal log-likelihood", {
     skip_on_cran()
     d <- sim3(9)
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE, trainingRows = which(d$id > 60)))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      trainingRows = which(d$id > 60), control = irtControl(refine = "agq", certify = FALSE)))
     h <- heldoutLogLik(f, nodes = 41L)
     expect_identical(h$persons, 60L)
     ex <- exact_setup(f, rows = which(f$prepared$trainingLogical == 0))
@@ -461,8 +462,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     dif <- rep(0, J); dif[1:3] <- 1
     eta <- a[jj] * th[ii] - b[jj] + dif[jj] * rep1
     d <- data.frame(id = ii, Item = jj, Scale = 1, rep1 = rep1, score = stats::rbinom(N * J, 1, stats::plogis(eta)))
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0, laplaceCertify = FALSE,
-      normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     mt <- modificationTests(f, d, responseCovariates = "rep1", dif = "B", asymptotes = character(),
       exploratory = FALSE, cores = 1)
     x <- mt$dif[item %in% as.character(1:3)]
@@ -522,8 +523,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ii <- rep(seq_len(N), J); jj <- rep(seq_len(J), each = N)
     d <- data.frame(id = ii, Item = jj, Scale = 1,
       score = stats::rbinom(N * J, 1, stats::plogis(a[jj] * th[ii] - b[jj] + (jj %in% 11:15) * u[ii])))
-    f <- suppressWarnings(fitIRT(d, pl = 2, laplaceRefine = "agq", cores = 1, verbose = 0,
-      laplaceCertify = FALSE, normalise = FALSE))
+    f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
+      control = irtControl(refine = "agq", certify = FALSE)))
     mt <- modificationTests(f, d, dif = character(), asymptotes = character(), nsimDim = 5L)
     ge <- mt$groups[source == "eigen"]
     expect_gt(nrow(ge), 0L)

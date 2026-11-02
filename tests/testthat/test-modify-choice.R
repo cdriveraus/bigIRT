@@ -47,7 +47,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       score = stats::rbinom(N * J, 1, stats::plogis(a[jj] * th[ii] - b[jj])))
     r <- suppressWarnings(suppressMessages(improveModel(d, pl = 2, personCovariates = "g", dif = character(),
       asymptotes = character(), nsimDim = 0L, maxRounds = 1L, cores = 1, verbose = FALSE,
-      fitArgs = list(laplaceRefine = "none", laplaceOuterIter = 2L))))
+      fitArgs = list(control = irtControl(refine = "none", maxIter = 2L)))))
     expect_true(any(grepl("iteration limit", r$fit_warnings$base)))
     expect_true(any(grepl("iteration limit", r$fit_warnings$final)))
     expect_gte(nrow(r$path), 1L)

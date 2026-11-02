@@ -121,7 +121,7 @@ print.bigIRT_information <- function(x, ...){
 #' estimates are shrunk, so both are reported.
 #'
 #' @param fit A fitted object from [fitIRT()], fitted with
-#'   `laplaceKeepCovariance = TRUE`.
+#'   `control = irtControl(keepCovariance = TRUE)`.
 #'
 #' @return A data frame with one row per latent dimension.
 #'
@@ -130,7 +130,7 @@ reliability <- function(fit){
   Sig <- fit$personPosterior$covariance
   th <- as.matrix(fit$pars$Ability)
   if(is.null(Sig))
-    stop("Reliability needs the person posterior covariances. Refit with `laplaceKeepCovariance = TRUE`.")
+    stop("Reliability needs the person posterior covariances. Refit with `control = irtControl(keepCovariance = TRUE)`.")
   K <- dim(Sig)[1]
   prior_sd <- as.numeric(fit$abilityPrior$sd)
   out <- data.frame(scale = seq_len(K), mean_error_variance = NA_real_,

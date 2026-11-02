@@ -35,11 +35,10 @@ test_that("looIRT scores only the training rows, not the held-out ones", {
   set.seed(22)
   train <- sort(sample.int(nrow(dat), floor(0.8 * nrow(dat))))
 
-  fit <- fitIRT(dat = dat, score = "score", id = "id", item = "code",
-    scale = "Scale", pl = 2L, trainingRows = train,
-    marginalApprox = "laplace", priors = TRUE, normalise = FALSE,
+  fit <- fitIRT(dat = dat, score = "score", id = "id", item = "code", scale = "Scale", pl = 2L,
+    trainingRows = train, marginalApprox = "laplace", priors = TRUE, normalise = FALSE,
     dropPerfectScores = FALSE, verbose = 0L, cores = 1L,
-    laplaceKeepCovariance = TRUE)
+    control = irtControl(keepCovariance = TRUE))
 
   res <- suppressWarnings(looIRT(fit, draws = 50L, seed = 1L))
   info <- attr(res, "bigIRT")
@@ -69,11 +68,10 @@ test_that("looIRT's row ability includes the person-covariate offset", {
   p <- 1 / (1 + exp(-(a[dat$code] * (theta[dat$id] - b[dat$code]))))
   dat[, score := stats::rbinom(.N, 1L, p)]
 
-  fit <- fitIRT(dat = dat, score = "score", id = "id", item = "code",
-    scale = "Scale", pl = 2L, personPreds = "xcov",
-    marginalApprox = "laplace", priors = TRUE, normalise = FALSE,
-    dropPerfectScores = FALSE, verbose = 0L, cores = 1L,
-    laplaceKeepCovariance = TRUE, keepInternals = TRUE)
+  fit <- fitIRT(dat = dat, score = "score", id = "id", item = "code", scale = "Scale", pl = 2L,
+    personPreds = "xcov", marginalApprox = "laplace", priors = TRUE, normalise = FALSE,
+    dropPerfectScores = FALSE, verbose = 0L, cores = 1L, keepInternals = TRUE,
+    control = irtControl(keepCovariance = TRUE))
 
   expect_gt(abs(as.numeric(fit$pars$Abilitybeta)[1]), 0.3)
 

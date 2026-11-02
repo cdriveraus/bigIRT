@@ -92,9 +92,9 @@ person_sds <- function(f) {
 }
 
 fit_pl <- function(d, pl) {
-  fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale",
-         pl = pl, marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE, normalise = FALSE,
-         dropPerfectScores = FALSE, laplaceKeepCovariance = TRUE)
+  fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale", pl = pl,
+    marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+    normalise = FALSE, dropPerfectScores = FALSE, control = irtControl(keepCovariance = TRUE))
 }
 
 test_that("no person is reported less certain than the prior", {

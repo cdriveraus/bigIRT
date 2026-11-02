@@ -7,7 +7,7 @@ test_that("testInformation is about the dimension asked for", {
   set.seed(1102)
   s <- simIRT(Nsubs = 600, Nitems = 20, Nscales = 2, NitemsAnswered = 10,
     ASD = .3, BSD = 1, logitCMean = -20, logitCSD = 0)
-  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none")
+  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, control = irtControl(refine = "none"))
   A <- f$pars$A
   expect_equal(ncol(A), 2L)
 

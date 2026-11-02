@@ -18,10 +18,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitDMean = 20, logitDSD = 0)
     n <- nrow(s$dat)
     set.seed(seed + 1); tr <- sort(sample.int(n, floor(0.85 * n)))
-    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = pl, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      trainingRows = tr, keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = pl,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, trainingRows = tr, keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
   }
 
   test_that("tidy returns one row per item parameter with usable intervals", {
@@ -97,10 +97,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s <- simIRT(Nsubs = 1400L, Nitems = 24L, Nscales = 1, NitemsAnswered = 16L,
       AMean = 1.1, ASD = .25, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -1.6, logitCSD = .2, logitDMean = 0.6, logitDSD = .15)
-    fit4 <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 4L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    fit4 <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 4L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
     ti4 <- tidyIRT(fit4, conf.int = TRUE, method = "profile")
     ii4 <- itemInformation(fit4, method = "profile")
     ip4 <- as.data.frame(fit4$itemPars)

@@ -11,7 +11,7 @@ tm <- function(label, expr){ t0 <- proc.time()[["elapsed"]]; v <- force(expr)
   cat(sprintf("  %-34s %7.2f s\n", label, proc.time()[["elapsed"]] - t0)); invisible(v) }
 dat <- bench_data(regime, seed)
 fit <- suppressWarnings(do.call(fitIRT, c(list(dat = dat), bench_fit_args(regime),
-  list(keepInternals = TRUE, laplaceOuterIter = 2, laplaceOptimizer = "mize", laplacePolish = 0L))))
+  list(keepInternals = TRUE, control = irtControl(maxIter = 2, optimizer = "mize", polish = 0L)))))
 d <- G("bigIRT_direct_eval_from_fit")(fit, keep_covariance = FALSE)
 cat(sprintf("%s: n = %d, rows = %d\n", regime, length(d$par), nrow(dat)))
 tm("objective evaluation", G("bigIRT_laplace_direct_objective")(par = d$par, state = d$state,

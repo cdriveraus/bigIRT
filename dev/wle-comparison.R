@@ -42,9 +42,9 @@
 
         if(!knownItems) itemdat<-itemdat[0:0,]
 
-        fit <- fitIRT(dat$dat,cores=1,pl=fitpl,plot=F,verbose=0,priors=T,estMeans = T,
-          itemDat = itemdat,dropPerfectScores = FALSE,AbilitySD = priorMultiply,
-          normalise = F,ebayes = F)
+        fit <- fitIRT(dat$dat, cores=1, pl=fitpl, plot=F, verbose=0,
+          priors = irtPriors(abilitySD = priorMultiply), estMeans = T, itemDat = itemdat,
+          dropPerfectScores = FALSE, normalise = F, ebayes = F)
 
         # fitml <- fitIRT(dat$dat,cores=1,pl=fitpl,plot=F,verbose=0,priors=F,estMeans=T,
         #   itemDat = fit$itemPars,dropPerfectScores = FALSE,AbilitySD = priorMultiply,
@@ -162,6 +162,5 @@
         facet_wrap(vars(interaction(Nitems,knownItems)))+
         theme_bw()+ggtitle(paste0('True PL = ',truePLi)))
       }
-
 
 

@@ -24,8 +24,8 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")& .Machine$sizeof.pointer != 4){
     dat=dat[Item %in% items$Item,]
     dat2=copy(dat)[,Scale:=1]
 
-    fit <- fitIRT(dat2,cores=2,pl=1,verbose=0,priors=T,
-      normalise = T,ebayes = F,ebayesmultiplier = 2)
+    fit <- fitIRT(dat2, cores=2, pl=1, verbose=0, priors=T, normalise = T, ebayes = F,
+      control = irtControl(ebayesMultiplier = 2))
 
     s=bigIRT:::scoreIRT(fit)
     score = cbind(data.table(id=fit$prepared$id,Item=dat$Item[fit$prepared$originalRow],response=fit$prepared$score,
@@ -104,4 +104,3 @@ if(identical(Sys.getenv("NOT_CRAN"), "true")& .Machine$sizeof.pointer != 4){
 
 
 }
-

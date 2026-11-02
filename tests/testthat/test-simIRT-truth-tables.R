@@ -34,7 +34,7 @@ test_that("sim and fit personPars merge dimension by dimension", {
   set.seed(1104)
   s <- simIRT(Nsubs = 400, Nitems = 20, Nscales = 2, NitemsAnswered = 14,
     ASD = .2, logitCMean = -20, logitCSD = 0)
-  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceRefine = "none")
+  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, control = irtControl(refine = "none"))
   m <- merge(s$personPars, f$personPars, by = "id", suffixes = c(".true", ".fit"))
   expect_equal(nrow(m), 400L)
   expect_gt(cor(m$X1.true, m$X1.fit), .7)

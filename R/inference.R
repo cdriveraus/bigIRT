@@ -604,7 +604,7 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
     item = bigIRT_item_vcov(object, itemInformation(object, cores = cores)),
     covariate = bigIRT_covariate_vcov(object, cores = cores),
     person = if(!is.null(object$personPosterior$covariance)) object$personPosterior$covariance
-             else stop("Person covariances were not retained. Refit with `laplaceKeepCovariance = TRUE`."))
+             else stop("Person covariances were not retained. Refit with `control = irtControl(keepCovariance = TRUE)`."))
 }
 
 ## ---------------------------------------------------------------------------
@@ -656,7 +656,7 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
 #' The decrement uses the block-diagonal item curvature, the same model the
 #' Newton polish steps in, so it is self-certifying. Compare decrements within
 #' one algorithm, and compare algorithms by the objective. The certificate a
-#' Laplace fit carries (`fitIRT(laplaceCertify = )`) is computed on the exact
+#' Laplace fit carries (`fitIRT(control = irtControl(certify = ))`) is computed on the exact
 #' Hessian of the fitted objective instead; it is returned as `certificate`,
 #' and it is the verdict `converged` follows.
 #'
@@ -989,7 +989,7 @@ heldoutMetrics <- function(fit, eps = 1e-12){
 #' matters, and held-out cross-validation is the better tool when it is large.
 #'
 #' @param fit A fitted object from [fitIRT()], fitted with
-#'   `laplaceKeepCovariance = TRUE`.
+#'   `control = irtControl(keepCovariance = TRUE)`.
 #' @param draws Integer. Posterior draws per person.
 #' @param persons Integer. Optional person subsample, for datasets too large to
 #'   hold a draws-by-responses matrix.
@@ -1004,7 +1004,7 @@ looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
   if(!requireNamespace("loo", quietly = TRUE))
     stop("looIRT needs the 'loo' package. install.packages('loo')")
   if(is.null(fit$personPosterior$covariance))
-    stop("PSIS-LOO needs the person posterior covariances. Refit with `laplaceKeepCovariance = TRUE`.")
+    stop("PSIS-LOO needs the person posterior covariances. Refit with `control = irtControl(keepCovariance = TRUE)`.")
   bigIRT_local_seed(seed)
   sdat <- fit$prepared
   K <- as.integer(sdat$Nscales)

@@ -76,8 +76,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     skip_on_cran()
     d <- sim_sub(101, c(.2, .6, .2))
     tied <- matrix(1, 3, 1, dimnames = list(c("A", "B", "C"), "g"))
-    fit <- function(map) suppressWarnings(fitIRT(d, pl = 2, personPreds = "g", normalise = FALSE,
-      estimateAbilityCorr = TRUE, abilityBetaMap = map, cores = 2, laplaceRefine = "agq", keepInternals = TRUE))
+    fit <- function(map) suppressWarnings(fitIRT(d, pl = 2, personPreds = "g",
+      normalise = FALSE, estimateAbilityCorr = TRUE, abilityBetaMap = map, cores = 2,
+      keepInternals = TRUE, control = irtControl(refine = "agq")))
     ft <- fit(tied); ff <- fit(NULL)
     bt <- bigIRT:::bigIRT_modify_bydim_tests(scoreContributions(ft), list(g = "g"))
     expect_identical(bt$df, 2L)

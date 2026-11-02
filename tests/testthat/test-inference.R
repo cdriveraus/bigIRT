@@ -20,10 +20,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s <- simIRT(Nsubs = ns, Nitems = ni, Nscales = 1, NitemsAnswered = 15,
       AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
-    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, keepInternals = TRUE,
-      laplaceKeepCovariance = TRUE)
+    fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, keepInternals = TRUE, control = irtControl(keepCovariance = TRUE))
   }
 
   test_that("item standard errors are positive, finite and correctly shaped", {
@@ -124,10 +123,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
     n <- nrow(s$dat)
     set.seed(12); tr <- sort(sample.int(n, floor(0.8 * n)))
-    f <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, trainingRows = tr,
-      dropPerfectScores = FALSE, keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    f <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, trainingRows = tr, dropPerfectScores = FALSE, keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
     m <- heldoutMetrics(f)
     expect_true(is.finite(m$log_loss) && m$log_loss > 0)
     expect_true(m$brier > 0 && m$brier < 0.25)
@@ -161,10 +160,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ids <- unique(d$id); x <- stats::rnorm(length(ids))
     names(x) <- as.character(ids)
     d[, xcov := x[as.character(id)]]
-    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      personPreds = "xcov", keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, personPreds = "xcov", keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
     Vm <- bigIRT:::bigIRT_covariate_vcov(f, marginal = TRUE)
     Vc <- bigIRT:::bigIRT_covariate_vcov(f, marginal = FALSE)
     expect_true(is.matrix(Vm) && all(is.finite(Vm)))
@@ -191,10 +190,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     s <- simIRT(Nsubs = 2500, Nitems = 800, Nscales = 1, NitemsAnswered = 30,
       AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
-    f <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      laplaceTolScale = "per_obs", keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    f <- fitIRT(s$dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, keepInternals = TRUE,
+      control = irtControl(tolScale = "per_obs", keepCovariance = TRUE))
     st <- f$laplaceStatus
     expect_false(isTRUE(st$block_imbalance))
     ## Assert on what the scaling is for -- reaching a stationary point -- and
@@ -238,10 +237,10 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ids <- unique(d$id); x <- stats::rnorm(length(ids))
     names(x) <- as.character(ids)
     d[, xcov := x[as.character(id)]]
-    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 4L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      personPreds = "xcov", keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale", pl = 4L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, personPreds = "xcov", keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
     dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     re <- bigIRT:::bigIRT_laplace_row_effective(state = dd$state, sdat = dd$sdat,
       thetaBase = dd$eval$posterior$theta_mode, rows = dd$context$train_rows,
@@ -276,10 +275,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       pl = 4L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
       priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
       personPreds = "xcov", estimateAbilityCorr = TRUE, keepInternals = TRUE,
-      laplaceKeepCovariance = TRUE,
       ## This is about the Laplace kernel's own row outputs; a refined fit is
       ## re-evaluated by the quadrature kernel, which has none.
-      laplaceRefine = "none")
+      control = irtControl(keepCovariance = TRUE, refine = "none"))
     dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     ev <- bigIRT:::bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
       sdat = dd$sdat, prior_precision = f$internals$priorPrecision,
@@ -330,11 +328,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     th <- s$Ability[, 1][d$id]
     eta <- s$A[d$Item, 1] * th - (s$B[d$Item, 1] + beta_true * d$zpred)
     d[, score := stats::rbinom(.N, 1, 1 / (1 + exp(-eta)))]
-    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale",
-      pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
-      priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      BitemPreds = "zpred", itemSpecificBetas = TRUE, keepInternals = TRUE,
-      laplaceKeepCovariance = TRUE)
+    f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
+      marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
+      normalise = FALSE, dropPerfectScores = FALSE, BitemPreds = "zpred",
+      itemSpecificBetas = TRUE, keepInternals = TRUE,
+      control = irtControl(keepCovariance = TRUE))
     expect_true(is.finite(f$optim$logLik))
     rc <- bigIRT:::bigIRT_laplace_row_context(f$internals$sdat)
     ## The whole point: one coefficient per item, not one for all of them.
@@ -362,11 +360,11 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     f <- fitIRT(d, score = "score", id = "id", item = "Item", scale = "Scale",
       pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
       priors = TRUE, ebayes = FALSE, normalise = FALSE, dropPerfectScores = FALSE,
-      BitemPreds = "ipred", itemSpecificBetas = FALSE, laplaceTolScale = "per_obs",
+      BitemPreds = "ipred", itemSpecificBetas = FALSE, keepInternals = TRUE,
       ## No polish: it drives the item blocks to nearly zero, after which the
       ## blocks it does not touch hold most of a negligible total and a share
       ## test says nothing. What is under test is the optimizer's own balance.
-      laplacePolish = 0L, keepInternals = TRUE, laplaceKeepCovariance = TRUE)
+      control = irtControl(tolScale = "per_obs", polish = 0L, keepCovariance = TRUE))
     tab <- f$laplaceStatus$gradient_blocks
     bb <- tab$share[tab$block == "B_beta"]
     expect_length(bb, 1L)
@@ -406,9 +404,9 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       AMean = 1, ASD = .3, BMean = 0, BSD = 0.4, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
     eb_fit <- function(optimizer) fitIRT(s$dat, score = "score", id = "id", item = "Item",
-      scale = "Scale", pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = TRUE, normalise = FALSE,
-      dropPerfectScores = FALSE, keepInternals = TRUE, laplaceKeepCovariance = TRUE,
-      laplaceOptimizer = optimizer)
+      scale = "Scale", pl = 2L, marginalApprox = "laplace", cores = 1L, verbose = 0L,
+      priors = TRUE, ebayes = TRUE, normalise = FALSE, dropPerfectScores = FALSE,
+      keepInternals = TRUE, control = irtControl(keepCovariance = TRUE, optimizer = optimizer))
     st <- eb_fit("mize")$laplaceStatus
     expect_true(isTRUE(st$converged))
     ## The final pass must have happened, and been polished.

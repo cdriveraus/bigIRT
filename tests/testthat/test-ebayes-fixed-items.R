@@ -197,7 +197,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     anc <- data.frame(Item = tp$Item, A = NA_real_, B = NA_real_, C = NA_real_, D = NA_real_)
     anc$B[1:3] <- tp$B[1:3]; anc$A[4:6] <- tp$A[4:6]
     anc$C[7:10] <- tp$C[7:10]; anc$D[11:14] <- tp$D[11:14]
-    fx <- eb_fixture(sim$dat, pl = 4, itemDat = anc[1:14, ], laplaceRefine = "none")
+    fx <- eb_fixture(sim$dat, pl = 4, itemDat = anc[1:14, ], control = irtControl(refine = "none"))
     expect_equal(c(fx$sdat$NfixedB, fx$sdat$NfixedA, fx$sdat$NfixedC, fx$sdat$NfixedD),
                  c(3L, 3L, 4L, 4L))
     R <- ref_rows(fx$sdat, fx$st, fx$theta)
@@ -237,12 +237,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("fitIRT empirical Bayes: anchoring items at their generating values keeps the prior", {
     args <- list(dat = sim2$dat, pl = 2, cores = 2, marginalApprox = "laplace", ebayes = TRUE)
     for(method in c("moment", "laplace")){
-      free <- suppressWarnings(do.call(fitIRT, c(args, list(ebayesMethod = method))))
+      free <- suppressWarnings(do.call(fitIRT, c(args, list(control = irtControl(ebayesMethod = method)))))
       ## The data warn about dropped perfect scores; the Laplace rule used to
       ## warn too, from scattering a rowsum's group 0 into out[0].
       warns <- character(0)
       anc <- withCallingHandlers(
-        do.call(fitIRT, c(args, list(ebayesMethod = method, itemDat = anchors2))),
+        do.call(fitIRT, c(args, list(itemDat = anchors2,
+          control = irtControl(ebayesMethod = method)))),
         warning = function(w){
           warns <<- c(warns, conditionMessage(w)); invokeRestart("muffleWarning")
         })

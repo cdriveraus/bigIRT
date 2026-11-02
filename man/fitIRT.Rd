@@ -12,65 +12,26 @@ fitIRT(
   scale = "Scale",
   pl = 1,
   marginalApprox = c("laplace", "map"),
-  personDat = NA,
+  personDat = NULL,
   personPreds = character(),
-  itemDat = NA,
-  loadings = NA,
-  loadingsFixed = NA,
+  itemDat = NULL,
+  loadings = NULL,
+  loadingsFixed = NULL,
   signedLoadings = NULL,
   AitemPreds = character(),
   BitemPreds = character(),
   CitemPreds = character(),
   DitemPreds = character(),
   itemSpecificBetas = FALSE,
-  betaScale = 10,
   priors = TRUE,
-  invspAMeandat = 0.542,
-  invspASD = 1,
-  BMeandat = 0,
-  BSD = 2.5,
-  logitCMeandat = 0,
-  logitCSD = 1,
-  logitDMeandat = 0,
-  logitDSD = 1,
-  AbilityMeandat = array(0, dim = c(length(unique(dat[[scale]])))),
-  AbilitySD = array(1, dim = c(length(unique(dat[[scale]])))),
-  AbilityCorr = diag(1, c(length(unique(dat[[scale]])))),
-  AMeanSD = 1,
-  BMeanSD = BSD,
-  logitCMeanSD = logitCSD,
-  logitDMeanSD = logitDSD,
-  AbilityMeanSD = array(1, dim = c(length(unique(dat[[scale]])))),
+  AbilityCorr = NULL,
   estMeans = c("A", "B", "C", "D"),
   estimateAbilityCorr = "auto",
-  laplaceCorrParam = c("cpc", "normalized_chol"),
   ebayes = FALSE,
-  ebayesMethod = c("laplace", "moment"),
-  ebayesIter = 5L,
-  ebayesCoarse = 1000,
-  ebayesMinSD = 0.05,
-  ebayesmultiplier = 2,
-  laplaceRefine = c("auto", "agq", "laplace2", "none"),
-  agqNodes = NULL,
-  agqPoints = NULL,
-  laplaceOptimizer = c("fisher", "mize"),
-  laplaceOuterIter = 500,
-  laplaceTol = 1e-04,
-  laplaceGradTol = 1e-04,
-  laplaceTolScale = c("relative", "per_obs"),
-  laplacePolish = NA,
-  laplacePersonTol = 1e-06,
-  laplaceCertify = TRUE,
-  laplaceJitter = 1e-06,
-  laplaceKeepCovariance = FALSE,
-  laplaceDiagnostics = FALSE,
-  laplacePlot = FALSE,
-  laplacePlotEvery = 1L,
+  control = irtControl(),
   normalise = FALSE,
-  normaliseScale = 1,
-  normaliseMean = 0,
   dropPerfectScores = FALSE,
-  trainingRows = 1:nrow(dat),
+  trainingRows = NULL,
   cores = 6,
   verbose = 0L,
   keepInternals = FALSE,
@@ -128,7 +89,7 @@ and differentiates the joint log posterior at it, which needs no adjoint
 because the abilities are at their maximum (src/map_backend.cpp) -- and the
 result is optimised, certified and reported exactly as a Laplace fit is.
 It takes every argument the Laplace estimator takes except
-\code{estimateAbilityCorr}, and ignores \code{laplaceRefine} except to
+\code{estimateAbilityCorr}, and ignores \code{irtControl(refine)} except to
 choose how its marginal likelihood is evaluated for \code{logLik()}.
 Two properties to know before using it. Its latent scale comes from the
 priors, not the data: the likelihood is unchanged by scaling every loading
@@ -149,7 +110,9 @@ or item, under either estimator; the likelihood retains their exact row
 values while reported person and item summaries use within-entity
 predictor means.}
 
-\item{personDat}{Data frame. Any fixed ability data for persons. Default is NA.}
+\item{personDat}{Data frame of abilities to hold fixed: an id column (named
+as \code{id}) and one column per scale, \code{NA} where the ability is free.
+Default \code{NULL}, nothing fixed.}
 
 \item{personPreds}{Character vector. Names of predictors for person parameters found in data. Default is an empty character vector.}
 
@@ -163,8 +126,8 @@ item-by-scale discrimination structure. Each cell can be:
 \itemize{
 \item a numeric value (fixed loading),
 \item \code{NA} (free loading, estimated),
-\item or omitted by leaving the whole argument as \code{NA}, which uses the
-legacy one-hot bridge from \code{scale}.
+\item or omitted (\code{NULL}, the default), which loads each item on its own
+\code{scale} only.
 }
 Row names are matched to item ids and column names are matched to scale ids
 when provided.}
@@ -191,7 +154,7 @@ column) is signed; primary loadings stay positive.
 as \code{loadings} is: \code{TRUE} marks a signed loading. Marking a fixed loading
 is an error.
 }
-A signed loading's prior is normal with mean zero and SD \code{invspASD}, on
+A signed loading's prior is normal with mean zero and SD \code{irtPriors(Asd)}, on
 the loading itself. Its mean is fixed: the estimated discrimination mean
 (\code{estMeans} 'A') describes the softplus pre-images of the positive
 loadings and applies to those alone, and empirical Bayes leaves signed
@@ -215,66 +178,16 @@ terms \verb{A_<scale>} on fits with signed loadings.}
 
 \item{itemSpecificBetas}{Logical. Whether to allow item-specific betas for covariate effects, or simply estimate one effect per covariate. Default is FALSE.}
 
-\item{betaScale}{Numeric. Scale of the prior for beta parameters. Default is 10.}
+\item{priors}{\code{TRUE} (default) for the default priors, \code{FALSE} for none, or
+\code{\link[=irtPriors]{irtPriors()}} (or a list with its argument names) to change some of them.}
 
-\item{priors}{Logical. Whether to use prior distributions. Default is TRUE.}
-
-\item{invspAMeandat}{Numeric. Mean for the prior distribution of the raw discrimination parameters,
-which subsequently have a 'softplus' log(1+exp(x)) applied. Default is 0.542, giving a mean for A pars of ~ 1.}
-
-\item{invspASD}{Numeric. Standard deviation for the prior distribution of the raw discrimination parameters. Default is 1.}
-
-\item{BMeandat}{Numeric. Mean for the prior distribution of the item difficulty parameters. Default is 0.}
-
-\item{BSD}{Numeric. Standard deviation for the prior distribution of the
-item difficulty parameters. Default is 2.5, on the scale of
-\code{AbilitySD}. The previous default of 10 was effectively flat: on a
-standardised ability scale it puts about 69 per cent of its mass beyond
-|B| > 4, where an item is answered by almost everybody or almost nobody.
-Difficulty is well identified in a 2PL and barely notices, but under a 3PL
-or 4PL it absorbs the error in a weakly identified asymptote and runs away
--- measured difficulty RMSE above 3 on sparse 4PL cells, against 0.4 with
-this default. Widen it for vertical scales, whose difficulties genuinely
-span more than this.}
-
-\item{logitCMeandat}{Numeric. Mean for the prior distribution of the item guessing parameters (on logit scale). Default is 0.}
-
-\item{logitCSD}{Numeric. Standard deviation for the prior distribution of
-the item guessing parameters (on logit scale). Default is 1. The previous
-default of 5 carried a prior precision of 0.04, which is negligible
-against any data, so per-item guessing was effectively unconstrained; 1
-gives precision comparable to what a handful of responses provide. Note
-that guessing is generally not recoverable per item at realistic test
-lengths -- fitted values correlate with the truth at around .07 on 20
-responses an item -- so this prior mostly decides how firmly items pool
-towards a common asymptote.}
-
-\item{logitDMeandat}{Numeric. Mean for the prior distribution of the item upper asymptote parameters (on logit scale). Default is 0.}
-
-\item{logitDSD}{Numeric. Standard deviation for the prior distribution of
-the item upper asymptote parameters (on logit scale). Default is 1, for
-the reasons given under \code{logitCSD}; the upper asymptote is usually
-pinned by even fewer responses than the lower one.}
-
-\item{AbilityMeandat}{Numeric array. Mean for the prior distribution of the ability parameters. Default is 0 for each scale.}
-
-\item{AbilitySD}{Numeric array. Standard deviation for the prior distribution of the ability parameters. Default is 1 for each scale.}
-
-\item{AbilityCorr}{Matrix. Correlation matrix for the ability parameters. Default is an identity matrix.}
-
-\item{AMeanSD}{Numeric. Standard deviation for the prior distribution of the discrimination parameters. Default is 1.}
-
-\item{BMeanSD}{Numeric. Standard deviation for the prior distribution of the difficulty parameters. Default is \code{BSD}.}
-
-\item{logitCMeanSD}{Numeric. Standard deviation for the prior distribution of the guessing parameters (on logit scale). Default is \code{logitCSD}.}
-
-\item{logitDMeanSD}{Numeric. Standard deviation for the prior distribution of the upper asymptote parameters (on logit scale). Default is \code{logitDSD}.}
-
-\item{AbilityMeanSD}{Numeric array. Standard deviation for the prior distribution of the ability parameters. Default is 1 for each scale.}
+\item{AbilityCorr}{Correlation matrix of the ability prior. Default \code{NULL}:
+the identity as a start, estimated or not as \code{estimateAbilityCorr}
+says. A matrix supplied is held fixed unless \code{estimateAbilityCorr = TRUE}.}
 
 \item{estMeans}{Character vector. Which means to estimate, from 'ability',
 'A', 'B', 'C', 'D'. Default is \code{c('A','B','C','D')}: the item means
-are estimated and the ability mean is held at \code{AbilityMeandat}, which
+are estimated and the ability mean is held at \code{irtPriors(abilityMean)}, which
 is 0 unless supplied.
 
 The ability mean and the difficulty mean cannot both be estimated. Adding a
@@ -290,7 +203,7 @@ the default is 0 plus whatever their \code{personPreds} imply.}
 
 \item{estimateAbilityCorr}{\code{TRUE}, \code{FALSE} or \code{"auto"}
 (default). If \code{TRUE}, estimate the latent
-ability correlation matrix while keeping \code{AbilitySD} fixed, so that
+ability correlation matrix while keeping \code{irtPriors(abilitySD)} fixed, so that
 only the correlation is free (the latent scale is not identified
 separately from the loadings). \code{"auto"} estimates it wherever it is
 identified and the estimator can: several dimensions, each item loading
@@ -312,7 +225,7 @@ correlation goes to one, while the likelihood need not fall), and set by
 EM from the person posteriors it was measured biased towards zero (.39 to
 .50 for a true .6), because the joint mode's latent scale is not the
 prior's. Ignored for unidimensional fits. It forces
-\code{laplaceKeepCovariance}, because the
+\code{irtControl(keepCovariance)}, because the
 person posterior covariances are required: modes are shrunk towards zero
 by the prior, so their cross-product alone understates the correlation.
 The result is returned in \code{fit$abilityPrior$corr}, with
@@ -322,18 +235,6 @@ correlation among fitted ability point estimates is biased, downwards
 under an independent prior and upwards under a correlated one.
 Default is \code{"auto"} (\code{FALSE} until October 2026).}
 
-\item{laplaceCorrParam}{Character. Parameterisation of the latent
-correlation when it is estimated. \code{"cpc"} (default): canonical partial
-correlations, each through tanh, the construction Stan's
-\code{cholesky_corr} uses (ctsem's \code{sdpcor2cov}); every correlation matrix is
-reached, and the first row's coordinates are Fisher's z of the
-correlations with dimension 1. \code{"normalized_chol"}: a unit-diagonal
-Cholesky factor, rows normalised. Both are bijections onto the
-correlation matrices, so the estimate does not depend on the choice,
-only the optimiser's path. (\code{"cpc"} was called \code{"stan_corsqrt"} until
-November 2026, a name that suggested ctsem's \code{corsqrt}, which is a
-different map and does not reach every matrix.)}
-
 \item{ebayes}{Logical. Whether to use empirical Bayes estimation: the
 priors are adapted from a first-pass estimate. Default FALSE since 0.1.9
 (TRUE before). On simulated 3PL and 4PL data, empirical-Bayes priors
@@ -341,276 +242,15 @@ narrowed toward the first pass left item intervals covering .004 to .84
 of the time against a nominal .95, where the fixed default priors were
 conservative.}
 
-\item{ebayesMethod}{Character. How prior
-hyperparameters when \code{ebayes = TRUE}. \code{"laplace"} (default)
-approximates the integral over the item parameters and maximises the
-resulting profile marginal, which is bounded and needs no floor or
-multiplier. \code{"moment"} keeps the earlier variance-components rule,
-which is faster but relies on a floor.}
+\item{control}{Settings for how the fit is computed: \code{\link[=irtControl]{irtControl()}} (or a
+list with its argument names). Only the settings given change.}
 
-\item{ebayesIter}{Integer. Maximum empirical-Bayes rounds. Each round
-refits, updates the prior hyperparameters from the fit by the EM M-step
-for a normal-normal hierarchy, and stops early once every hyperparameter
-moves by less than a thousandth. Ignored when \code{ebayes = FALSE}.
-Default is 5.}
-
-\item{ebayesCoarse}{Numeric. Tolerance multiplier for the intermediate
-empirical-Bayes refits. Those rounds exist only to
-produce estimates to update the hyperparameters from, so they are run at
-\code{laplaceTol * ebayesCoarse}; the final fit always uses
-\code{laplaceTol}. Default is 1000, so that with the default
-\code{laplaceTol} the rounds stop at 0.1 nats as before (the defaults
-were 100 and 1e-3 until September 2026).}
-
-\item{ebayesMinSD}{Numeric. Floor on a prior SD estimated by
-\code{ebayesMethod = "moment"}. That rule subtracts a sampling-noise term
-and reaches zero whenever the data cannot support item-level variation, so
-the floor decides how hard those blocks pool. It does not apply to
-\code{"laplace"}, which is bounded by its own objective. Default is 0.05.}
-
-\item{ebayesmultiplier}{Numeric. Multiplier on the prior SDs estimated by
-\code{ebayesMethod = "moment"}. Default is 2.}
-
-\item{laplaceRefine}{Character. Laplace estimator only (for
-\code{"map"} it picks only how \code{logLik()}'s marginal likelihood is
-evaluated). Whether to finish a \code{"laplace"} fit on
-the marginal likelihood with each person's integral done by adaptive
-Gauss-Hermite quadrature, centred at the Laplace mode, instead of by the
-Laplace approximation. The refinement starts from the Laplace optimum and
-uses the same optimiser, so it is a short continuation, not a second fit.
-\code{"auto"} (default): with free asymptotes (3PL, 4PL), by quadrature
-at any dimension; without, not at all in one dimension, by quadrature in
-two and three, and by \code{"laplace2"} beyond three, where Laplace put
-2PL loadings 0.12 to 0.22 standard errors low on simulated data and
-quadrature costs about four times as much (earlier versions used
-\code{"laplace2"} from two dimensions on; see below for why that
-changed). \code{"agq"} always refines by quadrature: a product
-Gauss-Hermite rule up to three dimensions, and beyond that an expansion
-of each person's log integral in product rules on every pair (and,
-coarsely, every triple) of dimensions, which on 3PL data at nine
-dimensions, where Laplace was up to seven standard errors off, came
-within 0.5 of a 16,384-point reference at a twelfth of its cost, and on
-4PL data at five dimensions (Laplace 13 off) within 2 (quasi-Monte Carlo points instead,
-with \code{agqPoints}, need many thousands to be reliable: a 256-point
-refinement at nine dimensions was measured running away). \code{"laplace2"} refines by the
-second-order Laplace approximation, each person's Laplace value plus its
-leading correction from the third and fourth derivatives, which costs the
-same at any dimension; at nine dimensions with cross loadings it cut the
-per-person error of the log marginal from 0.095 to 0.004 nats, against
-0.012 for 256 quasi-Monte Carlo points. \code{"none"} never refines. Why: Laplace is biased when asymptotes are free.
-Measured on simulated 3PL data, the exact-marginal optimum sat about half
-a standard error above the Laplace one in every discrimination (loadings
-about 5 per cent larger), and on 4PL data nearly one standard error (8 to
-13 per cent); the bias is fixed per person while standard errors shrink
-with N, so intervals under-cover more as data grow. Laplace can also hold
-a fit at an optimum the exact marginal does not have. For the
-one-dimensional 2PL the shift was about 0.03 standard errors, which is
-why \code{"auto"} leaves it alone -- under the item priors. Without them (\code{priors = FALSE})
-the 2PL Laplace marginals reward a near-step curve for a weakly
-identified item: on sparse simulated data with 75 training responses per
-item, 75 per cent of one-dimensional Laplace fits had a discrimination
-above 10, against 10 per cent of the same fits finished by quadrature and
-5 per cent for an EM quadrature fit (paper/Submission2,
-unregularised_marginal_check.R). Set \code{"agq"} when the item priors
-are off. Without them an item can also run off along its own ray, its
-loading and intercept growing together towards a step, where the
-gradient along the ray vanishes. So the refinement judges each stretch
-of steps taken on held quadrature nodes against the objective with the
-nodes re-centred, and undoes one that lost more than re-centring alone
-moves it (held nodes are a discrete ability distribution, which a step
-between two of them fits better the steeper it is); and it restarts
-from run-off items pulled back along their rays, keeping whichever end
-is best on its own objective. \code{laplaceStatus$refine} records both
-(\code{held_nodes_lost}, \code{pulled_back}). The second-order finish
-also falls short, with the priors on,
-when each person has only a few responses per dimension. On sparse
-three-dimensional 2PL data with about eight fitted responses per person,
-its primary loadings had an RMSE of .283 against .235 for the same fits
-finished by quadrature, and sat higher (mean error +.045 against +.020),
-in every one of 20 replications; and with 1,350 persons, 2 to 4 per cent
-of its fits were certified at a spurious optimum with one item at a
-discrimination of 4 to 10, where quadrature put it at 1.6 and an EM fit
-below 2 (paper/Submission2, Study 2). That is why \code{"auto"} now
-finishes the 2PL by quadrature up to three dimensions, at four to five
-times the former cost there. At nine dimensions the same data showed
-the smaller, systematic part of the problem (curves recovered slightly
-less closely than by quadrature, no spurious optima in ten fits), and
-quadrature there costs about four times as much; set \code{"agq"} for
-sparse high-dimensional fits when accuracy matters more than speed.
-The reported \code{logLik} is then the quadrature marginal;
-\code{laplaceStatus} records both values and what the refinement did.}
-
-\item{agqNodes}{Integer. Gauss-Hermite nodes per dimension for
-\code{laplaceRefine}. Up to three dimensions the product rule costs
-\code{agqNodes^K} likelihood passes per person, so the default falls with
-dimension: 9, 7 and 5 for one, two and three dimensions. Beyond three,
-the pairwise expansion costs about \code{K^2 agqNodes^2 / 2} nodes per
-person, default 7, plus a three-way correction at 3 nodes per dimension
-(\code{options(bigIRT.agq_nodes3 = 0)} drops it), about 2,200 nodes in
-all at nine dimensions.}
-
-\item{agqPoints}{Integer. If given, beyond three dimensions the refinement
-uses this many quasi-Monte Carlo points per person instead of the
-pairwise expansion, in antithetic pairs, as importance sampling through
-the Laplace Gaussian. Held fixed during the fit they can be exploited
-unless there are many thousands. Default \code{NULL}.}
-
-\item{laplaceOptimizer}{Character. Optimiser, under either estimator.
-\code{"fisher"} (default) is L-BFGS whose initial inverse Hessian is
-shaped by the Fisher information of the marginal likelihood, including
-the coupling between items that runs through the persons, and which stops
-when the predicted gain in log-likelihood falls below \code{laplaceTol}
-nats. \code{"mize"} is the previous path: mize's L-BFGS stopping on the
-change in objective, followed by the block-Newton polish. Measured on
-simulated 2PL to 4PL designs, the Fisher path needed about a third of the
-objective evaluations and half the time, and ended closer to the optimum.
-It builds the information as a sparse matrix, and falls back to
-\code{"mize"} when that would exceed about 5e7 nonzeros.}
-
-\item{laplaceOuterIter}{Integer. Maximum optimiser iterations, under
-either estimator. This is a fallback limit rather than the primary
-convergence criterion. Default is 500.}
-
-\item{laplaceTol}{Numeric. Optimiser tolerance, under either estimator.
-Under \code{laplaceOptimizer = "fisher"}
-it is the predicted remaining gain in log-likelihood, in nats, at which
-the optimiser stops; under \code{"mize"} it is mize's absolute tolerance
-on the change in objective and on the gradient norm. Default is 1e-4
-(1e-3 until September 2026): the predicted gain is itself an estimate,
-and at 1e-3 the block-diagonal metric ended 1.1e-3 to 1.3e-3 nats short of
-the optimum in 6 of 18 large fits; at 1e-4, none of 18 ended more than
-2e-4 short, for 3 to 5 per cent more time.}
-
-\item{laplaceGradTol}{Numeric. Tolerance for the item-block gradient,
-measured relative to the objective rather than as a raw norm: the reported
-norm is divided by the same denominator \code{laplaceTolScale} selects for
-the objective. An absolute norm grows with both the number of item
-parameters and the number of responses, so an absolute threshold cannot be
-met by a large sparse fit however well converged it is. Both the raw and
-the scaled value are returned in \code{laplaceStatus}. Formerly a
-gradient-norm tolerance for the item-step
-Laplace surrogate. Default is 1e-4.}
-
-\item{laplaceTolScale}{Character. What the scaled gradient norm compared
-against \code{laplaceGradTol} is measured against on the Laplace path
-(\code{laplaceTol} itself is the separate, unscaled predicted-gain
-criterion under \code{laplaceOptimizer = "fisher"}).
-\code{\"relative\"} (the default, and the historical behaviour) divides
-the raw gradient norm by the size of the objective. Because the
-objective grows with the number of responses, the same nominal
-tolerance becomes laxer as data grow: on several million responses a
-relative change of 1e-3 is an absolute change in the thousands, and a
-fit can stop while it is still moving. \code{\"per_obs\"} divides by the
-number of responses instead, so the quantity thresholded is the
-gradient per response and does not depend on data size. Prefer it when
-comparing fits across designs of very different sizes, but note that it
-is far stricter at large N: a tolerance chosen for \code{\"relative\"}
-should not be carried over unchanged.}
-
-\item{laplacePolish}{Integer. Maximum block-Newton polish steps taken after
-the quasi-Newton optimizer stops, on the final fit only. L-BFGS gives up
-early on large problems: at eight million responses it reported no further
-progress while a single Newton step still recovered 146 units of objective.
-The curvature is the per-item information already used for standard errors,
-so a step costs one closed-form assembly and a short backtracking search.
-Applies to \code{laplaceOptimizer = "mize"} only -- the Fisher-shaped
-optimizer has no polish stage, because it already reaches the optimum
-L-BFGS gives up short of. Default is \code{NA}, meaning the optimiser's
-own choice: 8 under \code{"mize"}, none under \code{"fisher"}. Set to 0 to
-disable under \code{"mize"}; an explicit nonzero value under
-\code{"fisher"} is refused rather than silently ignored.}
-
-\item{laplacePersonTol}{Numeric. Newton tolerance for person-mode updates in
-\code{"laplace"}: the gradient norm at which each person's mode solve
-stops. The objective is a sum over persons, and every mode is solved from
-where the previous evaluation left it, so this sets how much the value
-depends on the path that led to it. At 1e-4 the same point evaluated from
-different warm starts differed by about 1e-3 nats at 5,000 persons and 1e-2
-at 40,000 -- above the optimiser's own stopping tolerance
-(\code{laplaceTol}). At 1e-6 it is about 1e-5 and 1e-4, for 3 to 5 per
-cent more time per fit. Default is 1e-6 (1e-4 before September 2026).}
-
-\item{laplaceCertify}{Logical, character or numeric. How to certify
-convergence on the Laplace path, on the curvature of the objective the
-fit ended on (Laplace, or the refined marginal). The optimiser's own
-stopping rule is a limited-memory estimate of the same quantity and
-cannot see a transform that has gone flat, where the gradient and the
-curvature vanish together (a correlation parked at 1.000 with a gradient
-of exactly zero); the certificate can.
-
-The fit is certified when the predicted gain
-\eqn{\frac{1}{2} g' H^{-1} g} is below ten times \code{laplaceTol} nats,
-no direction has negative curvature, and stepping along the directions
-with no curvature gains nothing; a discrimination, asymptote or latent
-correlation whose transform has gone flat is pulled back towards its
-live range, and a fit that gains from that is not a maximum. An item
-whose response function has run off -- a loading steeper than
-\code{getOption("bigIRT.runaway_slope", 20)} logits per ability SD, or
-an intercept that many logits beyond every ability within four SDs,
-which unregularised fits (\code{priors = FALSE}) can reach -- makes the
-verdict \code{"diverged"}: its parameters are named in the reason and in
-\code{laplaceStatus$diverged} (item, parameter, value, and what pulling
-the item back along its own ray gained), and \code{converged} is
-\code{FALSE}. That table is filled, and the reason set to
-\code{"diverged"}, even when the certificate is off.
-\code{converged} follows the verdict, \code{laplaceStatus$certificate}
-holds it, and the default standard errors of \code{\link{itemInformation}},
-\code{summary()} and \code{tidyIRT()} come from its curvature.
-
-\code{TRUE} or \code{"fast"} (the default): each item's block of the
-Hessian in one quadrature pass, its own covariate coefficients
-(\code{itemSpecificBetas}) included, the parameters shared across items by
-differencing, items coupled through those, which drops only the coupling
-between two items through the persons who answered both. It takes the
-time of about five to seven evaluations whatever the number of items or
-persons, a few per cent of a fit. On a fit that was not refined
-(\code{laplaceRefine = "none"}, or a 2PL at one dimension under
-\code{"auto"}) this curvature is the quadrature marginal's at the fitted
-modes rather than the Laplace objective's; the two agree near the
-optimum, and far from it a fit the exact route calls
-\code{"suboptimal"} may be called \code{"notmaximum"} here -- neither
-certifies it. Because this route can also find negative curvature the
-exact one does not, along a direction only a prior identifies, a
-\code{"notmaximum"} from negative curvature is re-tested by the exact
-route whenever that projects within
-\code{getOption("bigIRT.certify_escalate", 60)} seconds; the exact
-verdict is then the one reported, and the fast one is kept in
-\code{laplaceStatus$certificate$fast}.
-
-\code{"exact"}: the whole Hessian by central differences of the
-gradient, two evaluations per free parameter, which roughly doubles a
-small fit and is out of reach for large ones. Ask for it to have the
-fitted objective's own curvature, with the coupling between items kept,
-when a small fit's standard errors or an unrefined fit's verdict are what
-will be reported. A number is the exact route with a budget in seconds,
-skipped with a message when one timed evaluation projects past it.
-\code{FALSE} turns the certificate off: \code{converged} is then the
-optimiser's own verdict and the default standard errors the closed-form
-profile ones. Default \code{TRUE}.}
-
-\item{laplaceJitter}{Numeric. Small jitter added to stabilise the person
-precision factorisations. Default is 1e-6.}
-
-\item{laplaceKeepCovariance}{Logical. Whether to keep each person's
-posterior covariance matrix (\code{fit$personPosterior$covariance}), which
-\code{\link{reliability}} and \code{\link{looIRT}} need. The precision is
-always kept. Covariances are otherwise retained only when the fit needs
-them (estimated correlations, empirical Bayes). Default is FALSE.}
-
-\item{laplaceDiagnostics}{Logical. Whether to store per-evaluation
-optimiser diagnostics in \code{fit$laplaceDiagnostics}. Default is FALSE.}
-
-\item{laplacePlot}{Logical. Whether to draw the optimiser diagnostic plot
-during fitting. Default is FALSE.}
-
-\item{laplacePlotEvery}{Integer. Plot every N outer iterations when
-\code{laplacePlot=TRUE}. Default is 1.}
-
-\item{normalise}{Logical. Whether to normalize the output estimates. Default is FALSE.}
-
-\item{normaliseScale}{Numeric. Scale for normalization. Default is 1.}
-
-\item{normaliseMean}{Numeric. Mean for normalization. Default is 0.}
+\item{normalise}{\code{FALSE} (default), \code{TRUE}, or \code{list(scale = , mean = )}:
+standardise the reported parameters to the latent distribution's SD
+(\code{scale}, default 1) and mean (\code{mean}, default 0) after fitting. The
+optimiser's state stays on the fitted metric, so \code{\link[=itemInformation]{itemInformation()}}
+refuses a normalised fit; normalise afterwards with \code{\link[=normaliseIRT]{normaliseIRT()}} or
+\code{\link[=normaliseMIRT]{normaliseMIRT()}} if standard errors are wanted too.}
 
 \item{dropPerfectScores}{Logical. Whether to drop subjects and items whose
 training responses are all correct or all wrong before estimation.
@@ -625,7 +265,7 @@ all-same responses has no finite estimate, and the fit reports it as
 diverged; drop such items, or keep the priors.}
 
 \item{trainingRows}{Integer vector. Rows of data to use for estimation of
-parameters. Default is all rows in \code{dat}. Every item must keep at
+parameters. Default \code{NULL}, all rows of \code{dat}. Every item must keep at
 least one training response, since there is nothing else from which to
 calibrate it. Persons need not: a person whose responses are all excluded
 has the prior as their posterior, so their fitted ability is exactly the
@@ -673,7 +313,7 @@ code keeps running. \code{plot} and \code{noptimsteps}, which never
 changed a result, are ignored in silence. \code{iter}, \code{tol},
 \code{init}, \code{carefulfit} and \code{stochastic} configured the Stan
 joint-MAP path removed in 0.2.0 (the optimiser's own controls are
-\code{laplaceOuterIter} and \code{laplaceTol}), and \code{laplaceItemIter}
+\code{irtControl(maxIter)} and \code{irtControl(tol)}), and \code{laplaceItemIter}
 and \code{ebayesFromFixed} had no effect; these are ignored with a
 warning. Any other argument is an error.}
 }
@@ -687,7 +327,7 @@ abilities with their posterior SDs (\code{_SD} columns).}
 \item{\code{pars}}{Everything estimated, including the free parameters on
 their unconstrained scales and the row-level effective parameters.}
 \item{\code{personPosterior}}{Each person's mode and the precision (and,
-with \code{laplaceKeepCovariance}, the covariance) of their posterior,
+with \code{irtControl(keepCovariance)}, the covariance) of their posterior,
 conditional on the item parameters.}
 \item{\code{abilityPrior}}{The ability prior's SDs, correlation (estimated
 or fixed; see \code{estimated_corr}) and precision.}
@@ -746,7 +386,7 @@ take the same arguments and return the same kind of object:
 \item{\code{"laplace"} (default)}{Marginal maximum likelihood (or posterior
 mode, with priors): the abilities are integrated out by a Laplace
 approximation at each person's mode, refined by adaptive quadrature where
-Laplace is biased (\code{laplaceRefine}).}
+Laplace is biased (\code{irtControl(refine)}).}
 \item{\code{"map"}}{The joint posterior mode over item parameters and
 abilities together. Each evaluation solves every person's mode and
 differentiates the joint posterior at it, so it is cheaper per evaluation
@@ -757,8 +397,8 @@ latent scale is set by the priors rather than the data (see
 
 Both run the same optimiser over the item-side parameters with every person
 mode solved inside each evaluation, so the optimiser controls
-(\code{laplaceOptimizer}, \code{laplaceTol}, \code{laplaceOuterIter}, \code{laplacePersonTol},
-\code{laplaceCertify}, ...) apply to either; the \code{laplace} prefix is historical.
+(\code{irtControl(optimizer)}, \code{irtControl(tol)}, \code{irtControl(maxIter)}, \code{irtControl(personTol)},
+\code{irtControl(certify)}, ...) apply to either.
 }
 \examples{
 #Generate some data (here 2pl model

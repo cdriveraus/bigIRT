@@ -44,38 +44,36 @@ VARIANTS <- list(
   ## The same, with the person modes solved to 1e-6 instead of 1e-4, which
   ## takes the warm-start noise in the objective from ~1e-3 to ~1e-5 nats.
   lb_fisher_pt6 = list(proto = list(metric = "fisher", stop = "gain", gain_tol = 1e-4,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
-  base_pt6 = list(fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
+  base_pt6 = list(fit = list(control = irtControl(personTol = 1e-6))),
   ## The ported optimiser, run through fitIRT's own argument, on a build that
   ## has R/laplaceOptimizer.R. No namespace replacement: this is the package.
-  pkg_fisher = list(fit = list(laplaceOptimizer = "fisher")),
-  pkg_mize = list(fit = list(laplaceOptimizer = "mize")),
+  pkg_fisher = list(fit = list(control = irtControl(optimizer = "fisher"))),
+  pkg_mize = list(fit = list(control = irtControl(optimizer = "mize"))),
   ## The Fisher metric built once, at the start, and never refreshed; and
   ## refreshed every 5 iterations. The build is the dominant cost when items
   ## are many (about 6 s at 3000 parameters, dev1, against 0.4 s per
   ## evaluation), so whether refreshing pays is worth knowing.
-  pkg_fisher_r0 = list(fit = list(laplaceOptimizer = "fisher"), opts = list(bigIRT.fisher_refresh = 0L)),
-  pkg_fisher_r5 = list(fit = list(laplaceOptimizer = "fisher"), opts = list(bigIRT.fisher_refresh = 5L)),
-  pkg_fisher_pt6 = list(fit = list(laplaceOptimizer = "fisher", laplacePersonTol = 1e-6)),
+  pkg_fisher_r0 = list(fit = list(control = irtControl(optimizer = "fisher")), opts = list(bigIRT.fisher_refresh = 0L)),
+  pkg_fisher_r5 = list(fit = list(control = irtControl(optimizer = "fisher")), opts = list(bigIRT.fisher_refresh = 5L)),
+  pkg_fisher_pt6 = list(fit = list(control = irtControl(optimizer = "fisher", personTol = 1e-6))),
   ## Scale metrics (scale_metric.R): L-BFGS with H0 = gamma M^-1, stop on
   ## predicted gain 1e-3, no polish, person modes to 1e-6.
   sm_bd = list(proto = list(metric = "sm_bd", stop = "gain", gain_tol = 1e-3, polish_steps = 0L),
-    fit = list(laplacePersonTol = 1e-6)),
+    fit = list(control = irtControl(personTol = 1e-6))),
   sm_bd_g4 = list(proto = list(metric = "sm_bd", stop = "gain", gain_tol = 1e-4, polish_steps = 0L),
-    fit = list(laplacePersonTol = 1e-6)),
+    fit = list(control = irtControl(personTol = 1e-6))),
   ## The package's Fisher path (dense metric where allowed, mize fallback)
   ## at the tolerances this round proposes: predicted gain 1e-4, modes 1e-6.
-  pkg_fisher_g4 = list(fit = list(laplaceOptimizer = "fisher", laplaceTol = 1e-4,
-    laplacePersonTol = 1e-6)),
-  pkg_mize_g4 = list(fit = list(laplaceOptimizer = "mize", laplaceTol = 1e-4,
-    laplacePersonTol = 1e-6)),
+  pkg_fisher_g4 = list(fit = list(control = irtControl(optimizer = "fisher", tol = 1e-4, personTol = 1e-6))),
+  pkg_mize_g4 = list(fit = list(control = irtControl(optimizer = "mize", tol = 1e-4, personTol = 1e-6))),
   ## The package as it stands, defaults only (for the final comparison; run
   ## against the new build), with and without empirical Bayes.
   pkg_default = list(fit = list()),
   pkg_default_eb = list(fit = list(ebayes = TRUE)),
   ## The Laplace path alone, without the quadrature refinement that the
   ## default now applies to free asymptotes.
-  pkg_norefine = list(fit = list(laplaceRefine = "none")),
+  pkg_norefine = list(fit = list(control = irtControl(refine = "none"))),
   ## Where the Laplace stage hands over to the quadrature refinement: 1e-4 is
   ## the full Laplace tolerance (no early switch), 0.1 the default.
   pkg_sw4 = list(fit = list(), opts = list(bigIRT.agq_switch_gain = 1e-4)),
@@ -86,39 +84,39 @@ VARIANTS <- list(
   ## Empirical Bayes with the quadrature refinement in every round, not only
   ## the final one.
   pkg_default_eb_allq = list(fit = list(ebayes = TRUE), opts = list(bigIRT.agq_eb_rounds = TRUE)),
-  pkg_norefine_eb = list(fit = list(laplaceRefine = "none", ebayes = TRUE)),
+  pkg_norefine_eb = list(fit = list(ebayes = TRUE, control = irtControl(refine = "none"))),
   pkg_stage = list(fit = list(), opts = list(bigIRT.laplace_stage_asymptotes = TRUE)),
   ## Threaded kernel: the evaluations get faster and the metric build (R,
   ## single-threaded) takes a larger share.
   pkg_default_c8 = list(fit = list(cores = 8L)),
-  pkg_mize_c8 = list(fit = list(laplaceOptimizer = "mize", cores = 8L)),
-  pkg_mize_eb_new = list(fit = list(laplaceOptimizer = "mize", ebayes = TRUE)),
+  pkg_mize_c8 = list(fit = list(cores = 8L, control = irtControl(optimizer = "mize"))),
+  pkg_mize_eb_new = list(fit = list(ebayes = TRUE, control = irtControl(optimizer = "mize"))),
   sm_add100 = list(proto = list(metric = "sm_add", m = 100L, stop = "gain", gain_tol = 1e-3,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   sm_bal1 = list(proto = list(metric = "sm_bal", m = 1L, stop = "gain", gain_tol = 1e-3,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   sm_bal30 = list(proto = list(metric = "sm_bal", m = 30L, stop = "gain", gain_tol = 1e-3,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   sm_bal100 = list(proto = list(metric = "sm_bal", m = 100L, stop = "gain", gain_tol = 1e-3,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   sm_bal300 = list(proto = list(metric = "sm_bal", m = 300L, stop = "gain", gain_tol = 1e-3,
-    polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   sm_pcg = list(proto = list(metric = "sm_pcg", m = 100L, rtol = 1e-3, stop = "gain",
-    gain_tol = 1e-3, polish_steps = 0L), fit = list(laplacePersonTol = 1e-6)),
+    gain_tol = 1e-3, polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-6))),
   ## Reference for the scale regimes: tight everything.
   sm_ref = list(proto = list(metric = "sm_bal", m = 100L, stop = "gain", gain_tol = 1e-7,
-    maxit_mult = 4, polish_steps = 0L), fit = list(laplacePersonTol = 1e-8)),
-  pkg_fisher_pt4 = list(fit = list(laplaceOptimizer = "fisher", laplacePersonTol = 1e-4)),
-  pkg_fisher_pt8 = list(fit = list(laplaceOptimizer = "fisher", laplacePersonTol = 1e-8)),
-  pkg_mize_pt6 = list(fit = list(laplaceOptimizer = "mize", laplacePersonTol = 1e-6)),
+    maxit_mult = 4, polish_steps = 0L), fit = list(control = irtControl(personTol = 1e-8))),
+  pkg_fisher_pt4 = list(fit = list(control = irtControl(optimizer = "fisher", personTol = 1e-4))),
+  pkg_fisher_pt8 = list(fit = list(control = irtControl(optimizer = "fisher", personTol = 1e-8))),
+  pkg_mize_pt6 = list(fit = list(control = irtControl(optimizer = "mize", personTol = 1e-6))),
   ## End to end with the package default ebayes = TRUE: several coarse rounds
   ## and a final pass. The objectives differ between the two (each ends with
   ## its own hyperparameters), so only cost is comparable, plus how far apart
   ## the final hyperparameters land.
-  pkg_fisher_eb = list(fit = list(laplaceOptimizer = "fisher", ebayes = TRUE)),
-  pkg_mize_eb = list(fit = list(laplaceOptimizer = "mize", ebayes = TRUE)),
+  pkg_fisher_eb = list(fit = list(ebayes = TRUE, control = irtControl(optimizer = "fisher"))),
+  pkg_mize_eb = list(fit = list(ebayes = TRUE, control = irtControl(optimizer = "mize"))),
   lb_info_pt6 = list(proto = list(metric = TRUE, stop = "gain", gain_tol = 1e-4),
-    fit = list(laplacePersonTol = 1e-6))
+    fit = list(control = irtControl(personTol = 1e-6)))
 )
 
 variant_fit_args <- function(v) VARIANTS[[v]]$fit %||% list()

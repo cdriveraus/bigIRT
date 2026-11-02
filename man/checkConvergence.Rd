@@ -31,7 +31,7 @@ Newton decrement, which estimates how much objective is still available.
 The decrement uses the block-diagonal item curvature, the same model the
 Newton polish steps in, so it is self-certifying. Compare decrements within
 one algorithm, and compare algorithms by the objective. The certificate a
-Laplace fit carries (\code{fitIRT(laplaceCertify = )}) is computed on the exact
+Laplace fit carries (\code{fitIRT(control = irtControl(certify = ))}) is computed on the exact
 Hessian of the fitted objective instead; it is returned as \code{certificate},
 and it is the verdict \code{converged} follows.
 }

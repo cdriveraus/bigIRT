@@ -81,12 +81,10 @@ p <- bank$c[dat$Item] + (1 - bank$c[dat$Item]) *
   stats::plogis(bank$a[dat$Item] * th_row - bank$b[dat$Item])
 dat[, score := stats::rbinom(.N, 1, p)]
 
-fit_args <- list(dat = dat, score = "score", id = "id", item = "Item",
-  scale = "Scale", pl = 3L, marginalApprox = "laplace", cores = 1L,
-  keepInternals = TRUE, dropPerfectScores = FALSE, verbose = 0L,
-  estimateAbilityCorr = K > 1L,
-  ebayes = !identical(arm, "refined_noeb"),
-  laplaceRefine = if(identical(arm, "laplace")) "none" else "auto")
+fit_args <- list(dat = dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 3L,
+  marginalApprox = "laplace", cores = 1L, keepInternals = TRUE, dropPerfectScores = FALSE,
+  verbose = 0L, estimateAbilityCorr = K > 1L, ebayes = !identical(arm, "refined_noeb"),
+  control = irtControl(refine = if(identical(arm, "laplace")) "none" else "auto"))
 if(!arm %in% c("refined", "refined_noeb", "laplace")) stop("unknown arm ", arm)
 t_fit <- system.time(fit <- tryCatch(suppressWarnings(do.call(fitIRT, fit_args)),
   error = function(e) conditionMessage(e)))[["elapsed"]]

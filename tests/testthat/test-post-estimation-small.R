@@ -56,7 +56,8 @@ test_that("looIRT with a seed does not move the global RNG", {
   skip_if_not_installed("loo")
   set.seed(3)
   s <- simIRT(Nsubs = 100, Nitems = 8, Nscales = 1, logitCMean = -20, logitCSD = 0)
-  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, laplaceKeepCovariance = TRUE)
+  f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0,
+    control = irtControl(keepCovariance = TRUE))
   set.seed(99); before <- .Random.seed
   suppressWarnings(looIRT(f, draws = 20L, seed = 5))
   expect_identical(.Random.seed, before)

@@ -8,10 +8,9 @@
 if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   l2_evaluator <- function(dat, pl, fit_args = list(), ecorr = FALSE) {
-    f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, pl = pl, cores = 1,
-      priors = TRUE, ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0,
-      keepInternals = TRUE, laplaceRefine = "none"), fit_args)))
+    f <- suppressWarnings(do.call(fitIRT, utils::modifyList(list(dat = dat, pl = pl, cores = 1, priors = TRUE,
+      ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
+      verbose = 0, keepInternals = TRUE, control = irtControl(maxIter = 2, refine = "none")), fit_args)))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
     pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
@@ -129,7 +128,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("second-order Laplace gradients match finite differences (K = 2, cross loadings)", {
     cs <- cross_sim(6103, preds = TRUE)
     d <- l2_evaluator(cs$sim$dat, pl = 3, list(loadings = cs$L, personPreds = c("V1", "V2"),
-      betaScale = 2, estMeans = c("Ability", "A", "C")), ecorr = TRUE)
+      estMeans = c("Ability", "A", "C"), priors = irtPriors(betaSD = 2)), ecorr = TRUE)
     L <- d$layout
     expect_gt(length(L$corr), 0L); expect_gt(length(L$ability_beta), 0L)
     expect_gt(length(L$ability_mean), 0L)
