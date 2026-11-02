@@ -460,7 +460,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     dat <- ss$sim$dat; L <- ss$L
     ## Both estimators take signed loadings ("none" is the former name of "map").
     fm <- suppressWarnings(fitIRT(dat, pl = 2, loadings = L, signedLoadings = "cross",
-      marginalApprox = "none", laplaceOuterIter = 3, laplaceCertify = FALSE))
+      marginalApprox = "map", laplaceOuterIter = 3, laplaceCertify = FALSE))
     expect_identical(fm$backend, "map")
     expect_false(is.null(fm$prepared$signedA))
     expect_error(fitIRT(dat, pl = 1, marginalApprox = "laplace", signedLoadings = "cross"),

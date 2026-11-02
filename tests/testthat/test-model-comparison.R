@@ -109,7 +109,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       cores = 1,
       priors = TRUE,
       ebayes = FALSE,
-      marginalApprox = "laplace_direct",
+      marginalApprox = "laplace",
       estimateAbilityCorr = TRUE,
       loadings = build_loading_mask(sim$A, scale_names = sort(unique(sim$dat$Scale))),
       dropPerfectScores = FALSE,

@@ -436,7 +436,7 @@ struct BigIRTLaplaceRowAbilityWorker : public RcppParallel::Worker {
   }
 };
 
-inline MatrixXd bigirt_corr_from_params_stan_corsqrt(const Rcpp::NumericVector& pars, const int K) {
+inline MatrixXd bigirt_corr_from_params_cpc(const Rcpp::NumericVector& pars, const int K) {
   MatrixXd L = MatrixXd::Zero(K, K);
   L(0, 0) = 1.0;
   int idx = 0;
@@ -456,7 +456,7 @@ inline MatrixXd bigirt_corr_from_params_stan_corsqrt(const Rcpp::NumericVector& 
 }
 
 inline MatrixXd bigirt_corr_from_params(const Rcpp::NumericVector& pars, const int K, const int paramization) {
-  if (paramization == 1) return bigirt_corr_from_params_stan_corsqrt(pars, K);
+  if (paramization == 1) return bigirt_corr_from_params_cpc(pars, K);
   return bigirt_corr_from_params_normalized_chol(pars, K);
 }
 

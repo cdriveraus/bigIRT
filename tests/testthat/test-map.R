@@ -287,7 +287,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   test_that("old arguments keep working, and unknown ones are refused", {
     set.seed(61)
     s <- simIRT(Nsubs = 60, Nitems = 8, Nscales = 1, NitemsAnswered = 8)
-    args <- list(dat = s$dat, pl = 1, marginalApprox = "none", laplaceCertify = FALSE,
+    args <- list(dat = s$dat, pl = 1, marginalApprox = "map", laplaceCertify = FALSE,
       dropPerfectScores = FALSE)
     ## Never changed a result: accepted in silence ("none" too, the old name).
     expect_no_warning(f <- do.call(fitIRT, c(args, list(plot = FALSE, noptimsteps = 3))))

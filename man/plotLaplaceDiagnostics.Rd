@@ -8,13 +8,12 @@ plotLaplaceDiagnostics(fit, logGrad = TRUE, showTiming = TRUE)
 }
 \arguments{
 \item{fit}{A fitted \code{bigIRT} model returned by \code{fitIRT()} with
-either Laplace backend and \code{laplaceDiagnostics=TRUE}. Direct-Laplace
-fits do not have blockwise stability panels; those panels are shown as
-unavailable rather than interpreted as failures.}
+\code{laplaceDiagnostics = TRUE}.}
 
-\item{logGrad}{Whether to plot the item-step gradient norm on a log10 scale.}
+\item{logGrad}{Whether to plot the gradient norm as log(1 + norm).}
 
-\item{showTiming}{Whether to include timing and stability panels.}
+\item{showTiming}{Whether to include the timing and relative-improvement
+panels.}
 }
 \value{
 Invisibly returns the diagnostic data frame used for plotting.

@@ -70,7 +70,7 @@ summary(as.vector(is.na(loading_mask)))
 
 ```{r fit-models}
 bigirt_methods <- list(
-  LaplaceDirect = list(marginalApprox = "laplace_direct")
+  LaplaceDirect = list(marginalApprox = "laplace")
 )
 # To include JML as well:
 # bigirt_methods$JML <- list()

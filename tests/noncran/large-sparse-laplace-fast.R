@@ -81,7 +81,7 @@ fit <- fitIRT(
   priors = TRUE,
   ebayes = FALSE,
   dropPerfectScores = FALSE,
-  marginalApprox = "laplace_fast",
+  marginalApprox = "laplace",
   laplaceOuterIter = 1L,
   laplaceItemIter = 1L,
   laplaceDiagnostics = TRUE,

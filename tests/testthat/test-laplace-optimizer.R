@@ -341,7 +341,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
     ## identities the package uses. (Whether the observed information is the
     ## objective's curvature is test-corr-saturation.R's question.)
     set.seed(3)
-    for(par_kind in c("normalized_chol", "stan_corsqrt")){
+    for(par_kind in c("normalized_chol", "cpc")){
       K <- 3L; N <- 40L; sdv <- c(1, 1.5, 0.8)
       cp <- c(0.4, -0.3, 0.2)
       Sig <- function(p) diag(sdv) %*% bigIRT:::bigIRT_laplace_corr_from_packed(p, K,

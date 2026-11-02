@@ -17,13 +17,13 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   ## Assemble the pieces optimize_direct would, and return value/gradient at par.
   ## `paramization` is the correlation parameterisation; `state_paramization`
   ## exists only to build a deliberately inconsistent evaluator (see the
-  ## stan_corsqrt test below).
+  ## cpc test below).
   direct_evaluator <- function(sim, sdat_args = list(), ecorr = FALSE,
                                paramization = "normalized_chol",
                                state_paramization = paramization) {
     f <- do.call(fitIRT, c(list(dat = sim$dat, pl = 2, cores = 1, priors = TRUE,
       ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace_fast", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE), sdat_args))
+      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE), sdat_args))
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = paramization)
@@ -104,14 +104,14 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
   test_that("the correlation gradient is right under the default parameterisation", {
     ## Every correlation test above uses "normalized_chol", but fitIRT's
-    ## default is "stan_corsqrt" (canonical partial correlations through
+    ## default is "cpc" (canonical partial correlations through
     ## tanh). A gradient test that skips the shipped case says nothing about
     ## it -- the 2PL-only item test was the same mistake.
     set.seed(4002)
     sim <- simIRT(Nsubs = 500, Nitems = 45, Nscales = 3, NitemsAnswered = 24,
       AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
       logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0)
-    d <- direct_evaluator(sim, ecorr = TRUE, paramization = "stan_corsqrt")
+    d <- direct_evaluator(sim, ecorr = TRUE, paramization = "cpc")
     expect_equal(length(d$layout$corr), 3L)
     d$par[d$layout$corr] <- c(0.5, -0.7, 0.9)
     expect_lt(slot_relerr(d, d$layout$corr), 1e-6)
@@ -119,7 +119,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
 
     ## The check can fail: decode the value under one parameterisation and
     ## the gradient under the other, and it must notice.
-    bad <- direct_evaluator(sim, ecorr = TRUE, paramization = "stan_corsqrt",
+    bad <- direct_evaluator(sim, ecorr = TRUE, paramization = "cpc",
       state_paramization = "normalized_chol")
     bad$par[bad$layout$corr] <- c(0.5, -0.7, 0.9)
     expect_gt(slot_relerr(bad, bad$layout$corr), 1e-3)
@@ -134,7 +134,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
       personPreds = matrix(stats::rnorm(Np * 2), Np, 2),
       AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
     d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), betaScale = 2),
-      ecorr = TRUE, paramization = "stan_corsqrt")
+      ecorr = TRUE, paramization = "cpc")
     d$par[d$layout$corr] <- 0.8
     expect_lt(slot_relerr(d, d$layout$corr), 1e-6)
     expect_lt(slot_relerr(d, d$layout$ability_beta), 1e-6)
@@ -211,7 +211,7 @@ if(identical(Sys.getenv("NOT_CRAN"), "true") & .Machine$sizeof.pointer != 4){
   direct_evaluator_pl <- function(sim, pl) {
     f <- fitIRT(dat = sim$dat, pl = pl, cores = 1, priors = TRUE,
       ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE,
-      marginalApprox = "laplace_fast", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE)
+      marginalApprox = "laplace", laplaceOuterIter = 2, verbose = 0, keepInternals = TRUE)
     sdat <- f$internals$sdat
     st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
       corr_paramization = "normalized_chol")

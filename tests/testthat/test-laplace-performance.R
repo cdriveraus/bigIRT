@@ -19,7 +19,7 @@ test_that("laplace records timing and optimizer diagnostics", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_fast",
+    marginalApprox = "laplace",
     laplaceOuterIter = 3,
     laplaceDiagnostics = TRUE,
     verbose = 0

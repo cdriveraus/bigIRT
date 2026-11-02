@@ -1,4 +1,4 @@
-# One JML (marginalApprox = "none") benchmark cell.
+# One JML (marginalApprox = "map") benchmark cell.
 #
 #   Rscript harness_jml.R <regime> <seed> <variant> <outdir>
 #
@@ -59,7 +59,7 @@ if(variant %in% c("warm", "warm_unit")){
 
 dat <- bench_data(regime, seed)
 R <- bench_regimes[[regime]]
-fa <- list(pl = R$pl, marginalApprox = "none", cores = 1, dropPerfectScores = TRUE)
+fa <- list(pl = R$pl, marginalApprox = "map", cores = 1, dropPerfectScores = TRUE)
 if(isTRUE(R$personPreds)) fa$personPreds <- c("V1", "V2")
 set.seed(seed)  # optimIRT's random start
 fit_err <- NULL

@@ -155,7 +155,7 @@ the internal person-sorted order. `fit$pars$originalRow` maps between the two.
 | | |
 |---|---|
 | `pl` | 1 to 4. Number of item parameters |
-| `marginalApprox` | `"laplace"` (default) or `"map"`; see [Joint MAP](#joint-map-marginalapprox--map). `"none"`, `"laplace_fast"` and `"laplace_direct"` are former names |
+| `marginalApprox` | `"laplace"` (default) or `"map"`; see [Joint MAP](#joint-map-marginalapprox--map). |
 | `cores` | Threads used for fitting |
 | `trainingRows` | Rows used for estimation. See [Validation](#validation) |
 | `personPreds` | Column names of ability covariates |
@@ -450,7 +450,9 @@ bigIRT.
 | `checkConvergence()`, `plotLaplaceDiagnostics()` | Convergence |
 | `itemInformation()`, `testInformation()` | Information and standard errors |
 | `reliability()`, `itemFit()`, `empiricalICC()` | Measurement diagnostics |
-| `heldoutMetrics()`, `IRTic()`, `looIRT()` | Validation and model comparison |
+| `heldoutMetrics()`, `heldoutLogLik()`, `IRTic()`, `looIRT()` | Validation and model comparison |
+| `scoreContributions()`, `scoreTest()` | Score tests of DIF and ability covariates, without refitting |
+| `modificationTests()`, `improveModel()` | Screen and build a model: covariates, DIF, asymptotes, dimensions |
 | `wleIRT()` | Weighted-likelihood person scores |
 | `normaliseIRT()`, `normaliseMIRT()` | Put parameter sets on a common metric |
 | `tidyIRT()`, `glanceIRT()`, `augmentIRT()`, `reportIRT()` | Reporting |

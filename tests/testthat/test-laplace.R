@@ -31,7 +31,7 @@ test_that("laplace updates supported person-predictor effects", {
     logitCMean = -20, logitCSD = 0
   )
   fit <- fitIRT(
-    sim$dat, pl = 2, marginalApprox = "laplace_fast",
+    sim$dat, pl = 2, marginalApprox = "laplace",
     personPreds = c("P1", "P2"), dropPerfectScores = FALSE,
     normalise = FALSE, cores = 1, laplaceOuterIter = 16, verbose = 0
   )
@@ -57,7 +57,7 @@ test_that("laplace uses correctly expanded joint covariate rows", {
     logitCMean = -20, logitCSD = 0
   )
   fit_args <- list(
-    dat = sim$dat, pl = 2, marginalApprox = "laplace_fast",
+    dat = sim$dat, pl = 2, marginalApprox = "laplace",
     BitemPreds = "item_x", personPreds = "person_x",
     dropPerfectScores = FALSE, normalise = FALSE, priors = TRUE,
     ebayes = FALSE, laplaceOuterIter = 12, verbose = 0
@@ -89,7 +89,7 @@ test_that("laplace gradient differentiates through resolved person modes", {
     ASD = 0.2, BSD = 0.8)
   fit <- fitIRT(sim$dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE,
-    marginalApprox = "laplace_direct", estimateAbilityCorr = FALSE,
+    marginalApprox = "laplace", estimateAbilityCorr = FALSE,
     laplaceOuterIter = 2, verbose = 0)
   sdat <- fit$prepared
   state <- bigIRT:::bigIRT_laplace_initial_state(sdat)
@@ -136,7 +136,7 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_fast",
+    marginalApprox = "laplace",
     laplaceOuterIter = 3,
     verbose = 0
   ), "iteration limit")
@@ -182,7 +182,7 @@ test_that("laplace reports the iteration limit it stopped at", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_fast",
+    marginalApprox = "laplace",
     laplaceOuterIter = 1,
     verbose = 0
   ), "iteration limit")
@@ -211,7 +211,7 @@ test_that("laplace returns posterior outputs", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 4,
     verbose = 0
   )
@@ -247,7 +247,7 @@ test_that("laplace final person parameters use the resolved posterior modes", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = FALSE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 12,
     laplaceGradTol = 1e-3,
     verbose = 0
@@ -277,7 +277,7 @@ test_that("laplace can estimate positive 2D AbilityCorr", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = TRUE,
     laplaceOuterIter = 20,
     laplaceGradTol = 5e-2,
@@ -314,7 +314,7 @@ test_that("laplace estimated AbilityCorr is SPD in 3D", {
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = TRUE,
     laplaceOuterIter = 20,
     laplaceGradTol = 5e-2,
@@ -344,7 +344,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     laplaceOuterIter = 12,
     verbose = 0
   )
@@ -356,7 +356,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = FALSE,
     laplaceOuterIter = 12,
     verbose = 0
@@ -373,7 +373,7 @@ test_that("laplace ignores AbilityCorr estimation in 1D and FALSE reproduces def
       ebayes = FALSE,
       dropPerfectScores = FALSE,
       normalise = TRUE,
-      marginalApprox = "laplace_direct",
+      marginalApprox = "laplace",
       estimateAbilityCorr = TRUE,
       laplaceOuterIter = 6,
       verbose = 0

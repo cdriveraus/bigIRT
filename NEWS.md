@@ -213,10 +213,63 @@
   passing fit of a stage. On Mindsteps a refit held three fits at once and
   ran out of memory at 67 of 128 GB.
 
+## Interface changes (November 2026)
+
+No compatibility shims; each fails loudly on old calls.
+
+* `marginalApprox` takes `"laplace"` or `"map"`. The aliases `"none"`,
+  `"laplace_fast"` and `"laplace_direct"` are gone.
+* `laplaceCorrParam = "stan_corsqrt"` is now `"cpc"` (canonical partial
+  correlations, as Stan's `cholesky_corr` and ctsem's `sdpcor2cov`). The old
+  name suggested ctsem's `corsqrt`, a different map that does not reach every
+  correlation matrix; this one does, to 1e-16 on round trips.
+* `vcov(fit)` (`what = "item"`) is a sparse block-diagonal matrix over the
+  free item parameters, named `param[item]`, not a P x P x Nitems array.
+* `itemInformation()` (so `vcov`, `tidyIRT(conf.int = TRUE)`, summary SEs)
+  refuses a fit made with `normalise = TRUE`: its errors were the
+  unnormalised fit's.
+* `testInformation()` needs `scale` when the fit has more than one dimension.
+* `estMeans` rejects unknown entries, and the ability mean together with the
+  B mean unless fixed difficulties or abilities pin the location.
+* `improveModel()` refuses covariates with missing values before fitting, and
+  its checkpoints record a content digest of the data and the installed
+  build, so existing checkpoints are not reused.
+* Removed: the options `bigIRT.debug.direct`, `bigIRT.agq_switch_gain`,
+  `bigIRT.fisher_refresh` and `bigIRT.agq_fixed_nodes` (now constants), the
+  environment variable `BIGIRT_LOCALITY_ORDER`, and the always-NA columns of
+  `laplaceDiagnostics` (`personStepSec`, `refreshStepSec`, the strict and
+  stability criteria and streaks, `recent*`).
+* `vignettes/laplace-objective.Rmd`, written for the withdrawn alternating
+  backend, moved to `dev/`.
+
 ## Fixes
 
 From a review of the whole package (November 2026). Each has a test that
 fails on the code before the fix.
+
+* The Laplace value counted a fixed ability's log(2 pi)/2 and its pinned
+  1/jitter precision, so `logLik` moved by about -6 nats per fixed
+  person-dimension and disagreed with the quadrature objective. A fixed
+  person now contributes exactly their likelihood and prior density.
+* Persons whose data curvature was clipped (log|H| flat) had their
+  log-determinant slope zeroed in the item gradient but not in the
+  ability-covariate, ability-mean and correlation adjoints: up to 85 per cent
+  off on a design with many such persons. The person step now reports them
+  (`posterior$clipped`).
+* `simIRT()`: `personPars` held one arbitrary dimension at K > 1 (each
+  person's first row's scale); the legacy item-predictor merge dropped every
+  response to scales 2..K.
+* `scoreTest(parameters = "Ability")` with a row-level covariate failed or
+  misaligned person means when whole persons were held out; the DTF summary
+  ignored `purifyAlpha` and the anchors purification kept.
+* `normalise = TRUE` at K > 1 left `pars$B` without item names (downstream
+  code labelled items 1..J).
+* `AbilityStd` divided by the SD of shrunk point estimates (0.114 too large
+  on a sparse check whose truth was .6); now the latent SD. `AStd` no longer
+  counts structural zeros of the loading matrix.
+* `IRTcurve(plot = TRUE)` returned NULL; `looIRT(seed =)` and six internal
+  seeded steps changed or replaced the caller's RNG state; `glanceIRT`
+  computed logLik three times.
 
 * `wleIRT()` solved Warm's equation in the difficulty form,
   logistic(a (theta - b)), while `fitIRT()` reports B as an intercept

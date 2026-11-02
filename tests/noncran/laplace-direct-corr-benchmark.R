@@ -19,7 +19,7 @@ fit_case <- function(dat, estimate_corr){
     ebayes = FALSE,
     dropPerfectScores = FALSE,
     normalise = TRUE,
-    marginalApprox = "laplace_direct",
+    marginalApprox = "laplace",
     estimateAbilityCorr = estimate_corr,
     laplaceOuterIter = 80,
     laplaceGradTol = 1e-2,

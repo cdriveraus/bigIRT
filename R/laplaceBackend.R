@@ -162,8 +162,8 @@ bigIRT_laplace_clamp <- function(x, lo = 1e-6, hi = 1 - 1e-6){
   pmin(pmax(x, lo), hi)
 }
 
-bigIRT_laplace_corr_param_code <- function(paramization = c("normalized_chol", "stan_corsqrt")){
-  switch(match.arg(paramization), normalized_chol = 0L, stan_corsqrt = 1L)
+bigIRT_laplace_corr_param_code <- function(paramization = c("normalized_chol", "cpc")){
+  switch(match.arg(paramization), normalized_chol = 0L, cpc = 1L)
 }
 
 ## Convert an unconstrained packed lower-triangle vector into a valid SPD
@@ -171,10 +171,10 @@ bigIRT_laplace_corr_param_code <- function(paramization = c("normalized_chol", "
 ## Inputs: packed free parameters and target dimension K. Returns a KxK
 ## correlation matrix; mutates nothing.
 bigIRT_laplace_corr_from_packed <- function(par, K,
-  paramization = c("normalized_chol", "stan_corsqrt")){
+  paramization = c("normalized_chol", "cpc")){
   paramization <- match.arg(paramization)
   if(K <= 1L) return(diag(1, K))
-  if(identical(paramization, "stan_corsqrt")){
+  if(identical(paramization, "cpc")){
     raw <- tanh(as.numeric(par))
     L <- diag(0, K)
     L[1, 1] <- 1
@@ -208,12 +208,12 @@ bigIRT_laplace_corr_from_packed <- function(par, K,
 ## Inputs: a KxK correlation matrix. Returns the unconstrained vector used by
 ## `bigIRT_laplace_corr_from_packed()`.
 bigIRT_laplace_pack_corr <- function(corr,
-  paramization = c("normalized_chol", "stan_corsqrt")){
+  paramization = c("normalized_chol", "cpc")){
   paramization <- match.arg(paramization)
   K <- nrow(corr)
   if(K <= 1L) return(numeric())
   L <- t(chol(corr))
-  if(identical(paramization, "stan_corsqrt")){
+  if(identical(paramization, "cpc")){
     out <- numeric(K * (K - 1L) / 2L)
     idx <- 1L
     for(i in 2:K){
@@ -254,7 +254,7 @@ bigIRT_laplace_subject_grain <- function(nsubs, cores, chunks_per_core = 8L){
 ## Returns: a complete state list matching the Laplace backend contract;
 ## mutates nothing.
 bigIRT_laplace_initial_state <- function(sdat, eps = 1e-6,
-  corr_paramization = c("normalized_chol", "stan_corsqrt")){
+  corr_paramization = c("normalized_chol", "cpc")){
   corr_paramization <- match.arg(corr_paramization)
   abilityBase <- matrix(as.numeric(sdat$Abilitydata), nrow = sdat$Nsubs, ncol = sdat$Nscales)
   abilityMean <- rep(0, sdat$Nscales)
@@ -980,7 +980,7 @@ bigIRT_laplace_pack_direct_state <- function(state, sdat,
 ## parameters when present. Returns an updated state list; mutates nothing.
 bigIRT_laplace_unpack_direct_state <- function(par, state, sdat,
   layout = bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE),
-  corr_paramization = c("normalized_chol", "stan_corsqrt")){
+  corr_paramization = c("normalized_chol", "cpc")){
   corr_paramization <- match.arg(corr_paramization)
   ## Back to natural coordinates before anything reads a parameter.
   ps <- attr(layout, "par_scale")
@@ -1694,7 +1694,7 @@ bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
 bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
   niter = 50L, tol = 1e-4, jitter = 1e-6, person_tol = 1e-6,
   keep_covariance = FALSE, cores = 1L, estimateAbilityCorr = FALSE,
-  corr_paramization = c("normalized_chol", "stan_corsqrt"),
+  corr_paramization = c("normalized_chol", "cpc"),
   collect_history = FALSE, plot_callback = NULL, plot_every = 1L,
   verbose = 0L, trace_fn = NULL, polish_steps = NA_integer_,
   polish_tol = 1e-8, optimizer = c("fisher", "mize"), refine = NULL,
@@ -1883,10 +1883,10 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
     ## When quadrature refinement follows, polishing the Laplace optimum is
     ## wasted: the refinement's target sits several nats of predicted gain
     ## away from it on 3PL and 4PL data. So the Laplace stage stops early.
-    lap_tol <- if(!is.null(refine)) max(tol, getOption("bigIRT.agq_switch_gain", 0.1)) else tol
+    lap_tol <- if(!is.null(refine)) max(tol, 0.1) else tol
     fit <- bigIRT_laplace_lbfgs(init, fg_f, minv = minv, maxit = as.integer(niter),
       gain_tol = lap_tol, refresh = refresh,
-      refresh_every = as.integer(getOption("bigIRT.fisher_refresh", 10L)), bounds = corr_bounds)
+      refresh_every = 10L, bounds = corr_bounds)
     fit$metric <- attr(minv, "metric")
   } else {
     fit <- mize::mize(
@@ -1988,7 +1988,7 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
     ## its cost. Re-centring moves the value by the change in quadrature
     ## error, so the search takes the re-evaluated point from there, and the
     ## fit only stops once a re-centred point shows no gain left.
-    fixed_nodes <- inherits(refine, "bigIRT_agq_rules") && isTRUE(getOption("bigIRT.agq_fixed_nodes", TRUE))
+    fixed_nodes <- inherits(refine, "bigIRT_agq_rules")
     held_nodes <- fixed_nodes
     recentre <- function(par){
       context$agq_centre <<- NULL
@@ -2103,7 +2103,7 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
         rounds <<- rounds + 1L; nround <- nround + 1L
         rf <- bigIRT_laplace_lbfgs(x_r, fg_f, minv = m_r, maxit = as.integer(niter),
           gain_tol = tol, refresh = refresh_r,
-          refresh_every = as.integer(getOption("bigIRT.fisher_refresh", 10L)), bounds = corr_bounds)
+          refresh_every = 10L, bounds = corr_bounds)
         rf_iter <<- rf_iter + rf$iter
         x_r <- rf$par
         more <- FALSE
@@ -2235,7 +2235,7 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
       e_l <- fg_f(lap_par)
       rl <- bigIRT_laplace_lbfgs(lap_par, fg_f, minv = solver(e_l), maxit = as.integer(niter),
         gain_tol = tol, refresh = function(e){ m <- solver(e); get_eval(e$x); m },
-        refresh_every = as.integer(getOption("bigIRT.fisher_refresh", 10L)), bounds = corr_bounds)
+        refresh_every = 10L, bounds = corr_bounds)
       fit$refine$rejected_par <- rf$par   # where the refinement went, for diagnosis
       fit$par <- rl$par; fit$iter <- rl$iter; fit$terminate <- rl$terminate
       fit$refine$reverted <- TRUE

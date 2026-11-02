@@ -414,7 +414,7 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
 }
 
 ## Box for the latent correlation parameters, optimiser coordinates: each
-## canonical partial correlation within +-rmax (stan_corsqrt: rho =
+## canonical partial correlation within +-rmax (cpc: rho =
 ## tanh(par); normalized_chol: the Cholesky entry whose first-row
 ## correlation is rmax). Past about .9999 tanh's derivative is numerically
 ## zero, so a parameter that gets there never comes back: a correlation of
@@ -428,7 +428,7 @@ bigIRT_laplace_corr_bounds <- function(layout, paramization,
   rmax = getOption("bigIRT.corr_max", .999)){
   idx <- layout$corr
   if(!length(idx)) return(NULL)
-  L <- if(identical(paramization, "stan_corsqrt")) atanh(rmax) else rmax / sqrt(1 - rmax^2)
+  L <- if(identical(paramization, "cpc")) atanh(rmax) else rmax / sqrt(1 - rmax^2)
   ps <- attr(layout, "par_scale")
   s <- if(length(ps) >= max(idx)) ps[idx] else rep(1, length(idx))
   list(idx = idx, lo = -L / s, hi = L / s, natural = L)

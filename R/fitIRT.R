@@ -1476,9 +1476,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   Predictor columns are response-row aligned and can vary within a person
 #'   or item, under either estimator; the likelihood retains their exact row
 #'   values while reported person and item summaries use within-entity
-#'   predictor means. \code{"none"} is accepted as the former name of
-#'   \code{"map"}, and \code{"laplace_fast"} and \code{"laplace_direct"} as
-#'   former names of \code{"laplace"}.
+#'   predictor means.
 #' @param ebayesCoarse Numeric. Tolerance multiplier for the intermediate
 #'   empirical-Bayes refits. Those rounds exist only to
 #'   produce estimates to update the hyperparameters from, so they are run at
@@ -1781,8 +1779,17 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' @param normalise Logical. Whether to normalize the output estimates. Default is FALSE.
 #' @param normaliseScale Numeric. Scale for normalization. Default is 1.
 #' @param normaliseMean Numeric. Mean for normalization. Default is 0.
-#' @param laplaceCorrParam Character. Parameterisation used for the latent
-#'   correlation when `estimateAbilityCorr = TRUE`.
+#' @param laplaceCorrParam Character. Parameterisation of the latent
+#'   correlation when it is estimated. `"cpc"` (default): canonical partial
+#'   correlations, each through tanh, the construction Stan's
+#'   `cholesky_corr` uses (ctsem's `sdpcor2cov`); every correlation matrix is
+#'   reached, and the first row's coordinates are Fisher's z of the
+#'   correlations with dimension 1. `"normalized_chol"`: a unit-diagonal
+#'   Cholesky factor, rows normalised. Both are bijections onto the
+#'   correlation matrices, so the estimate does not depend on the choice,
+#'   only the optimiser's path. (`"cpc"` was called `"stan_corsqrt"` until
+#'   November 2026, a name that suggested ctsem's `corsqrt`, which is a
+#'   different map and does not reach every matrix.)
 #' @param dropPerfectScores Logical. Whether to drop subjects and items whose
 #'   training responses are all correct or all wrong before estimation.
 #'   Default is FALSE (TRUE until October 2026). Neither estimator needs it:
@@ -1893,7 +1900,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' fit_mirt <- fitIRT(dat$dat, pl = 2, cores = 1, loadings = L)
 #' head(fit_mirt$itemPars[, grep("^A(_|$)", names(fit_mirt$itemPars)), drop = FALSE])
 fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scale', pl = 1,
-  marginalApprox = c("laplace", "map", "none", "laplace_fast", "laplace_direct"),
+  marginalApprox = c("laplace", "map"),
   personDat = NA, personPreds = character(),
   itemDat = NA,
   loadings = NA, loadingsFixed = NA, signedLoadings = NULL,
@@ -1913,7 +1920,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   AbilityMeanSD = array(1, dim = c(length(unique(dat[[scale]])))),
   estMeans = c('A', 'B', 'C', 'D'),
   estimateAbilityCorr = "auto",
-  laplaceCorrParam = c("stan_corsqrt", "normalized_chol"),
+  laplaceCorrParam = c("cpc", "normalized_chol"),
   ebayes = FALSE, ebayesMethod = c("laplace", "moment"), ebayesIter = 5L, ebayesCoarse = 1000,
   ebayesMinSD = 0.05, ebayesmultiplier = 2,
   laplaceRefine = c("auto", "agq", "laplace2", "none"), agqNodes = NULL, agqPoints = NULL,
@@ -1955,15 +1962,11 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## after the fit. bigIRT_laplace_clip_counts() still has running totals.
   bigIRT_laplace_clip_counts(reset = TRUE)
   marginalApprox <- match.arg(marginalApprox)
-  ## Two estimators. "none" is the historical name for the joint mode (no
-  ## marginalisation), kept so existing calls keep working. "laplace_fast" and
-  ## "laplace_direct" are historical names for the one Laplace backend: they
-  ## were once two implementations, an alternating one that froze the modes
-  ## during an item step and the direct one, and the alternating one was
-  ## withdrawn after it proved slower for the same answer -- its apparent edge
-  ## in recovery on weakly identified designs turned out to be early stopping.
-  ## Regularisation belongs in the priors, not in where an optimiser stalls.
-  estimator <- switch(marginalApprox, map = , none = "map", "laplace")
+  ## Two estimators. (The aliases "none", for "map", and "laplace_fast" and
+  ## "laplace_direct", for "laplace", were removed in November 2026: the last
+  ## two named two Laplace implementations, of which the alternating one was
+  ## withdrawn after it proved slower for the same answer.)
+  estimator <- marginalApprox
   signedAsked <- !is.null(signedLoadings) && !isFALSE(signedLoadings) &&
     (is.character(signedLoadings) || isTRUE(any(as.logical(signedLoadings))))
   if(signedAsked && pl < 2)

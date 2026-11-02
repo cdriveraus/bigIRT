@@ -11,7 +11,7 @@ fitIRT(
   item = "Item",
   scale = "Scale",
   pl = 1,
-  marginalApprox = c("laplace", "map", "none", "laplace_fast", "laplace_direct"),
+  marginalApprox = c("laplace", "map"),
   personDat = NA,
   personPreds = character(),
   itemDat = NA,
@@ -43,7 +43,7 @@ fitIRT(
   AbilityMeanSD = array(1, dim = c(length(unique(dat[[scale]])))),
   estMeans = c("A", "B", "C", "D"),
   estimateAbilityCorr = "auto",
-  laplaceCorrParam = c("stan_corsqrt", "normalized_chol"),
+  laplaceCorrParam = c("cpc", "normalized_chol"),
   ebayes = FALSE,
   ebayesMethod = c("laplace", "moment"),
   ebayesIter = 5L,
@@ -147,9 +147,7 @@ posterior at this implementation's solution was the higher.
 Predictor columns are response-row aligned and can vary within a person
 or item, under either estimator; the likelihood retains their exact row
 values while reported person and item summaries use within-entity
-predictor means. \code{"none"} is accepted as the former name of
-\code{"map"}, and \code{"laplace_fast"} and \code{"laplace_direct"} as
-former names of \code{"laplace"}.}
+predictor means.}
 
 \item{personDat}{Data frame. Any fixed ability data for persons. Default is NA.}
 
@@ -324,8 +322,17 @@ correlation among fitted ability point estimates is biased, downwards
 under an independent prior and upwards under a correlated one.
 Default is \code{"auto"} (\code{FALSE} until October 2026).}
 
-\item{laplaceCorrParam}{Character. Parameterisation used for the latent
-correlation when \code{estimateAbilityCorr = TRUE}.}
+\item{laplaceCorrParam}{Character. Parameterisation of the latent
+correlation when it is estimated. \code{"cpc"} (default): canonical partial
+correlations, each through tanh, the construction Stan's
+\code{cholesky_corr} uses (ctsem's \code{sdpcor2cov}); every correlation matrix is
+reached, and the first row's coordinates are Fisher's z of the
+correlations with dimension 1. \code{"normalized_chol"}: a unit-diagonal
+Cholesky factor, rows normalised. Both are bijections onto the
+correlation matrices, so the estimate does not depend on the choice,
+only the optimiser's path. (\code{"cpc"} was called \code{"stan_corsqrt"} until
+November 2026, a name that suggested ctsem's \code{corsqrt}, which is a
+different map and does not reach every matrix.)}
 
 \item{ebayes}{Logical. Whether to use empirical Bayes estimation: the
 priors are adapted from a first-pass estimate. Default FALSE since 0.1.9
