@@ -322,7 +322,7 @@ struct AgqWorker : public RcppParallel::Worker {
       }
 
       const AgqRule& rule = rules[static_cast<std::size_t>(d)];
-      const long nq = rule.M;
+      const std::ptrdiff_t nq = rule.M;
       // Pass 1: the log integrand at every node, keeping each row's score
       // terms so the gradient pass need not evaluate the rows again.
       std::vector<double> lw(static_cast<std::size_t>(nq));
@@ -340,7 +340,7 @@ struct AgqWorker : public RcppParallel::Worker {
       const bool want_mv = mv_out != nullptr && mv_v.nc > 0;
       std::vector<double> buf_h(want_vc || want_mv ? buf_eta.size() : 0);
       const bool grouped = rule.G > 1 || !rule.mnode.empty();
-      for (long q = 0; q < nq; ++q) {
+      for (std::ptrdiff_t q = 0; q < nq; ++q) {
         // A grouped rule's weights belong to its memberships, not its nodes.
         double lwq = grouped ? 0.0 : rule.lw[static_cast<std::size_t>(q)];
         VectorXd z(d);
@@ -375,13 +375,13 @@ struct AgqWorker : public RcppParallel::Worker {
       // Each group's log-sum-exp over its memberships; ungrouped, one group
       // whose members are the nodes. lw is now the node's log integrand.
       const int G = rule.G;
-      const long nm = grouped ? static_cast<long>(rule.mnode.size()) : nq;
-      auto mem_node = [&](long j) -> long { return grouped ? rule.mnode[j] : j; };
-      auto mem_val = [&](long j) -> double { return grouped ? rule.mlw[j] + lw[rule.mnode[j]] : lw[j]; };
-      auto mem_grp = [&](long j) -> int { return grouped ? rule.mgrp[j] : 0; };
+      const std::ptrdiff_t nm = grouped ? static_cast<std::ptrdiff_t>(rule.mnode.size()) : nq;
+      auto mem_node = [&](std::ptrdiff_t j) -> std::ptrdiff_t { return grouped ? rule.mnode[j] : j; };
+      auto mem_val = [&](std::ptrdiff_t j) -> double { return grouped ? rule.mlw[j] + lw[rule.mnode[j]] : lw[j]; };
+      auto mem_grp = [&](std::ptrdiff_t j) -> int { return grouped ? rule.mgrp[j] : 0; };
       std::vector<double> gmx(static_cast<std::size_t>(G), -INFINITY), gse(static_cast<std::size_t>(G), 0.0);
-      for (long j = 0; j < nm; ++j) { const int g = mem_grp(j); gmx[g] = std::max(gmx[g], mem_val(j)); }
-      for (long j = 0; j < nm; ++j) { const int g = mem_grp(j); gse[g] += std::exp(mem_val(j) - gmx[g]); }
+      for (std::ptrdiff_t j = 0; j < nm; ++j) { const int g = mem_grp(j); gmx[g] = std::max(gmx[g], mem_val(j)); }
+      for (std::ptrdiff_t j = 0; j < nm; ++j) { const int g = mem_grp(j); gse[g] += std::exp(mem_val(j) - gmx[g]); }
       double comb = 0.0;
       for (int g = 0; g < G; ++g) { gse[g] = gmx[g] + std::log(gse[g]); comb += rule.coef[g] * gse[g]; }
       const double vi = comb - half_logdet + 0.5 * d * std::log(2.0 * M_PI);
@@ -395,9 +395,9 @@ struct AgqWorker : public RcppParallel::Worker {
       VectorXd Eth = VectorXd::Zero(K);
       MatrixXd Ett = MatrixXd::Zero(K, K);
       std::vector<double> pw(static_cast<std::size_t>(nq), 0.0);
-      for (long j = 0; j < nm; ++j) { const int g = mem_grp(j);
+      for (std::ptrdiff_t j = 0; j < nm; ++j) { const int g = mem_grp(j);
         pw[mem_node(j)] += rule.coef[g] * std::exp(mem_val(j) - gse[g]); }
-      for (long q = 0; q < nq; ++q) {
+      for (std::ptrdiff_t q = 0; q < nq; ++q) {
         const VectorXd dv = th[q] - mu;
         Eth += pw[q] * th[q];
         Ett += pw[q] * dv * dv.transpose();
@@ -414,7 +414,7 @@ struct AgqWorker : public RcppParallel::Worker {
           const int k = vc_group[o];
           if (k <= 0 || k > vc_n || (has_hold && row_hold[o] != 0)) continue;
           seen[static_cast<std::size_t>(k - 1)] = 1;
-          for (long q = 0; q < nq; ++q) {
+          for (std::ptrdiff_t q = 0; q < nq; ++q) {
             const std::size_t ix = static_cast<std::size_t>(q) * n + oi;
             Gs[static_cast<std::size_t>(q) * vc_n + (k - 1)] += buf_eta[ix];
             Hs[static_cast<std::size_t>(q) * vc_n + (k - 1)] += buf_h[ix];
@@ -423,7 +423,7 @@ struct AgqWorker : public RcppParallel::Worker {
         const std::size_t Ns = obs_by_subj.size();
         for (int k = 0; k < vc_n; ++k) {
           double t = 0.0;
-          if (seen[static_cast<std::size_t>(k)]) for (long q = 0; q < nq; ++q) {
+          if (seen[static_cast<std::size_t>(k)]) for (std::ptrdiff_t q = 0; q < nq; ++q) {
             const double gq = Gs[static_cast<std::size_t>(q) * vc_n + k];
             t += pw[q] * (gq * gq + Hs[static_cast<std::size_t>(q) * vc_n + k]);
           }
@@ -440,7 +440,7 @@ struct AgqWorker : public RcppParallel::Worker {
           for (int c = 0; c < m; ++c) {
             const double vo = mv_v(o, c);
             if (vo == 0.0) continue;
-            for (long q = 0; q < nq; ++q)
+            for (std::ptrdiff_t q = 0; q < nq; ++q)
               Sv[static_cast<std::size_t>(q) * m + c] += vo * buf_eta[static_cast<std::size_t>(q) * n + oi];
           }
         }
@@ -451,7 +451,7 @@ struct AgqWorker : public RcppParallel::Worker {
             double t = 0.0;
             if (!skip) {
               const double vo = mv_v(o, c);
-              for (long q = 0; q < nq; ++q) {
+              for (std::ptrdiff_t q = 0; q < nq; ++q) {
                 const std::size_t ix = static_cast<std::size_t>(q) * n + oi;
                 t += pw[q] * (buf_eta[ix] * Sv[static_cast<std::size_t>(q) * m + c] + vo * buf_h[ix]);
               }
@@ -471,22 +471,22 @@ struct AgqWorker : public RcppParallel::Worker {
         if (hold) {
           const double y = static_cast<double>(score[o]);
           double* rw = &hold_w[static_cast<std::size_t>(oi) * nq];
-          auto lik = [&](long q) { const double p = buf_p[static_cast<std::size_t>(q) * n + oi]; return y > 0.5 ? p : 1.0 - p; };
+          auto lik = [&](std::ptrdiff_t q) { const double p = buf_p[static_cast<std::size_t>(q) * n + oi]; return y > 0.5 ? p : 1.0 - p; };
           if (!grouped) {
             double den = 0.0;
-            for (long q = 0; q < nq; ++q) { rw[q] = pw[q] * lik(q); den += rw[q]; }
-            for (long q = 0; q < nq; ++q) rw[q] /= den;
+            for (std::ptrdiff_t q = 0; q < nq; ++q) { rw[q] = pw[q] * lik(q); den += rw[q]; }
+            for (std::ptrdiff_t q = 0; q < nq; ++q) rw[q] /= den;
           } else {
             std::vector<double> den(static_cast<std::size_t>(G), 0.0);
-            for (long j = 0; j < nm; ++j) den[mem_grp(j)] += std::exp(mem_val(j) - gse[mem_grp(j)]) * lik(mem_node(j));
-            for (long j = 0; j < nm; ++j) { const int g = mem_grp(j);
+            for (std::ptrdiff_t j = 0; j < nm; ++j) den[mem_grp(j)] += std::exp(mem_val(j) - gse[mem_grp(j)]) * lik(mem_node(j));
+            for (std::ptrdiff_t j = 0; j < nm; ++j) { const int g = mem_grp(j);
               if (den[g] > 0.0) rw[mem_node(j)] += rule.coef[g] * std::exp(mem_val(j) - gse[g]) * lik(mem_node(j)) / den[g]; }
           }
           w = rw;
         }
         double s_eta = 0.0, s_c = 0.0, s_d = 0.0;
         s_ab.setZero();
-        for (long q = 0; q < nq; ++q) {
+        for (std::ptrdiff_t q = 0; q < nq; ++q) {
           const std::size_t ix = static_cast<std::size_t>(q) * n + oi;
           const double ge = w[q] * buf_eta[ix];
           s_eta += ge; s_c += w[q] * buf_c[ix]; s_d += w[q] * buf_d[ix];
@@ -498,7 +498,7 @@ struct AgqWorker : public RcppParallel::Worker {
           for (int k = 0; k < K; ++k) an += arow(oi, k) * arow(oi, k);
           an = an > 0.0 ? std::sqrt(an) : 1.0;
           double t1 = 0.0, t2 = 0.0, t3 = 0.0;
-          for (long q = 0; q < nq; ++q) {
+          for (std::ptrdiff_t q = 0; q < nq; ++q) {
             const double ge = w[q] * buf_eta[static_cast<std::size_t>(q) * n + oi];
             double t = 0.0;
             for (int k = 0; k < K; ++k)
@@ -561,10 +561,10 @@ struct AgqWorker : public RcppParallel::Worker {
           const double y = static_cast<double>(score[o]);
           double pt = 0.0;
           if (hold) {
-            for (long q = 0; q < nq; ++q) pt += pw[q] * buf_p[static_cast<std::size_t>(q) * n + oi];
+            for (std::ptrdiff_t q = 0; q < nq; ++q) pt += pw[q] * buf_p[static_cast<std::size_t>(q) * n + oi];
           } else if (!grouped) {
             double num = 0.0, den = 0.0;
-            for (long q = 0; q < nq; ++q) {
+            for (std::ptrdiff_t q = 0; q < nq; ++q) {
               const double pq = buf_p[static_cast<std::size_t>(q) * n + oi];
               const double w = pw[q] / (y > 0.5 ? pq : 1.0 - pq);
               num += w * pq; den += w;
@@ -572,7 +572,7 @@ struct AgqWorker : public RcppParallel::Worker {
             pt = num / den;
           } else {
             std::vector<double> num(static_cast<std::size_t>(G), 0.0), den(static_cast<std::size_t>(G), 0.0);
-            for (long j = 0; j < nm; ++j) {
+            for (std::ptrdiff_t j = 0; j < nm; ++j) {
               const int g = mem_grp(j);
               const double pq = buf_p[static_cast<std::size_t>(mem_node(j)) * n + oi];
               const double w = std::exp(mem_val(j) - gse[g]) / (y > 0.5 ? pq : 1.0 - pq);
@@ -664,11 +664,11 @@ struct AgqWorker : public RcppParallel::Worker {
   // out, negated (information rather than Hessian), whether or not item
   // blocks were asked for.
   template <class MemNode, class MemVal, class MemGrp>
-  void item_blocks_impl(const BigIRTObsSpan& obs, int n, long nq, const std::vector<VectorXd>& th,
+  void item_blocks_impl(const BigIRTObsSpan& obs, int n, std::ptrdiff_t nq, const std::vector<VectorXd>& th,
                         const MatrixXd& off, const MatrixXd& amul, const std::vector<double>& crow,
                         const std::vector<double>& cmul, const std::vector<double>& drow,
                         const std::vector<double>& dmul, const std::vector<double>& buf_etav,
-                        const std::vector<double>& pw, bool grouped, long nm,
+                        const std::vector<double>& pw, bool grouped, std::ptrdiff_t nm,
                         const std::vector<double>& gse, const AgqRule& rule,
                         MemNode mem_node, MemVal mem_val, MemGrp mem_grp,
                         const std::vector<double>* hold_w = nullptr) {
@@ -692,7 +692,7 @@ struct AgqWorker : public RcppParallel::Worker {
       std::fill(M.begin(), M.end(), 0.0); std::fill(m.begin(), m.end(), 0.0);
       if (hold) {
         const double* rw = &(*hold_w)[static_cast<std::size_t>(oi) * nq];
-        for (long q = 0; q < nq; ++q) {
+        for (std::ptrdiff_t q = 0; q < nq; ++q) {
           if (rw[q] == 0.0) continue;
           row_slots(o, oi, buf_etav[static_cast<std::size_t>(q) * n + oi], th[q], off, crow, cmul,
                     drow, dmul, amul, sv, &hv);
@@ -710,7 +710,7 @@ struct AgqWorker : public RcppParallel::Worker {
         }
         continue;
       }
-      for (long q = 0; q < nq; ++q) {
+      for (std::ptrdiff_t q = 0; q < nq; ++q) {
         if (pw[q] == 0.0) continue;
         row_slots(o, oi, buf_etav[static_cast<std::size_t>(q) * n + oi], th[q], off, crow, cmul,
                   drow, dmul, amul, sv, &hv);
@@ -723,10 +723,10 @@ struct AgqWorker : public RcppParallel::Worker {
         for (int a = 0; a < SS; ++a) for (int b = 0; b < SS; ++b) M[a + SS * b] -= m[a] * m[b];
       } else {
         std::fill(mg.begin(), mg.end(), 0.0);
-        for (long j = 0; j < nm; ++j) {
+        for (std::ptrdiff_t j = 0; j < nm; ++j) {
           const int g = mem_grp(j);
           const double wj = std::exp(mem_val(j) - gse[g]);
-          const long q = mem_node(j);
+          const std::ptrdiff_t q = mem_node(j);
           row_slots(o, oi, buf_etav[static_cast<std::size_t>(q) * n + oi], th[q], off, crow, cmul,
                     drow, dmul, amul, sv, nullptr);
           for (int a = 0; a < SS; ++a) mg[static_cast<std::size_t>(g) * SS + a] += wj * sv[a];

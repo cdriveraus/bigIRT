@@ -71,7 +71,7 @@ ref_info_blocks <- function(sdat, st, theta, Sig){
 info_fixture <- function(dat, pl, itemDat = NA, ...){
   f <- suppressWarnings(fitIRT(dat, pl = pl, cores = 1, marginalApprox = "laplace",
     itemDat = itemDat, ebayes = FALSE, keepInternals = TRUE, ...))
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   ref <- ref_info_blocks(d$sdat, d$state, d$eval$posterior$theta_mode,
                          d$eval$posterior$covariance)
   list(f = f, d = d, ref = ref)
@@ -132,7 +132,7 @@ test_that("the Newton polish step exists on an anchored fit and moves every free
   ## The free difficulties used to stay put: the B block was built only when
   ## every difficulty was free (see test-iteminfo-partial-blocks.R).
   d <- fxB$d
-  expect_no_error(stp <- bigIRT:::bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout))
+  expect_no_error(stp <- bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout))
   expect_false(is.null(stp))
   expect_true(all(stp[d$layout$A] != 0))
   expect_true(all(stp[d$layout$B] != 0))
@@ -167,7 +167,7 @@ test_that("covariate standard errors keep their marginal correction on an anchor
   anc <- data.frame(Item = tp$Item[1:4], A = NA_real_, B = tp$B[1:4], C = NA_real_)
   f <- suppressWarnings(fitIRT(sx$dat, pl = 2, cores = 1, marginalApprox = "laplace",
     itemDat = anc, ebayes = FALSE, keepInternals = TRUE, personPreds = c("V1", "V2")))
-  vm <- bigIRT:::bigIRT_covariate_vcov(f, marginal = TRUE)
-  vc <- bigIRT:::bigIRT_covariate_vcov(f, marginal = FALSE)
+  vm <- bigIRT_covariate_vcov(f, marginal = TRUE)
+  vc <- bigIRT_covariate_vcov(f, marginal = FALSE)
   expect_true(all(diag(vm) > diag(vc) * (1 + 1e-4)))
 })

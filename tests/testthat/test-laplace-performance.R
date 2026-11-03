@@ -1,4 +1,3 @@
-library(bigIRT)
 
 test_that("laplace records timing and optimizer diagnostics", {
   set.seed(20260320)

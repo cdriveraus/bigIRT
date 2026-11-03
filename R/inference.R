@@ -905,7 +905,7 @@ IRTic <- function(fit, cores = 1L){
 ## success rate and ignores the person, so it is the fitted model with its
 ## discrimination set to zero and therefore sits inside the model's own
 ## parameter space.
-#' Predictive performance on held-out responses
+#' Predictive performance, per held-out response
 #'
 #' Scores the rows excluded by `trainingRows` against the item base rate, which
 #' predicts each item's training success rate and ignores the person. That is
@@ -918,7 +918,7 @@ IRTic <- function(fit, cores = 1L){
 #' @return A list of held-out response count, log loss, Brier score, AUC,
 #'   accuracy and the item-base-rate Brier score, or `NULL` when nothing was
 #'   held out.
-#'
+#' @family held-out evaluation
 #' @export
 heldoutMetrics <- function(fit, eps = 1e-12){
   sdat <- fit$prepared
@@ -973,7 +973,7 @@ heldoutMetrics <- function(fit, eps = 1e-12){
 ## Gaussian posterior is a poor importance proposal and the estimate should not
 ## be trusted; held-out cross-validation does not have that failure mode and is
 ## the better tool when it happens.
-#' Approximate leave-one-out cross-validation
+#' Approximate leave-one-out cross-validation, per person
 #'
 #' The Laplace backend leaves a Gaussian posterior for each person, so draws
 #' from it can be importance-weighted and handed to `loo`. Item parameters stay
@@ -992,6 +992,7 @@ heldoutMetrics <- function(fit, eps = 1e-12){
 #' @return An object of class `loo`.
 #'
 #' @seealso [heldoutMetrics()]
+#' @family held-out evaluation
 #' @export
 looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
   if(!requireNamespace("loo", quietly = TRUE))

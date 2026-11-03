@@ -41,9 +41,9 @@ test_that("item standard errors are positive, finite and correctly shaped", {
 
 test_that("the differenced method matches the exact block-diagonal curvature", {
   f <- fit_small()
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   lay <- d$layout
-  gf <- function(p) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+  gf <- function(p) bigIRT_laplace_direct_objective(par = p, state = d$state,
     sdat = d$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = d$context, tol = 1e-8, max_iter = 200L)$approx_grad
@@ -165,8 +165,8 @@ test_that("covariate standard errors allow for item parameter uncertainty", {
     marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
     normalise = FALSE, dropPerfectScores = FALSE, personPreds = "xcov", keepInternals = TRUE,
     control = irtControl(keepCovariance = TRUE))
-  Vm <- bigIRT:::bigIRT_covariate_vcov(f, marginal = TRUE)
-  Vc <- bigIRT:::bigIRT_covariate_vcov(f, marginal = FALSE)
+  Vm <- bigIRT_covariate_vcov(f, marginal = TRUE)
+  Vc <- bigIRT_covariate_vcov(f, marginal = FALSE)
   expect_true(is.matrix(Vm) && all(is.finite(Vm)))
   expect_gt(Vm[1, 1], 0)
   expect_gte(Vm[1, 1], Vc[1, 1])
@@ -216,7 +216,7 @@ test_that("the parameter scaling is a reparameterisation, not a model change", {
     NpersonPreds = 0L, fixedAbilityMean = 1L)
   lay <- list(B = 1:2000, A = 2001:4000, B_mean = 4001L, A_mean = 4002L,
     ability_beta = integer(0), ability_mean = integer(0), corr = integer(0))
-  ps <- bigIRT:::bigIRT_laplace_par_scale(sdat, lay)
+  ps <- bigIRT_laplace_par_scale(sdat, lay)
   expect_equal(length(ps), 4002L)
   ## Item parameters are the reference and stay at one.
   expect_equal(unique(ps[1:4000]), 1)
@@ -242,13 +242,13 @@ test_that("the C++ person row terms match the R reference exactly", {
     marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
     normalise = FALSE, dropPerfectScores = FALSE, personPreds = "xcov", keepInternals = TRUE,
     control = irtControl(keepCovariance = TRUE))
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  re <- bigIRT:::bigIRT_laplace_row_effective(state = dd$state, sdat = dd$sdat,
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  re <- bigIRT_laplace_row_effective(state = dd$state, sdat = dd$sdat,
     thetaBase = dd$eval$posterior$theta_mode, rows = dd$context$train_rows,
     context = dd$context$row_context)
-  a <- bigIRT:::bigIRT_laplace_person_row_terms(dd$sdat, dd$eval$posterior, re,
+  a <- bigIRT_laplace_person_row_terms(dd$sdat, dd$eval$posterior, re,
     dd$context$row_context, impl = "cpp")
-  b <- bigIRT:::bigIRT_laplace_person_row_terms(dd$sdat, dd$eval$posterior, re,
+  b <- bigIRT_laplace_person_row_terms(dd$sdat, dd$eval$posterior, re,
     dd$context$row_context, impl = "R")
   expect_equal(a$score, b$score, tolerance = 1e-12)
   expect_equal(a$slope, b$slope, tolerance = 1e-12)
@@ -279,14 +279,14 @@ test_that("the kernel's row-effective values match the R construction", {
     ## This is about the Laplace kernel's own row outputs; a refined fit is
     ## re-evaluated by the quadrature kernel, which has none.
     control = irtControl(keepCovariance = TRUE, refine = "none"))
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  ev <- bigIRT:::bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  ev <- bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
     sdat = dd$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = dd$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = dd$context)
   ker <- ev$item_fg$row_effective
   expect_false(is.null(ker))
-  rr <- bigIRT:::bigIRT_laplace_row_effective(state = ev$state, sdat = dd$sdat,
+  rr <- bigIRT_laplace_row_effective(state = ev$state, sdat = dd$sdat,
     thetaBase = ev$posterior$theta_mode, rows = dd$context$train_rows,
     context = dd$context$row_context)
   for(nm in c("eta_row", "c_row", "d_row", "loadings"))
@@ -298,8 +298,8 @@ test_that("row-effective values are not materialised when nothing needs them", {
   ## Four Nobs-sized buffers are not free at eight million responses, so a fit
   ## with no adjoint gradient path should not pay for them.
   f <- fit_small()
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  ev <- bigIRT:::bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  ev <- bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
     sdat = dd$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = dd$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = dd$context)
@@ -335,9 +335,9 @@ test_that("item-specific covariate rows index their own coefficient", {
     itemSpecificBetas = TRUE, keepInternals = TRUE,
     control = irtControl(keepCovariance = TRUE))
   expect_true(is.finite(f$optim$logLik))
-  rc <- bigIRT:::bigIRT_laplace_row_context(f$internals$sdat)
+  rc <- bigIRT_laplace_row_context(f$internals$sdat)
   ## The whole point: one coefficient per item, not one for all of them.
-  br <- bigIRT:::bigIRT_beta_row(rc$B_ref, f$internals$sdat, "B")
+  br <- bigIRT_beta_row(rc$B_ref, f$internals$sdat, "B")
   expect_equal(br, as.integer(rc$B_ref))
   expect_gt(length(unique(br)), 1L)
   ## And they must actually estimate the effect, not merely run.
@@ -383,7 +383,7 @@ test_that("every small aggregating block is preconditioned", {
   lay <- list(B = 1:2000, B_mean = 2001L, B_beta = 2002L, A = 2003:4002,
     A_mean = 4003L, ability_beta = integer(0), ability_mean = integer(0),
     corr = integer(0))
-  ps <- bigIRT:::bigIRT_laplace_par_scale(sdat, lay)
+  ps <- bigIRT_laplace_par_scale(sdat, lay)
   expect_equal(unique(ps[c(1:2000, 2003:4002)]), 1)   # item parameters are the reference
   for(nm in c("B_mean", "A_mean", "B_beta"))
     expect_lt(ps[lay[[nm]]], 1, label = nm)
@@ -430,8 +430,8 @@ test_that("the Newton polish also cleans the mean hyperparameters", {
   ## gradient on an empirical-Bayes fit. Each enters through the item prior
   ## alone, so its curvature is exact and costs no data pass.
   f <- fit_small()
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  stp <- bigIRT:::bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  stp <- bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout)
   expect_false(is.null(stp))
   for(nm in c("B_mean", "A_mean")){
     idx <- d$layout[[nm]]
@@ -476,8 +476,8 @@ test_that("every small aggregating block is in the preconditioner", {
   lay <- list(B = 1:2000, B_mean = 2001L, B_beta = 2002L, A = 2003:4002,
     A_mean = 4003L, ability_beta = 4004:4005, ability_mean = 4006:4007,
     corr = 4008L)
-  attr(lay, "beta_scale") <- bigIRT:::bigIRT_laplace_beta_scale(sdat)
-  ps <- bigIRT:::bigIRT_laplace_par_scale(sdat, lay)
+  attr(lay, "beta_scale") <- bigIRT_laplace_beta_scale(sdat)
+  ps <- bigIRT_laplace_par_scale(sdat, lay)
   expect_equal(unique(ps[c(1:2000, 2003:4002)]), 1)   # item parameters are the reference
   for(nm in c("B_mean", "A_mean", "B_beta", "ability_beta", "ability_mean", "corr"))
     expect_lt(max(ps[lay[[nm]]]), 1, label = nm)

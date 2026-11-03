@@ -180,7 +180,7 @@ bigIRT_score_setup <- function(fit, cores = 1L, jitter = 1e-6, person_tol = 1e-1
   theta_init <- fit$personPosterior$mode
   if(is.null(theta_init) || !identical(dim(as.matrix(theta_init)), c(N, K)))
     theta_init <- matrix(0, N, K)
-  RcppParallel::setThreadOptions(numThreads = max(1L, as.integer(cores)))
+  bigIRT_local_threads(cores)
   grain <- bigIRT_laplace_subject_grain(N, cores)
   A_signed <- rc$A_signed %||% bigIRT_laplace_signed_A(sdat)
   args <- list(id = rc$ids, score = sdat$score[rc$rows],

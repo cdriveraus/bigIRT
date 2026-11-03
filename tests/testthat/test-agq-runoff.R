@@ -89,7 +89,7 @@ expect_lt(abs(fit$optim$logLik - ex), 0.25)
 ## is within a tenth of a nat of flat from 6 on.
 expect_gt(ex, -2994.174 - 0.25)
 ## Nothing is left run off that pulling back would improve.
-expect_lt(max(fit$itemPars$A), bigIRT:::bigIRT_runaway_slope())
+expect_lt(max(fit$itemPars$A), bigIRT_runaway_slope())
 expect_true(is.null(st$diverged) || !any(st$diverged$pullback_gain > 1e-3, na.rm = TRUE))
 })
 
@@ -116,7 +116,7 @@ expect_lt(abs(fit$optim$logLik - ex), 1)
 ## case is the one that needs the retry.
 expect_true(any(rf$pulled_back$kept & grepl("^retry", rf$pulled_back$at)))
 expect_null(st$diverged)
-expect_lt(max(abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))), bigIRT:::bigIRT_runaway_slope())
+expect_lt(max(abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))), bigIRT_runaway_slope())
 ## The exact maximum is -1044.30 (largest loading 7.4, item 12 at 3.3). The
 ## refinement's own optimum sits 1.5 below it, with smaller loadings, which
 ## is the quadrature's error for steep items rather than the optimiser's;
@@ -138,7 +138,7 @@ fit <- suppressWarnings(fitIRT(fx$dat, pl = 2, priors = FALSE, estMeans = charac
   estimateAbilityCorr = FALSE, itemSpecificBetas = FALSE, cores = 1, verbose = 0,
   control = irtControl(refine = "agq")))
 st <- fit$laplaceStatus
-slope <- bigIRT:::bigIRT_runaway_slope()
+slope <- bigIRT_runaway_slope()
 ## The ability prior SD is 1 here, so steepness is |A|.
 A <- abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))
 expect_false(any(abs(A - slope) < 1e-6))
@@ -161,11 +161,11 @@ test_that("a loading on the flat tail of its softplus is not thrown by the metri
   fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),
     dropPerfectScores = FALSE, normalise = FALSE, keepInternals = TRUE, cores = 1, verbose = 0,
     control = irtControl(refine = "none", certify = FALSE)))
-  ev <- bigIRT:::bigIRT_direct_eval_from_fit(fit)
+  ev <- bigIRT_direct_eval_from_fit(fit)
   lay <- ev$layout; par <- ev$par
   k <- lay$A[5]
   par[k] <- -124
-  run <- function(p) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = ev$state,
+  run <- function(p) bigIRT_laplace_direct_objective(par = p, state = ev$state,
     sdat = ev$sdat, prior_precision = fit$internals$priorPrecision,
     theta_init = fit$internals$thetaBase, jitter = 1e-6, keep_covariance = TRUE,
     context = ev$context)
@@ -173,7 +173,7 @@ test_that("a loading on the flat tail of its softplus is not thrown by the metri
   e <- list(f = -r0$value, g = -r0$approx_grad, ev = r0, x = par)
   gfun <- function(p) -run(p)$approx_grad
   for(impl in c("cpp", "R")) for(type in c("dense", "blockdiag")){
-    minv <- bigIRT:::bigIRT_laplace_metric_solver(e, ev$sdat, ev$context, lay, gfun, type = type,
+    minv <- bigIRT_laplace_metric_solver(e, ev$sdat, ev$context, lay, gfun, type = type,
       impl = impl)
     step <- -minv(e$g)
     expect_true(all(is.finite(step)), label = paste(impl, type))
@@ -190,13 +190,13 @@ test_that("a refresh can end the L-BFGS search", {
   H <- diag(c(1, 100))
   fg <- function(x) list(f = 0.5 * sum(x * (H %*% x)), g = as.numeric(H %*% x))
   calls <- 0L
-  r <- bigIRT:::bigIRT_laplace_lbfgs(c(5, 5), fg, maxit = 200L, gain_tol = 1e-14,
+  r <- bigIRT_laplace_lbfgs(c(5, 5), fg, maxit = 200L, gain_tol = 1e-14,
     refresh = function(e){ calls <<- calls + 1L; list(stop = TRUE) }, refresh_every = 3L)
   expect_identical(r$terminate$what, "refresh_stop")
   expect_identical(r$iter, 3L)
   expect_identical(calls, 1L)
   ## Without it the same search runs to the gain criterion.
-  r2 <- bigIRT:::bigIRT_laplace_lbfgs(c(5, 5), fg, maxit = 200L, gain_tol = 1e-14,
+  r2 <- bigIRT_laplace_lbfgs(c(5, 5), fg, maxit = 200L, gain_tol = 1e-14,
     refresh = function(e) list(minv = NULL), refresh_every = 3L)
   expect_identical(r2$terminate$what, "gain")
   expect_gt(r2$iter, 3L)

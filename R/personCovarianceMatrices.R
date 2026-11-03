@@ -20,7 +20,8 @@
 #'   \item{\code{n_dim}}{Number of latent dimensions.}
 #' }
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 rowLoadingsToSparse <- function(loadings, tol = 0){
   if(!is.matrix(loadings)) stop("loadings must be a matrix.")
   if(!is.numeric(loadings)) stop("loadings must be numeric.")
@@ -138,7 +139,8 @@ bigIRT_person_covariance_cpp_impl <- function(id, theta_mean, b, c, d, row_ptr,
 #'   \code{return_precision=TRUE}, also \code{precision} and
 #'   \code{precision_chol} arrays.
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 personCovarianceMatrices_R <- function(id, theta_mean, b, loadings, c = NULL, d = NULL,
   prior_precision = NULL, jitter = 1e-8, max_attempts = 8, return_precision = TRUE){
 
@@ -335,7 +337,8 @@ personCovarianceMatrices_R <- function(id, theta_mean, b, loadings, c = NULL, d 
 #' max(abs(out_cpp$covariance - out_r$covariance))
 #' out_cpp$covariance[, , "p1"]
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 personCovarianceMatrices <- function(id, theta_mean, b, loadings, c = NULL, d = NULL,
   prior_precision = NULL, jitter = 1e-8, max_attempts = 8, return_precision = TRUE){
 

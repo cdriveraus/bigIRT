@@ -26,7 +26,7 @@ test_that("ScaleEFA", { #placeholder, not working
   fit <- fitIRT(dat2, cores=2, pl=1, verbose=0, priors=T, normalise = T, ebayes = F,
     control = irtControl(ebayesMultiplier = 2))
 
-  s=bigIRT:::scoreIRT(fit)
+  s=scoreIRT(fit)
   score = cbind(data.table(id=fit$prepared$id,Item=dat$Item[fit$prepared$originalRow],response=fit$prepared$score,
     abilityest=fit$pars$AbilityNobs, Aest=fit$pars$A, Best=fit$pars$B, Cest=fit$pars$C),s)
   score[,abilityG:=rowSums(.SD),.SDcols=colnames(score)[grep('^ability\\d+',colnames(score))]]

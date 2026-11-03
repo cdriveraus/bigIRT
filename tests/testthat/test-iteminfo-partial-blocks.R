@@ -87,7 +87,7 @@ ref_prior <- function(sdat, f) 1 / vapply(f, function(b) as.numeric(sdat[[prior_
 fixture <- function(dat, pl, itemDat = NA, ...){
   f <- quiet(fitIRT(dat, pl = pl, cores = 1, marginalApprox = "laplace",
     itemDat = itemDat, ebayes = FALSE, keepInternals = TRUE, ...))
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   list(f = f, d = d, fp = ref_free_pos(d$sdat))
 }
 
@@ -119,7 +119,7 @@ check_profile <- function(fx, blocks){
 ## Central differences of the analytic gradient at `par`, with every person
 ## mode re-solved, over coordinates `cols`; rows are all coordinates.
 diff_cols <- function(fit, d, cols, tol = 1e-10, max_iter = 500L, eps = 1e-4){
-  gf <- function(p) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+  gf <- function(p) bigIRT_laplace_direct_objective(par = p, state = d$state,
     sdat = d$sdat, prior_precision = fit$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = d$context, tol = tol, max_iter = max_iter)$approx_grad
@@ -187,8 +187,8 @@ test_that("the references reproduce the package when nothing is fixed", {
   expect_true(all(is.na(fx0$fp[c("C", "D"), ])))
   check_profile(fx0, c("B", "A"))
   ## The package's own map is the reference's.
-  expect_identical(bigIRT:::bigIRT_item_free_pos(fx0$d$sdat), fx0$fp[c("B", "A"), ])
-  expect_identical(bigIRT:::bigIRT_item_free_pos(fxBA$d$sdat), fxBA$fp[c("B", "A"), ])
+  expect_identical(bigIRT_item_free_pos(fx0$d$sdat), fx0$fp[c("B", "A"), ])
+  expect_identical(bigIRT_item_free_pos(fxBA$d$sdat), fxBA$fp[c("B", "A"), ])
 })
 
 test_that("anchored difficulties: every free difficulty keeps its profile error", {
@@ -261,7 +261,7 @@ test_that("exact covariance: the dense and block-Schur routes map each item to i
   ## are taken out: the free difficulties are no longer among them.
   lay <- fxB$d$layout
   expect_setequal(rownames(ce$covariance$shared),
-    bigIRT:::bigIRT_coordinate_names(lay)[c(lay$B_mean, lay$A_mean)])
+    bigIRT_coordinate_names(lay)[c(lay$B_mean, lay$A_mean)])
   fs <- quiet(fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", itemDat = ancB,
     ebayes = FALSE, keepInternals = TRUE,
     control = irtControl(certify = "exact", certifyDenseMax = 10L)))
@@ -279,12 +279,12 @@ test_that("exact covariance: the default fast route maps each item to its free c
   ## item blocks from the quadrature pass, its shared columns differenced.
   f <- fxB$f; d <- fxB$d; st <- f$internals$state
   expect_equal(f$laplaceStatus$certificate$route, "fast")
-  run <- function(p, ctx) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = st,
+  run <- function(p, ctx) bigIRT_laplace_direct_objective(par = p, state = st,
     sdat = d$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, jitter = 1e-6, max_attempts = 8L,
     max_iter = 500L, tol = 1e-10, keep_covariance = TRUE, context = ctx)
   n <- length(d$par)
-  fh <- bigIRT:::bigIRT_certify_fast_hessian(par = d$par, keep = seq_len(n), context = d$context,
+  fh <- bigIRT_certify_fast_hessian(par = d$par, keep = seq_len(n), context = d$context,
     final = d$eval, run = run, ctx_h = d$context, state = st, sdat = d$sdat, layout = d$layout)
   H <- matrix(0, n, n)
   for(k in seq_along(fh$blocks)){
@@ -304,7 +304,7 @@ test_that("exact covariance: the default fast route maps each item to its free c
 
 test_that("the Newton polish steps every free item parameter, by its item's free block", {
   d <- fxB$d; lay <- d$layout
-  stp <- bigIRT:::bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, lay)
+  stp <- bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, lay)
   expect_false(is.null(stp))
   expect_true(all(stp[c(lay$B, lay$A)] != 0))
   post <- d$eval$posterior
@@ -333,7 +333,7 @@ test_that("covariate errors: the marginal correction covers every free item para
                AbilityPredEffects = matrix(c(.6, -.4), 1))
   anc <- data.frame(Item = sx$itemPars$Item[1:4], A = NA_real_, B = sx$itemPars$B[1:4], C = NA_real_)
   fx <- fixture(sx$dat, pl = 2, itemDat = anc, personPreds = c("V1", "V2"))
-  vm <- bigIRT:::bigIRT_covariate_vcov(fx$f, marginal = TRUE)
+  vm <- bigIRT_covariate_vcov(fx$f, marginal = TRUE)
   ## V_bb = (H_bb - sum_j H_bj V_j H_jb)^-1 over each item's free block, V_j
   ## the profile covariance from the reference.
   d <- fx$d; idx <- d$layout$ability_beta
@@ -420,5 +420,5 @@ test_that("two dimensions, simple structure: the loading map follows the free ce
     Hj <- -cols[cj, , drop = FALSE]; Hj <- (Hj + t(Hj)) / 2
     expect_equal(as.numeric(ih$information[f, f, j]), as.numeric(Hj), tolerance = 1e-8)
   }
-  expect_identical(bigIRT:::bigIRT_item_free_pos(fx$d$sdat), fx$fp[c("B", "A"), ])
+  expect_identical(bigIRT_item_free_pos(fx$d$sdat), fx$fp[c("B", "A"), ])
 })

@@ -18,8 +18,8 @@ test_that("item-covariate coordinates are scaled by the covariate's SD", {
   f1 <- par_scale_fit(1)
   f10 <- par_scale_fit(10)
   scale_of <- function(f){
-    lay <- bigIRT:::bigIRT_laplace_direct_layout(f$prepared, estimateAbilityCorr = FALSE)
-    bigIRT:::bigIRT_laplace_par_scale(f$prepared, lay)[lay$B_beta]
+    lay <- bigIRT_laplace_direct_layout(f$prepared, estimateAbilityCorr = FALSE)
+    bigIRT_laplace_par_scale(f$prepared, lay)[lay$B_beta]
   }
   s1 <- scale_of(f1); s10 <- scale_of(f10)
   expect_length(s1, 1L)

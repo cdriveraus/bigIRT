@@ -18,10 +18,10 @@ test_that("of two passing alternatives, the smaller is kept unless the larger be
   noise <- function(total){ e <- stats::rnorm(n, 0, .2); e - mean(e) + total / n }
   tie <- ho(small$by_person + noise(1))
   clear <- ho(small$by_person + noise(100))
-  alt <- function(h, terms) list(tr = list(h = h, gain = bigIRT:::bigIRT_modify_gain(cur, h)$gain), terms = terms)
+  alt <- function(h, terms) list(tr = list(h = h, gain = bigIRT_modify_gain(cur, h)$gain), terms = terms)
   a_small <- alt(small, 2); a_tie <- alt(tie, 20); a_clear <- alt(clear, 20)
   expect_gt(a_tie$tr$gain, a_small$tr$gain)
-  pref <- function(best, cand) bigIRT:::bigIRT_modify_prefer(best, cand, minGain = 0, minZ = stats::qnorm(.95))
+  pref <- function(best, cand) bigIRT_modify_prefer(best, cand, minGain = 0, minZ = stats::qnorm(.95))
   ## A near tie: the smaller, whichever was evaluated first.
   expect_false(pref(a_small, a_tie)$cand)
   expect_true(pref(a_tie, a_small)$cand)

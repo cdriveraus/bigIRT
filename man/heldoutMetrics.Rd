@@ -2,7 +2,7 @@
 % Please edit documentation in R/inference.R
 \name{heldoutMetrics}
 \alias{heldoutMetrics}
-\title{Predictive performance on held-out responses}
+\title{Predictive performance, per held-out response}
 \usage{
 heldoutMetrics(fit, eps = 1e-12)
 }
@@ -22,3 +22,10 @@ predicts each item's training success rate and ignores the person. That is
 the fitted model with zero discrimination, so it lies inside the model's own
 parameter space and is a fair floor.
 }
+\seealso{
+Other held-out evaluation:
+\code{\link[=heldoutGain]{heldoutGain()}},
+\code{\link[=heldoutLogLik]{heldoutLogLik()}},
+\code{\link[=looIRT]{looIRT()}}
+}
+\concept{held-out evaluation}

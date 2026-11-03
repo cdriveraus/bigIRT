@@ -1,5 +1,8 @@
-CXX_STD = CXX17
-PKG_CPPFLAGS = -DRCPP_PARALLEL_USE_TBB=1 -DEIGEN_NO_DEBUG
+## No CXX_STD: every source compiles at C++14 (checked with -std=gnu++14
+## -fsyntax-only, November 2026), so R's default standard will do.
+## No EIGEN_NO_DEBUG: R compiles packages with -DNDEBUG, which already turns
+## Eigen's assertions off. No RCPP_PARALLEL_USE_TBB: RcppParallel uses TBB
+## by default on every platform that has it.
 PKG_CXXFLAGS = $(shell "${R_HOME}/bin/Rscript" -e "RcppParallel::CxxFlags()")
 PKG_LIBS = $(shell "${R_HOME}/bin/Rscript" -e "RcppParallel::RcppParallelLibs()")
 

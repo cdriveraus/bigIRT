@@ -38,14 +38,9 @@ evaluator <- function(dat, args, ecorr = FALSE, map = FALSE, jitter_par = 0.15){
   sdat <- f$internals$sdat
   st <- B$bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
   pp <- B$bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- B$bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = ecorr)
-  ctx <- B$bigIRT_laplace_item_context(sdat, layout = lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))])
-  ctx$grain_size <- 16L
-  ctx$direct_layout <- lay
-  ctx$estimateAbilityCorr <- ecorr
-  ctx$corr_paramization <- "normalized_chol"
-  if(map) ctx$map <- TRUE
-  st$laplaceCorrParam <- "normalized_chol"
+  built <- B$bigIRT_laplace_context(sdat, st, estimateAbilityCorr = ecorr,
+    corr_paramization = "normalized_chol", map = map)
+  ctx <- built$context; st <- built$state; lay <- built$layout
   par <- B$bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   set.seed(99); par <- par + stats::rnorm(length(par), 0, jitter_par)
   if(length(lay$corr)) par[lay$corr] <- 0.5

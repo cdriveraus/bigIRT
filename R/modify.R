@@ -23,7 +23,7 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
   aq$vc_scores
 }
 
-#' Held-out marginal log-likelihood
+#' Held-out marginal log-likelihood, per held-out person
 #'
 #' The marginal log-likelihood of the persons a fit held out entirely (none
 #' of their responses in `trainingRows`), each over all of their responses,
@@ -36,8 +36,10 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
 #' @param fit A fit from [fitIRT()] with whole persons held out of
 #'   `trainingRows`.
 #' @param cores,nodes As for [scoreContributions()].
-#' @return A list: `loglik`, `persons`, `responses`; `NULL` when no person
+#' @return A list: `loglik`, `persons`, `responses`, and `by_person` (each
+#'   held-out person's log-likelihood, named by id); `NULL` when no person
 #'   was held out entirely.
+#' @family held-out evaluation
 #' @export
 heldoutLogLik <- function(fit, cores = 1L, nodes = NULL){
   sdat <- fit$prepared
@@ -128,6 +130,50 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
   gm <- bigIRT_modify_gain(small$tr$h, large$tr$h, clusters = clusters)
   large_wins <- isTRUE(gm$gain >= minGain && gm$z >= minZ)
   list(cand = if(cand_small) !large_wins else large_wins, gain = gm$gain, z = gm$z)
+}
+
+#' Refit a model-building specification
+#'
+#' The [fitIRT()] arguments for a specification from [improveModel()], or one
+#' changed from it: its DIF, impact and ability terms built into columns of
+#' the data, freed asymptotes, group dimensions and the ability regression's
+#' coefficient sharing. Fit it with `do.call(fitIRT, specArgs(...))`.
+#'
+#' A specification does not say on its own whether a covariate's effect is
+#' shared across dimensions; `base$commonEffects` does. Take `base` from the
+#' same run (`improveModel()$base`, saved in a build's checkpoint): a `base`
+#' put together by hand without it refits the same specification with every
+#' effect free on every dimension, a different model, without complaint.
+#'
+#' @param data The data given to [improveModel()].
+#' @param spec A specification: `improveModel()$spec`, or a changed copy.
+#' @param base The run's settings, `improveModel()$base`.
+#' @return A list of arguments for [fitIRT()], `dat` among them.
+#' @seealso [heldoutGain()] to compare two such fits on held-out persons.
+#' @export
+specArgs <- function(data, spec, base){
+  if(is.null(base$id) || is.null(base$item) || is.null(base$pl))
+    stop("`base` must be improveModel()$base.", call. = FALSE)
+  bigIRT_modify_build(data, spec, base)
+}
+
+#' Held-out gain of one model over another
+#'
+#' The difference between two fits' held-out marginal log-likelihoods
+#' ([heldoutLogLik()]), over the persons both held out, with its z statistic:
+#' the gate [improveModel()] applies to every change.
+#'
+#' @param a,b Results of [heldoutLogLik()] for the two fits; the gain is
+#'   `b` over `a`.
+#' @param clusters Optional cluster label per person, named by person id, for
+#'   a cluster-robust (CR1) standard error, as `improveModel(gateCluster = )`.
+#' @return A list: `gain` (nats, summed over persons) and `z`.
+#' @family held-out evaluation
+#' @export
+heldoutGain <- function(a, b, clusters = NULL){
+  if(is.null(a$by_person) || is.null(b$by_person))
+    stop("`a` and `b` must be results of heldoutLogLik().", call. = FALSE)
+  bigIRT_modify_gain(a, b, clusters = clusters)
 }
 
 ## With `clusters` (cluster labels named by person), the standard error is

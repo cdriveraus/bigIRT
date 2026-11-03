@@ -36,18 +36,18 @@ test_that("glanceIRT's AIC and BIC agree with AIC() and BIC()", {
 })
 
 test_that("a seeded call leaves the caller's RNG where it was", {
-  seeded <- function(seed){ bigIRT:::bigIRT_local_seed(seed); stats::runif(1) }
+  seeded <- function(seed){ bigIRT_local_seed(seed); stats::runif(1) }
   set.seed(42); before <- .Random.seed
   a <- seeded(7); b <- seeded(7)
   expect_identical(a, b)
   expect_identical(.Random.seed, before)
   ## Inside local(), as improveModel uses it.
   set.seed(43); before <- .Random.seed
-  x <- local({ bigIRT:::bigIRT_local_seed(7); stats::runif(1) })
+  x <- local({ bigIRT_local_seed(7); stats::runif(1) })
   expect_identical(x, a)
   expect_identical(.Random.seed, before)
   ## A NULL seed leaves the RNG alone.
-  set.seed(44); r1 <- { bigIRT:::bigIRT_local_seed(NULL); stats::runif(1) }
+  set.seed(44); r1 <- { bigIRT_local_seed(NULL); stats::runif(1) }
   set.seed(44); expect_identical(stats::runif(1), r1)
 })
 

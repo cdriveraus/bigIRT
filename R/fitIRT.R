@@ -288,7 +288,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' @param itemDat Data frame of item parameters to hold fixed: an item column
 #'   (named as `item`) and any of `A`, `B`, `C`, `D`, on the scale fitIRT
 #'   reports (`B` an intercept). Only the columns given are fixed, and an `NA`
-#'   leaves that value free. Default is NA, nothing fixed.
+#'   leaves that value free. Default \code{NULL}, nothing fixed.
 #' @param loadings Optional numeric matrix (`Nitems x Nscales`) defining
 #'   item-by-scale discrimination structure. Each cell can be:
 #'   \itemize{
@@ -626,10 +626,11 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   control = irtControl(),
   normalise = FALSE,
   dropPerfectScores = FALSE, trainingRows = NULL,
-  cores = 6, verbose = 0L, keepInternals = FALSE, startFrom = NULL, abilityBetaMap = NULL, ...){
+  cores = NULL, verbose = 0L, keepInternals = FALSE, startFrom = NULL, abilityBetaMap = NULL, ...){
 
   bigIRT_check_dots(list(...))
   bigIRT_check_options()
+  cores <- bigIRT_cores(cores)
   ## "Absent" is NULL; the body below still tests these with is.na().
   if(is.null(personDat)) personDat <- NA
   if(is.null(itemDat)) itemDat <- NA
@@ -701,11 +702,13 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     stop("signedLoadings needs pl >= 2: a 1PL has no free loadings.", call. = FALSE)
   if(!(isTRUE(estimateAbilityCorr) || isFALSE(estimateAbilityCorr) || identical(estimateAbilityCorr, "auto")))
     stop("estimateAbilityCorr must be TRUE, FALSE or \"auto\".", call. = FALSE)
+  if(is.numeric(laplaceCertify))
+    stop("irtControl(certify) is TRUE, FALSE, \"fast\" or \"exact\"; the exact route's ",
+      "time budget, formerly a number given as certify, is irtControl(certifyBudget = ).",
+      call. = FALSE)
   if(!(isTRUE(laplaceCertify) || isFALSE(laplaceCertify) ||
-       identical(laplaceCertify, "fast") || identical(laplaceCertify, "exact") ||
-       (is.numeric(laplaceCertify) && length(laplaceCertify) == 1L && !is.na(laplaceCertify))))
-    stop("laplaceCertify must be FALSE, TRUE, 'fast', 'exact', or a number of ",
-      "seconds for the exact route.", call. = FALSE)
+       identical(laplaceCertify, "fast") || identical(laplaceCertify, "exact")))
+    stop("irtControl(certify) must be TRUE, FALSE, \"fast\" or \"exact\".", call. = FALSE)
 
   ## Data preparation (R/prepare.R): indices, response vectors, fixed-value
   ## maps and prior hyperparameters in the person-sorted internal order, and
@@ -752,7 +755,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   isMAP <- identical(estimator, "map")
   verbose <- as.integer(verbose)
   collectDirectDiag <- isTRUE(laplaceDiagnostics) || isTRUE(laplacePlot)
-  RcppParallel::setThreadOptions(numThreads = max(1L, as.integer(cores)))
+  bigIRT_local_threads(cores)
   laplace_trace <- function(level, ...){
     if(verbose >= level) message(...)
   }
@@ -869,8 +872,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     (isTRUE(ebayes) && identical(ebayesMethod, "laplace"))
   certifySpec <- if(isFALSE(laplaceCertify) || is.null(laplaceCertify)) NULL else
     list(route = if(isTRUE(laplaceCertify) || identical(laplaceCertify, "fast")) "fast" else "exact",
-      budget = if(is.numeric(laplaceCertify))
-        max(0, as.numeric(laplaceCertify)[1], na.rm = TRUE) else Inf,
+      budget = max(0, as.numeric(ctl$certifyBudget %||% Inf)[1], na.rm = TRUE),
       tolerance = 10 * laplaceTol,
       floor = ctl$saturationFloor, dense_max = ctl$certifyDenseMax,
       escalate = ctl$certifyEscalate,

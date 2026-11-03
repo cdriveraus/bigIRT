@@ -247,15 +247,10 @@ augmentIRT <- function(x, ...){
   out
 }
 
-.onLoad <- function(libname, pkgname){
-  ## Attach to broom's generics only if broom is there, so it stays optional.
-  if(requireNamespace("broom", quietly = TRUE)){
-    registerS3method("tidy", "bigIRT_fit", tidyIRT, envir = asNamespace("broom"))
-    registerS3method("glance", "bigIRT_fit", glanceIRT, envir = asNamespace("broom"))
-    registerS3method("augment", "bigIRT_fit", augmentIRT, envir = asNamespace("broom"))
-  }
-  invisible()
-}
+## broom's generics take these methods by delayed registration in NAMESPACE
+## (S3method(broom::tidy, bigIRT_fit, tidyIRT)), which R makes when broom is
+## loaded. An .onLoad hook used to load broom with bigIRT whenever it was
+## installed, to register them up front.
 
 ## Render a self-contained HTML report for a fit.
 ##

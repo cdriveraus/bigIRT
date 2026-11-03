@@ -1,7 +1,5 @@
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
-cores=2
-#cores = 6
 
 test_that("fixedItemPars", {
   set.seed(1)
@@ -28,7 +26,7 @@ test_that("fixedItemPars", {
 
   itemPreds = c('V1','V2','V3')
 
-  fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=0,priors=T,
+  fit <- fitIRT(dat$dat,cores = 2L,pl=2,verbose=0,priors=T,
     BitemPreds = itemPreds,AitemPreds = itemPreds,
     personDat = persondat,
     itemDat = itemdat,
@@ -36,7 +34,7 @@ test_that("fixedItemPars", {
     normalise = F,ebayes = T,control = irtControl(ebayesMultiplier = 2),itemSpecificBetas = FALSE)
 
 
-  fitis <- fitIRT(dat$dat,cores=cores,pl=2,verbose=0,priors=TRUE,
+  fitis <- fitIRT(dat$dat,cores = 2L,pl=2,verbose=0,priors=TRUE,
     BitemPreds = itemPreds,AitemPreds = itemPreds,
     personDat = persondat,
     itemDat = itemdat,

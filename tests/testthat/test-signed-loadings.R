@@ -59,22 +59,17 @@ signed_evaluator <- function(ss, pl, signed = "cross") {
     keepInternals = TRUE, loadings = ss$L, signedLoadings = signed,
     control = irtControl(maxIter = 2, refine = "none", certify = FALSE)))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-  ilay <- lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
-  ctx$direct_layout <- lay
-  ctx$estimateAbilityCorr <- FALSE
-  ctx$corr_paramization <- "normalized_chol"
-  st$laplaceCorrParam <- "normalized_chol"
-  par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  built <- bigIRT_laplace_context(sdat, st, estimateAbilityCorr = FALSE,
+    corr_paramization = "normalized_chol")
+  ctx <- built$context; st <- built$state; lay <- built$layout
+  par <- bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   set.seed(97); par <- par + stats::rnorm(length(par), 0, 0.15)
-  sgn <- bigIRT:::bigIRT_laplace_signed_A(sdat) == 1L
+  sgn <- bigIRT_laplace_signed_A(sdat) == 1L
   signed_slots <- lay$A[sgn]
   par[signed_slots] <- rep(c(-0.6, 0.45, -0.35), length.out = length(signed_slots))
-  ev <- function(v, cx = ctx) bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st,
+  ev <- function(v, cx = ctx) bigIRT_laplace_direct_objective(par = v, state = st,
     sdat = sdat, prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6,
     max_attempts = 8L, max_iter = 4000L, tol = 1e-12, keep_covariance = TRUE, context = cx)
   list(layout = lay, par = par, sdat = sdat, ctx = ctx, ev = ev, state = st,
@@ -98,7 +93,7 @@ test_that("gradients with negative signed loadings match finite differences (Lap
     ## The point being tested has negative loadings, and the kernels see them.
     expect_equal(length(d$signed_slots), 3L * K)
     lap <- d$ev(d$par)
-    re <- bigIRT:::bigIRT_laplace_row_effective(state = lap$state, sdat = d$sdat,
+    re <- bigIRT_laplace_row_effective(state = lap$state, sdat = d$sdat,
       thetaBase = lap$posterior$theta_mode, rows = d$ctx$train_rows, context = d$ctx$row_context)
     expect_lt(min(re$loadings), -0.3)
     L <- d$layout
@@ -113,7 +108,7 @@ test_that("gradients with negative signed loadings match finite differences (Lap
       expect_lt(slot_relerr(d$ev, d$par, slots[[b]]), 1e-6, label = lab("laplace", b))
     ## Quadrature with the nodes held where the Laplace posterior sits, the
     ## objective whose Fisher-identity gradient is exact (test-agq.R).
-    cq <- d$ctx; cq$agq <- bigIRT:::bigIRT_agq_rules(K, nodes = if(K == 2) 7L else 5L)
+    cq <- d$ctx; cq$agq <- bigIRT_agq_rules(K, nodes = if(K == 2) 7L else 5L)
     cq$agq_centre <- lap$posterior
     fq <- function(v) d$ev(v, cq)
     for(b in names(slots))
@@ -138,33 +133,30 @@ test_that("an item covariate on discrimination adds to a signed loading's parame
     verbose = 0, keepInternals = TRUE, loadings = ss$L, signedLoadings = "cross",
     AitemPreds = "V1", control = irtControl(maxIter = 2, refine = "none", certify = FALSE)))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat,
-    layout = lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))])
-  ctx$grain_size <- 64L; ctx$direct_layout <- lay; ctx$estimateAbilityCorr <- FALSE
-  ctx$corr_paramization <- "normalized_chol"; st$laplaceCorrParam <- "normalized_chol"
-  par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  built <- bigIRT_laplace_context(sdat, st, corr_paramization = "normalized_chol")
+  ctx <- built$context; st <- built$state; lay <- built$layout
+  par <- bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   set.seed(96); par <- par + stats::rnorm(length(par), 0, 0.15)
-  sg <- lay$A[bigIRT:::bigIRT_laplace_signed_A(sdat) == 1L]
+  sg <- lay$A[bigIRT_laplace_signed_A(sdat) == 1L]
   par[sg] <- rep(c(-0.6, 0.45, -0.35), length.out = length(sg))
   par[lay$A_beta] <- 0.3 / attr(lay, "par_scale")[lay$A_beta]
   expect_length(lay$A_beta, 1L)
-  ev <- function(v, cx = ctx) bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st,
+  ev <- function(v, cx = ctx) bigIRT_laplace_direct_objective(par = v, state = st,
     sdat = sdat, prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6,
     max_attempts = 8L, max_iter = 4000L, tol = 1e-12, keep_covariance = TRUE, context = cx)
   lap <- ev(par)
   ## The covariate term really is inside the signed loadings: a signed
   ## row's loading is its parameter plus 0.3 x V1, not a softplus of it.
-  re <- bigIRT:::bigIRT_laplace_row_effective(state = lap$state, sdat = sdat,
+  re <- bigIRT_laplace_row_effective(state = lap$state, sdat = sdat,
     thetaBase = lap$posterior$theta_mode, rows = ctx$train_rows, context = ctx$row_context)
   rc <- ctx$row_context
-  q1 <- which(bigIRT:::bigIRT_laplace_signed_A(sdat) == 1L)[1]
+  q1 <- which(bigIRT_laplace_signed_A(sdat) == 1L)[1]
   hit <- which(apply(rc$A_ref == q1, 1, any))[1]
   k1 <- which(rc$A_ref[hit, ] == q1)
   expect_equal(re$loadings[hit, k1], lap$state$invspApars[q1] + 0.3 * rc$A_pred[hit, 1], tolerance = 1e-12)
-  cq <- ctx; cq$agq <- bigIRT:::bigIRT_agq_rules(2L, nodes = 7L); cq$agq_centre <- lap$posterior
+  cq <- ctx; cq$agq <- bigIRT_agq_rules(2L, nodes = 7L); cq$agq_centre <- lap$posterior
   c2 <- ctx; c2$laplace2 <- TRUE
   for(o in list(list("laplace", ctx), list("agq", cq), list("laplace2", c2))){
     fo <- function(v) ev(v, o[[2]])
@@ -180,7 +172,7 @@ test_that("the fast certificate's item blocks treat a signed loading's second de
   ss <- signed_sim(7401, 2L, 3L, Np = 500)
   d <- signed_evaluator(ss, 3L)
   lap <- d$ev(d$par)
-  ctx <- d$ctx; ctx$agq <- bigIRT:::bigIRT_agq_rules(2L, nodes = 7L); ctx$agq_centre <- lap$posterior
+  ctx <- d$ctx; ctx$agq <- bigIRT_agq_rules(2L, nodes = 7L); ctx$agq_centre <- lap$posterior
   cb <- ctx; cb$agq_blocks <- TRUE
   blk <- d$ev(d$par, cb)$item_fg$item_blocks
   K <- 2L; lay <- d$layout; rc <- d$ctx$row_context
@@ -214,17 +206,17 @@ test_that("Fisher row derivatives and the C++ metric use slope one for a signed 
   f <- suppressWarnings(fitIRT(ss$sim$dat, pl = 3, marginalApprox = "laplace", cores = 1,
     ebayes = FALSE, keepInternals = TRUE, loadings = ss$L, signedLoadings = "cross",
     control = irtControl(certify = FALSE)))
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  sgn <- bigIRT:::bigIRT_laplace_signed_A(d$sdat) == 1L
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  sgn <- bigIRT_laplace_signed_A(d$sdat) == 1L
   expect_true(any(d$state$invspApars[sgn] < -0.2))
   ## Row derivatives against differences of the row probability itself.
-  D <- bigIRT:::bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
+  D <- bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
   ps <- attr(d$layout, "par_scale")
   th <- d$eval$posterior$theta_mode
   rowp <- function(par){
-    st <- bigIRT:::bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
+    st <- bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
       corr_paramization = d$context$corr_paramization)
-    re <- bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = th,
+    re <- bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = th,
       rows = d$context$train_rows, context = d$context$row_context)
     g <- stats::plogis(as.numeric(re$eta_row))
     as.numeric(re$c_row) + (as.numeric(re$d_row) - as.numeric(re$c_row)) * g
@@ -237,7 +229,7 @@ test_that("Fisher row derivatives and the C++ metric use slope one for a signed 
     expect_lt(max(abs(as.numeric(D$V[, j]) - fd)) / max(abs(fd)), 1e-5)
   }
   ## The C++ dense and block-diagonal metrics against the R assemblies.
-  gfun <- function(p) -bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+  gfun <- function(p) -bigIRT_laplace_direct_objective(par = p, state = d$state,
     sdat = d$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE, context = d$context,
     tol = 1e-10, max_iter = 200L)$approx_grad
@@ -247,10 +239,10 @@ test_that("Fisher row derivatives and the C++ metric use slope one for a signed 
   for(kind in c("dense", "blockdiag")){
     solve_with <- function(impl){
       if(kind == "dense"){
-        bigIRT:::bigIRT_laplace_fisher_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
+        bigIRT_laplace_fisher_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
           gfun = gfun, impl = impl)
       } else {
-        bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
+        bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context, d$layout,
           gfun = gfun, impl = impl)
       }
     }
@@ -265,10 +257,10 @@ test_that("a signed loading's prior is centred at zero and does not pull on the 
   d <- signed_evaluator(ss, 2L)
   lay <- d$layout; sdat <- d$sdat; sg <- d$signed
   expect_gt(length(lay$A_mean), 0L)
-  st <- bigIRT:::bigIRT_laplace_unpack_direct_state(d$par, d$state, sdat, layout = lay)
+  st <- bigIRT_laplace_unpack_direct_state(d$par, d$state, sdat, layout = lay)
   st2 <- st; st2$invspApars[sg] <- st$invspApars[sg] + 0.7
-  p1 <- bigIRT:::bigIRT_laplace_item_prior(st, sdat, layout = lay)
-  p2 <- bigIRT:::bigIRT_laplace_item_prior(st2, sdat, layout = lay)
+  p1 <- bigIRT_laplace_item_prior(st, sdat, layout = lay)
+  p2 <- bigIRT_laplace_item_prior(st2, sdat, layout = lay)
   ## Moving the signed loadings changes the prior by their N(0, invspASD)
   ## terms exactly, and leaves the A mean's gradient alone.
   expect_equal(p2$value - p1$value,
@@ -277,11 +269,11 @@ test_that("a signed loading's prior is centred at zero and does not pull on the 
   expect_equal(p2$grad[lay$A_mean], p1$grad[lay$A_mean], tolerance = 1e-12)
   expect_false(isTRUE(all.equal(st$invspAMean, 0)))
   ## The prior curvature the optimiser's metric uses is this prior's.
-  n <- bigIRT:::bigIRT_laplace_layout_size(lay)
-  Pr <- as.matrix(bigIRT:::bigIRT_laplace_prior_curvature(sdat, lay, n, sdat$Nsubs,
+  n <- bigIRT_laplace_layout_size(lay)
+  Pr <- as.matrix(bigIRT_laplace_prior_curvature(sdat, lay, n, sdat$Nsubs,
     diag(1, sdat$Nscales)))
-  pg <- function(par) bigIRT:::bigIRT_laplace_item_prior(
-    bigIRT:::bigIRT_laplace_unpack_direct_state(par, d$state, sdat, layout = lay),
+  pg <- function(par) bigIRT_laplace_item_prior(
+    bigIRT_laplace_unpack_direct_state(par, d$state, sdat, layout = lay),
     sdat, layout = lay)$grad
   ps <- attr(lay, "par_scale")
   for(j in c(lay$A_mean, lay$A[sg][1], lay$A[!sg][1])){
@@ -327,7 +319,7 @@ test_that("signed cross-loadings are recovered with their signs; softplus ones c
   expect_true(all(ep[cross] > 0))
   expect_gt(rec$fs$optim$logLik, rec$fp$optim$logLik + 10)
   ## The signed fit started its signed loadings at zero and moved them.
-  expect_true(all(abs(rec$fs$pars$invspApars[bigIRT:::bigIRT_laplace_signed_A(rec$fs$prepared) == 1L]) > 1e-4))
+  expect_true(all(abs(rec$fs$pars$invspApars[bigIRT_laplace_signed_A(rec$fs$prepared) == 1L]) > 1e-4))
 })
 
 test_that("a signed fit is certified, and its loading errors carry no softplus Jacobian", {
@@ -337,10 +329,10 @@ test_that("a signed fit is certified, and its loading errors carry no softplus J
   ## A signed loading is the identity of its coordinate: never saturated,
   ## however far negative, where a softplus at -12 would be.
   expect_length(f$laplaceStatus$certificate$saturated, 0L)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f)
-  st <- d$state; q <- which(bigIRT:::bigIRT_laplace_signed_A(d$sdat) == 1L)[1]
+  d <- bigIRT_direct_eval_from_fit(f)
+  st <- d$state; q <- which(bigIRT_laplace_signed_A(d$sdat) == 1L)[1]
   st$invspApars[q] <- -12
-  sl <- bigIRT:::bigIRT_transform_slopes(st, d$sdat, d$layout, d$context)
+  sl <- bigIRT_transform_slopes(st, d$sdat, d$layout, d$context)
   expect_equal(sl[d$layout$A[q]], 1)
   ii <- itemInformation(f, method = "exact")
   expect_false(is.null(ii$se_loadings))
@@ -402,22 +394,22 @@ test_that("empirical Bayes leaves signed loadings out of the discrimination upda
   f <- suppressWarnings(fitIRT(dat, pl = 2, cores = 1, marginalApprox = "laplace",
     signedLoadings = S, ebayes = FALSE, keepInternals = TRUE))
   sdat <- f$internals$sdat
-  sg <- bigIRT:::bigIRT_laplace_signed_A(sdat) == 1L
+  sg <- bigIRT_laplace_signed_A(sdat) == 1L
   expect_equal(sum(sg), 4L)
-  rows <- bigIRT:::bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, row_context = rows)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  rows <- bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
+  ctx <- bigIRT_laplace_item_context(sdat, row_context = rows)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   post <- d$eval$posterior; theta <- post$theta_mode
   st1 <- d$state
   st2 <- st1; st2$invspApars[sg] <- st1$invspApars[sg] + c(2, -1.5, 3, -2.5)
-  eff <- function(st) bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = sdat,
+  eff <- function(st) bigIRT_laplace_row_effective(state = st, sdat = sdat,
     thetaBase = theta, rows = rows$rows, context = rows)
   ## The moment rule: moving the signed loadings, whose rows touch nothing
   ## else at one dimension, leaves the A update exactly where it was, and
   ## the mean it sets is the softplus loadings' alone.
-  m1 <- bigIRT:::bigIRT_laplace_eb_update(state = st1, sdat = sdat, context = ctx,
+  m1 <- bigIRT_laplace_eb_update(state = st1, sdat = sdat, context = ctx,
     row_effective = eff(st1), row_context = rows, thetaBase = theta)
-  m2 <- bigIRT:::bigIRT_laplace_eb_update(state = st2, sdat = sdat, context = ctx,
+  m2 <- bigIRT_laplace_eb_update(state = st2, sdat = sdat, context = ctx,
     row_effective = eff(st2), row_context = rows, thetaBase = theta)
   expect_true("invspASD" %in% m1$changed)
   expect_identical(m1$sdat$invspASD, m2$sdat$invspASD)
@@ -426,17 +418,17 @@ test_that("empirical Bayes leaves signed loadings out of the discrimination upda
   ## The Laplace rule: the profile is over the softplus estimates, and an
   ## item with a signed loading holds its A precision, so the slope of the
   ## objective in log tau_A does not see the signed loadings at all.
-  p1 <- bigIRT:::bigIRT_laplace_hyper_pieces(st1, sdat, ctx, eff(st1), rows, post, theta)
-  p2 <- bigIRT:::bigIRT_laplace_hyper_pieces(st2, sdat, ctx, eff(st2), rows, post, theta)
+  p1 <- bigIRT_laplace_hyper_pieces(st1, sdat, ctx, eff(st1), rows, post, theta)
+  p2 <- bigIRT_laplace_hyper_pieces(st2, sdat, ctx, eff(st2), rows, post, theta)
   expect_equal(p1$active, c("B", "A"))
   expect_equal(p1$est$A, as.numeric(st1$invspApars[!sg]))
   expect_equal(sum(p1$signed_item), 4L)
   dA <- function(p){ h <- 1e-4; lt <- log(c(1.1, 0.4))
-    (bigIRT:::bigIRT_laplace_hyper_objective(lt + c(0, h), p) -
-     bigIRT:::bigIRT_laplace_hyper_objective(lt - c(0, h), p)) / (2 * h) }
+    (bigIRT_laplace_hyper_objective(lt + c(0, h), p) -
+     bigIRT_laplace_hyper_objective(lt - c(0, h), p)) / (2 * h) }
   expect_gt(abs(dA(p1)), 1e-2)
   expect_equal(dA(p1), dA(p2), tolerance = 1e-6)
-  u <- bigIRT:::bigIRT_laplace_hyper_update(st1, sdat, ctx, eff(st1), rows, post, theta)
+  u <- bigIRT_laplace_hyper_update(st1, sdat, ctx, eff(st1), rows, post, theta)
   expect_equal(u$sdat$invspAMeandat, mean(st1$invspApars[!sg]))
 })
 

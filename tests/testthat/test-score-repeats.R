@@ -9,9 +9,9 @@ test_that("the within-person covariance is added exactly, and only where a perso
   S <- matrix(rnorm(n * 3), n, 3)
   G <- matrix(rnorm(n), n, 1)
   persons <- c(1:40, sample(1:40, 20))
-  info <- bigIRT:::bigIRT_score_opg(S)
-  p0 <- bigIRT:::bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3)
-  p1 <- bigIRT:::bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3, persons = persons)
+  info <- bigIRT_score_opg(S)
+  p0 <- bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3)
+  p1 <- bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3, persons = persons)
   ## Written out: the projected per-response scores and their covariance.
   Sn <- S[, 2:3]; Inn <- crossprod(Sn); Ign <- crossprod(G * S[, 1], Sn)
   r <- G * S[, 1] - Sn %*% solve(Inn, t(Ign))
@@ -22,7 +22,7 @@ test_that("the within-person covariance is added exactly, and only where a perso
   expect_equal(as.numeric(p1$V), sum(rp^2), tolerance = 1e-10)
   expect_equal(p1$Ustar, p0$Ustar)
   ## Every person once: nothing added.
-  p2 <- bigIRT:::bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3, persons = seq_len(n))
+  p2 <- bigIRT_score_lm_pieces(G, matrix(1, n, 1), S, info, 1L, 2:3, persons = seq_len(n))
   expect_identical(p2$V, p0$V)
 })
 
@@ -39,8 +39,8 @@ test_that("item screens change only for items someone answered twice", {
   f <- fitIRT(d, item = "Item", pl = 2, cores = 1, dropPerfectScores = FALSE, verbose = 0,
     control = irtControl(refine = "agq", certify = FALSE))
   sc <- scoreContributions(f)
-  on <- bigIRT:::bigIRT_modify_asymptotes(f, sc)
-  off <- bigIRT:::bigIRT_modify_asymptotes(f, sc, repeat_cov = FALSE)
+  on <- bigIRT_modify_asymptotes(f, sc)
+  off <- bigIRT_modify_asymptotes(f, sc, repeat_cov = FALSE)
   m <- merge(on, off, by = c("item", "side"), suffixes = c(".on", ".off"))
   expect_equal(m[as.integer(item) <= 5, z.on], m[as.integer(item) <= 5, z.off])
   expect_true(all(m[as.integer(item) > 5, z.on != z.off]))
@@ -48,8 +48,8 @@ test_that("item screens change only for items someone answered twice", {
   ## item on error, and the covariance setting is only read for an item with
   ## a repeated person -- so a broken setting dropped exactly items 6-10, in
   ## silence (it did, briefly, in November 2026).
-  sh_on <- bigIRT:::bigIRT_modify_shape(f)
-  sh_off <- bigIRT:::bigIRT_modify_shape(f, repeat_cov = FALSE)
+  sh_on <- bigIRT_modify_shape(f)
+  sh_off <- bigIRT_modify_shape(f, repeat_cov = FALSE)
   expect_setequal(as.integer(sh_on$item), 1:J)
   ms <- merge(sh_on, sh_off, by = "item", suffixes = c(".on", ".off"))
   expect_equal(ms[as.integer(item) <= 5, p.on], ms[as.integer(item) <= 5, p.off])

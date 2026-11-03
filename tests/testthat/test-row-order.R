@@ -78,9 +78,9 @@ test_that("inv_logit does not overflow for extreme linear predictors", {
   ## exp(x)/(1+exp(x)) returns NaN for x above about 710.  Fitted
   ## discriminations that large do occur, and a single NaN silently removed a
   ## whole replication from benchmark summaries.
-  expect_equal(bigIRT:::inv_logit(800), 1)
-  expect_equal(bigIRT:::inv_logit(-800), 0)
-  expect_equal(bigIRT:::inv_logit(0), .5)
+  expect_equal(inv_logit(800), 1)
+  expect_equal(inv_logit(-800), 0)
+  expect_equal(inv_logit(0), .5)
   p <- IRTcurve(A = matrix(618, 1, 1), B = -12.85, C = .25, D = .878,
     theta = matrix(c(-3, 0, 3), ncol = 1), plot = FALSE)
   expect_true(all(is.finite(p)))

@@ -10,8 +10,8 @@ test_that("every block field names something that exists", {
   f <- suppressWarnings(fitIRT(s$dat, pl = 4, cores = 1, verbose = 0, keepInternals = TRUE,
     control = irtControl(refine = "none", certify = FALSE, maxIter = 3L)))
   sdat <- f$prepared
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6)
-  blocks <- bigIRT:::bigIRT_item_blocks
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6)
+  blocks <- bigIRT_item_blocks
   expect_setequal(names(blocks), c("A", "B", "C", "D"))
   for(b in names(blocks)){
     nm <- blocks[[b]]
@@ -22,6 +22,6 @@ test_that("every block field names something that exists", {
     ## And the prior those names give is the one irtPriors set.
     expect_true(length(st[[nm[["pars"]]]]) > 0, label = paste(b, "has free parameters here"))
   }
-  expect_equal(unname(bigIRT:::bigIRT_block_value(sdat, "sd", "B")), 2.5)
-  expect_equal(unname(bigIRT:::bigIRT_block_value(sdat, "sd", "A")), 1)
+  expect_equal(unname(bigIRT_block_value(sdat, "sd", "B")), 2.5)
+  expect_equal(unname(bigIRT_block_value(sdat, "sd", "A")), 1)
 })

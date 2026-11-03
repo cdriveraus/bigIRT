@@ -26,7 +26,7 @@ bigirt_separated_data <- function(N = 200, nitems = 10, gap = 0.1, seed = 1){
 }
 
 test_that("the softplus link cannot overflow, and is the native kernels' to the bit", {
-  afunc <- bigIRT:::afunc
+  afunc <- afunc
   x <- c(-1e300, -800, -40, -1, 0, 1e-12, 0.5, 1, 30, 709, 710, 6197, 1e300)
   expect_true(all(is.finite(afunc(x))))
   expect_identical(afunc(6197), 6197)
@@ -37,7 +37,7 @@ test_that("the softplus link cannot overflow, and is the native kernels' to the 
   ## Dimensions survive, and the inverse inverts where the old one overflowed.
   m <- matrix(c(-2, 0.5, 800, 6197), 2)
   expect_identical(dim(afunc(m)), dim(m))
-  expect_equal(bigIRT:::afunci(afunc(c(-5, 0.3, 4, 800, 6197))), c(-5, 0.3, 4, 800, 6197),
+  expect_equal(afunci(afunc(c(-5, 0.3, 4, 800, 6197))), c(-5, 0.3, 4, 800, 6197),
     tolerance = 1e-12)
 })
 
@@ -77,7 +77,7 @@ test_that("an unregularised fit that runs off says so by name, with every probab
   sep <- fit$itemPars[fit$itemPars$Item == "11", ]
   expect_equal(st$diverged$value[st$diverged$parameter == "A"], sep$A)
   expect_equal(st$diverged$value[st$diverged$parameter == "B"], sep$B)
-  expect_gt(sep$A, bigIRT:::bigIRT_runaway_slope())
+  expect_gt(sep$A, bigIRT_runaway_slope())
   expect_true(all(abs(fit$itemPars$A[fit$itemPars$Item != "11"]) < 5))
   expect_match(st$certificate$reason, "item 11 (A = ", fixed = TRUE)
   expect_match(st$certificate$reason, "run off", fixed = TRUE)
@@ -144,7 +144,7 @@ test_that("an item pushed onto a step is pulled back with a gain, and named", {
     dropPerfectScores = FALSE, keepInternals = TRUE, cores = 1, verbose = 0,
     control = irtControl(refine = "agq")))
   expect_null(fit$laplaceStatus$diverged)
-  e <- bigIRT:::bigIRT_direct_eval_from_fit(fit)
+  e <- bigIRT_direct_eval_from_fit(fit)
   par <- e$par
   j <- 4L
   ## The ray through item j's own threshold, at a raw discrimination where
@@ -152,10 +152,10 @@ test_that("an item pushed onto a step is pulled back with a gain, and named", {
   thr <- fit$pars$B[j] / fit$pars$A[j, 1]
   par[e$layout$A[j]] <- 800
   par[e$layout$B[j]] <- 800 * thr
-  final <- bigIRT:::bigIRT_laplace_direct_objective(par = par, state = e$state, sdat = e$sdat,
+  final <- bigIRT_laplace_direct_objective(par = par, state = e$state, sdat = e$sdat,
     prior_precision = fit$internals$priorPrecision, theta_init = fit$internals$thetaBase,
     jitter = 1e-6, keep_covariance = TRUE, context = e$context)
-  cert <- bigIRT:::bigIRT_certify(final = final, par = par, context = e$context,
+  cert <- bigIRT_certify(final = final, par = par, context = e$context,
     state = e$state, sdat = e$sdat, prior_precision = fit$internals$priorPrecision,
     layout = e$layout, tolerance = 1e-3)
   expect_identical(cert$status, "diverged")
@@ -170,8 +170,8 @@ test_that("an item pushed onto a step is pulled back with a gain, and named", {
   ## one inside the screen is not named at all.
   screen <- function(b){
     p <- e$par; p[e$layout$B[j]] <- b
-    st <- bigIRT:::bigIRT_laplace_unpack_direct_state(p, e$state, e$sdat, layout = e$layout)
-    bigIRT:::bigIRT_runaway_items(st, e$sdat, e$layout)
+    st <- bigIRT_laplace_unpack_direct_state(p, e$state, e$sdat, layout = e$layout)
+    bigIRT_runaway_items(st, e$sdat, e$layout)
   }
   far <- screen(-60)
   expect_identical(far$item, j)
@@ -181,7 +181,7 @@ test_that("an item pushed onto a step is pulled back with a gain, and named", {
 
   state <- final$state
   state$AbilityBase[1, ] <- 0
-  m <- bigIRT:::bigIRT_laplace_constrained_pars(state, e$sdat)
+  m <- bigIRT_laplace_constrained_pars(state, e$sdat)
   expect_equal(m$A[j, 1], 800)
   expect_true(all(is.finite(m$eta_row)))
   expect_true(all(is.finite(m$pcorrect)))
@@ -194,8 +194,8 @@ test_that("the run-off verdict points to item priors only when they are off", {
   ## in place: joint MAP with empirical Bayes ran loadings off with priors on.
   ra <- data.frame(item = 3L, scale = 1L, parameter = c("A", "B"), value = c(25, 5))
   rest <- list(status = "certified", certified = TRUE, reason = NA_character_)
-  v_off <- bigIRT:::bigIRT_runaway_verdict(rest, ra, NULL, tolerance = 1e-3, nscales = 1, priors = FALSE)
-  v_on <- bigIRT:::bigIRT_runaway_verdict(rest, ra, NULL, tolerance = 1e-3, nscales = 1, priors = TRUE)
+  v_off <- bigIRT_runaway_verdict(rest, ra, NULL, tolerance = 1e-3, nscales = 1, priors = FALSE)
+  v_on <- bigIRT_runaway_verdict(rest, ra, NULL, tolerance = 1e-3, nscales = 1, priors = TRUE)
   expect_equal(v_on$status, "diverged")
   expect_match(v_off$reason, "priors = TRUE", fixed = TRUE)
   expect_false(grepl("priors = TRUE", v_on$reason, fixed = TRUE))

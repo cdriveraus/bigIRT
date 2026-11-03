@@ -12,7 +12,7 @@ test_that("improveModel refuses covariates with missing values before fitting an
 })
 
 test_that("the checkpoint fingerprint changes with the data's content", {
-  dg <- bigIRT:::bigIRT_modify_data_digest
+  dg <- bigIRT_modify_data_digest
   d <- data.table::data.table(id = rep(c("a", "b", "c"), each = 4), Item = rep(1:4, 3),
     score = c(1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0), x = rnorm(12))
   cols <- c("score", "id", "Item", "x")
@@ -33,7 +33,7 @@ test_that("the checkpoint fingerprint changes with the data's content", {
 })
 
 test_that("the build id names the installed code", {
-  b <- bigIRT:::bigIRT_build_id()
+  b <- bigIRT_build_id()
   expect_identical(b[["version"]], as.character(utils::packageVersion("bigIRT")))
   expect_gt(length(b), 1L)
 })

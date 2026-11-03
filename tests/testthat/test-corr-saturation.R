@@ -69,11 +69,11 @@ test_that("the correlation curvature matches the objective's own at a cold start
   ## such a case: with the items known, Fisher is about right.)
   d <- sat_data()
   first <- NULL
-  orig <- bigIRT:::bigIRT_laplace_metric_solver
+  orig <- bigIRT_laplace_metric_solver
   local_mocked_bindings(bigIRT_laplace_metric_solver = function(e, sdat, context, layout, gfun, ...){
     if(is.null(first) && length(layout$corr)){
       ci <- layout$corr; ps <- attr(layout, "par_scale")[ci]
-      cc <- bigIRT:::bigIRT_laplace_corr_curvature(e$ev, sdat, context$corr_paramization)
+      cc <- bigIRT_laplace_corr_curvature(e$ev, sdat, context$corr_paramization)
       ## gfun is the gradient of the cost (minus the objective), in
       ## optimiser coordinates, so its differences in u are s_j s_l times
       ## the curvature in the natural parameters.
@@ -81,7 +81,7 @@ test_that("the correlation curvature matches the objective's own at a cold start
         hk <- 1e-4; xp <- e$x; xp[ci[k]] <- xp[ci[k]] + hk
         (gfun(xp) - e$g)[ci] / hk
       }) / outer(ps, ps)
-      M <- bigIRT:::bigIRT_laplace_corr_metric(e$ev, sdat, layout, context$corr_paramization) / outer(ps, ps)
+      M <- bigIRT_laplace_corr_metric(e$ev, sdat, layout, context$corr_paramization) / outer(ps, ps)
       first <<- list(cc = cc, FD = (FD + t(FD)) / 2, M = M)
     }
     orig(e, sdat, context, layout, gfun, ...)
@@ -100,14 +100,14 @@ test_that("the optimiser brings a correlation back from the flat tail", {
   ## .999, where the gradient is still informative, and reaches the optimum.
   fg <- function(x){ r <- tanh(x); list(f = 500 * (r - .5)^2, g = 1000 * (r - .5) * (1 - r^2)) }
   minv <- function(v) v / 10
-  free <- bigIRT:::bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10)
+  free <- bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10)
   expect_gt(tanh(free$par), .999999)
-  bd <- bigIRT:::bigIRT_laplace_corr_bounds(list(corr = 1L), "cpc")
-  boxed <- bigIRT:::bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10, bounds = bd)
+  bd <- bigIRT_laplace_corr_bounds(list(corr = 1L), "cpc")
+  boxed <- bigIRT_laplace_lbfgs(19, fg, minv = minv, gain_tol = 1e-10, bounds = bd)
   expect_lt(abs(tanh(boxed$par) - .5), 1e-4)
   ## A boundary optimum stays on the bound rather than past it.
   fg1 <- function(x){ r <- tanh(x); list(f = 500 * (r - 1)^2, g = 1000 * (r - 1) * (1 - r^2)) }
-  at <- bigIRT:::bigIRT_laplace_lbfgs(0, fg1, minv = minv, gain_tol = 1e-12, bounds = bd)
+  at <- bigIRT_laplace_lbfgs(0, fg1, minv = minv, gain_tol = 1e-12, bounds = bd)
   expect_lt(abs(tanh(at$par) - .999), 1e-9)
 })
 

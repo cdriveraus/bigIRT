@@ -27,7 +27,7 @@ test_that("post-fit impact follows the fit's sharing pattern and matches a refit
   spec <- function(with_g) list(personPreds = if(with_g) c("g", "z") else "z", abil = list(), impact = character(),
     dif = list(), lower = character(), upper = character(), pooled = character(),
     groups = list(list(name = "T", items = as.character(9:13))), partition = character(), bydim = character())
-  fit <- function(s){ a <- bigIRT:::bigIRT_modify_build(d, s, base); suppressWarnings(do.call(fitIRT, a)) }
+  fit <- function(s){ a <- bigIRT_modify_build(d, s, base); suppressWarnings(do.call(fitIRT, a)) }
   f1 <- fit(spec(TRUE)); f0 <- fit(spec(FALSE))
   pg <- d[, .(g = g[1]), by = id]
   cv <- data.frame(id = pg$id, g = factor(pg$g))

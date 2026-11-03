@@ -161,7 +161,7 @@ struct FbWorker : public RcppParallel::Worker {
   const std::vector<int>& owner;   // block of each parameter, -1 in G
   const std::vector<int>& bpos;    // position within its block (or within G)
   const std::vector<int>& bdim;    // size of each block
-  const std::vector<long>& bofs;   // offset of each block in `blocks`
+  const std::vector<std::ptrdiff_t>& bofs;   // offset of each block in `blocks`
   const MatrixXd& P0;
   const std::vector<int>& amean;   // 0-based global indices of the ability mean, K or empty
   const int nG;
@@ -171,7 +171,7 @@ struct FbWorker : public RcppParallel::Worker {
 
   FbWorker(const FbData& D, const BigIRTObsIndex& obs_by_subj,
            const std::vector<int>& owner, const std::vector<int>& bpos, const std::vector<int>& bdim,
-           const std::vector<long>& bofs, long total, const MatrixXd& P0,
+           const std::vector<std::ptrdiff_t>& bofs, std::ptrdiff_t total, const MatrixXd& P0,
            const std::vector<int>& amean, int nG)
     : D(D), obs_by_subj(obs_by_subj), owner(owner), bpos(bpos), bdim(bdim), bofs(bofs),
       P0(P0), amean(amean), nG(nG), blocks(static_cast<std::size_t>(total), 0.0),
@@ -209,7 +209,7 @@ struct FbWorker : public RcppParallel::Worker {
               if (owner[py] < 0) FGG(gx, bpos[py]) += vx * r.v[y].second;
             }
           } else {
-            const long base = bofs[bx]; const int dim = bdim[bx];
+            const std::ptrdiff_t base = bofs[bx]; const int dim = bdim[bx];
             for (std::size_t y = 0; y < r.v.size(); ++y) {
               const int py = r.v[y].first;
               if (owner[py] == bx) blocks[static_cast<std::size_t>(base + bpos[px] + dim * bpos[py])] += vx * r.v[y].second;
@@ -222,7 +222,7 @@ struct FbWorker : public RcppParallel::Worker {
         }
       }
       for (std::size_t ui = 0; ui < u_item.size(); ++ui) {
-        const int bx = u_item[ui]; const int dim = bdim[bx]; const long base = bofs[bx];
+        const int bx = u_item[ui]; const int dim = bdim[bx]; const std::ptrdiff_t base = bofs[bx];
         const MatrixXd sub = u_mat[ui].transpose() * llt.solve(u_mat[ui]);
         for (int j = 0; j < dim; ++j) for (int i = 0; i < dim; ++i)
           blocks[static_cast<std::size_t>(base + i + dim * j)] -= sub(i, j);
@@ -390,9 +390,9 @@ static SEXP fb_impl(const bool dense,
   // reaches gets a block of its own. Everything else is shared (G), the
   // ability mean always among it.
   std::vector<int> owner(static_cast<std::size_t>(n), -1), bpos(static_cast<std::size_t>(n), -1), bdim;
-  std::vector<long> bofs;
+  std::vector<std::ptrdiff_t> bofs;
   std::vector<int> item_block;
-  int nG = 0; long total = 0;
+  int nG = 0; std::ptrdiff_t total = 0;
   {
     int maxitem = 0;
     for (int o = 0; o < Nobs; ++o) maxitem = std::max(maxitem, D.items[o]);
@@ -413,7 +413,7 @@ static SEXP fb_impl(const bool dense,
     }
   }
   bofs.resize(bdim.size());
-  for (std::size_t b = 0; b < bdim.size(); ++b) { bofs[b] = total; total += static_cast<long>(bdim[b]) * bdim[b]; }
+  for (std::size_t b = 0; b < bdim.size(); ++b) { bofs[b] = total; total += static_cast<std::ptrdiff_t>(bdim[b]) * bdim[b]; }
 
   MatrixXd P0(K, K);
   for (int r = 0; r < K; ++r) for (int c = 0; c < K; ++c) P0(r, c) = P0r(r, c);

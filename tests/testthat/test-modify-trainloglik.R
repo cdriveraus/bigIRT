@@ -22,7 +22,7 @@ test_that("training log-likelihood is the fit's marginal and parameters count on
   ## "agq"), by the same computation heldoutLogLik() makes for the held-out.
   bf <- r$base_fit
   trn <- which(as.integer(bf$prepared$trainingLogical) == 1L)
-  quad <- bigIRT:::bigIRT_modify_marginal(bf, trn)$loglik
+  quad <- bigIRT_modify_marginal(bf, trn)$loglik
   expect_equal(p$train_loglik_before[1], quad, tolerance = 1e-6)
   expect_equal(p$train_persons[1], N - length(r$holdout_persons))
   ## A DIF batch adds one coefficient per item it names (g is binary), not
@@ -38,14 +38,14 @@ test_that("a clustered gate equals the default with singleton clusters, and is C
   set.seed(5)
   a <- list(by_person = stats::setNames(rnorm(300), as.character(1:300)))
   b <- list(by_person = a$by_person + rnorm(300, .05, .3))
-  g0 <- bigIRT:::bigIRT_modify_gain(a, b)
-  g1 <- bigIRT:::bigIRT_modify_gain(a, b, clusters = stats::setNames(as.character(1:300), as.character(1:300)))
+  g0 <- bigIRT_modify_gain(a, b)
+  g1 <- bigIRT_modify_gain(a, b, clusters = stats::setNames(as.character(1:300), as.character(1:300)))
   expect_equal(g1$z, g0$z, tolerance = 1e-12)
   ## Clusters of ten, with a shared shock: the clustered z is smaller.
   cl <- stats::setNames(as.character((0:299) %/% 10), as.character(1:300))
   b2 <- list(by_person = b$by_person + rep(rnorm(30, 0, .5), each = 10))
   d <- b2$by_person - a$by_person
   u <- tapply(d - mean(d), cl, sum)
-  expect_equal(bigIRT:::bigIRT_modify_gain(a, b2, clusters = cl)$z, sum(d) / sqrt(30 / 29 * sum(u^2)), tolerance = 1e-12)
-  expect_lt(abs(bigIRT:::bigIRT_modify_gain(a, b2, clusters = cl)$z), abs(bigIRT:::bigIRT_modify_gain(a, b2)$z))
+  expect_equal(bigIRT_modify_gain(a, b2, clusters = cl)$z, sum(d) / sqrt(30 / 29 * sum(u^2)), tolerance = 1e-12)
+  expect_lt(abs(bigIRT_modify_gain(a, b2, clusters = cl)$z), abs(bigIRT_modify_gain(a, b2)$z))
 })
