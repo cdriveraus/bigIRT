@@ -1308,8 +1308,8 @@ bigIRT_laplace_transformed_betas <- function(state, sdat){
 bigIRT_laplace_person_row_terms_cpp_impl <- function(ids, y, eta, c_row, d_row,
   loadings, sigma, N, K){
   .Call(`_bigIRT_laplace_person_row_terms_cpp_impl`, as.integer(ids),
-    as.numeric(y), as.numeric(eta), as.numeric(c_row), as.numeric(d_row),
-    as.matrix(loadings), as.numeric(sigma), as.integer(N), as.integer(K))
+    bigirt_dbl(y), bigirt_dbl(eta), bigirt_dbl(c_row), bigirt_dbl(d_row),
+    as.matrix(loadings), bigirt_dbl(sigma), as.integer(N), as.integer(K))
 }
 
 ## Per-person score and log-determinant-slope terms.
@@ -1331,7 +1331,9 @@ bigIRT_laplace_person_row_terms <- function(sdat, posterior, row_effective,
   if(is.null(dim(lo))) lo <- matrix(lo, ncol = K)
   bigIRT_laplace_person_row_terms_cpp_impl(
     ids = row_context$ids,
-    y = sdat$score[row_context$rows],
+    ## (The context's own double copy: subsetting and converting the scores
+    ## here was a response-length copy on every evaluation.)
+    y = row_context$score %||% sdat$score[row_context$rows],
     eta = row_effective$eta_row,
     c_row = row_effective$c_row,
     d_row = row_effective$d_row,
@@ -1351,7 +1353,7 @@ bigIRT_laplace_row_gradient_pieces <- function(sdat, posterior, row_effective, r
   ids <- as.integer(row_context$ids)
   lo <- row_effective$loadings
   if(is.null(dim(lo))) lo <- matrix(lo, ncol = K)
-  y <- as.numeric(sdat$score[row_context$rows])
+  y <- row_context$score %||% as.numeric(sdat$score[row_context$rows])
 
   eta <- as.numeric(row_effective$eta_row)
   c_row <- as.numeric(row_effective$c_row)
@@ -1618,7 +1620,7 @@ bigIRT_laplace_ability_beta_rows_cpp_impl <- function(ids, y, eta, c_row, d_row,
     loadings, sigma, cg, x, vary_idx, fixed, N, K, sigma_adj = sigma){
   .Call(`_bigIRT_laplace_ability_beta_rows_cpp_impl`, as.integer(ids),
     as.numeric(y), as.numeric(eta), as.numeric(c_row), as.numeric(d_row),
-    loadings, as.numeric(sigma), as.numeric(sigma_adj), cg, x, as.integer(vary_idx), fixed,
+    loadings, bigirt_dbl(sigma), bigirt_dbl(sigma_adj), cg, x, as.integer(vary_idx), fixed,
     as.integer(N), as.integer(K))
 }
 

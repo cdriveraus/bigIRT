@@ -30,6 +30,7 @@ extern SEXP _bigIRT_laplace2_fg_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEX
 extern SEXP _bigIRT_map_fg_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP _bigIRT_person_covariance_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP _bigIRT_precision_sd_cpp_impl(SEXP);
+extern SEXP _bigIRT_corr_curvature_w_cpp_impl(SEXP, SEXP);
 extern SEXP _bigIRT_row_aSa_cpp_impl(SEXP, SEXP, SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
@@ -49,6 +50,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_bigIRT_map_fg_cpp_impl",                       (DL_FUNC) &_bigIRT_map_fg_cpp_impl,                       41},
     {"_bigIRT_person_covariance_cpp_impl",            (DL_FUNC) &_bigIRT_person_covariance_cpp_impl,            12},
     {"_bigIRT_precision_sd_cpp_impl",                 (DL_FUNC) &_bigIRT_precision_sd_cpp_impl,                  1},
+    {"_bigIRT_corr_curvature_w_cpp_impl",             (DL_FUNC) &_bigIRT_corr_curvature_w_cpp_impl,              2},
     {"_bigIRT_row_aSa_cpp_impl",                      (DL_FUNC) &_bigIRT_row_aSa_cpp_impl,                       5},
     {NULL, NULL, 0}
 };

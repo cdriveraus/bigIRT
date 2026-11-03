@@ -129,3 +129,18 @@ test_that("fitIRT says so when a latent correlation ends on its bound", {
   expect_true(any(grepl("latent correlation is at the bound", w)))
   expect_gt(f$abilityPrior$corr[1, 2], .99)
 })
+
+## The curvature's data term, per person W = D - D H^-1 D with D = H - P0,
+## is native (it was an R loop of solve() over persons): the same numbers as
+## the formula written out.
+test_that("the correlation curvature's per-person term matches its formula", {
+  set.seed(8); K <- 3L; N <- 40L
+  P0 <- solve(matrix(c(1, .5, .3, .5, 1, .4, .3, .4, 1), 3))
+  Hp <- array(0, c(K, K, N))
+  for(i in seq_len(N)){ X <- matrix(stats::rnorm(K * 6), 6); Hp[, , i] <- P0 + crossprod(X) }
+  Wv <- .Call(`_bigIRT_corr_curvature_w_cpp_impl`, Hp, P0)
+  ref <- t(vapply(seq_len(N), function(i){
+    H <- Hp[, , i]; D <- H - P0; W <- D - D %*% solve(H, D); as.numeric((W + t(W)) / 2)
+  }, numeric(K * K)))
+  expect_equal(Wv, ref, tolerance = 1e-12)
+})

@@ -388,12 +388,11 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
     as.numeric(Sig(pp) - Sig(pm)) / (2 * h)
   }, numeric(K * K))
   J <- matrix(J, nrow = K * K)
-  Wv <- matrix(0, N, K * K)
-  for(i in seq_len(N)){
-    H <- Hp[, , i]; D <- H - P0
-    W <- D - D %*% solve(H, D)
-    Wv[i, ] <- as.numeric((W + t(W)) / 2)
-  }
+  ## Per person, W = D - D H^-1 D, D = H - P0, symmetrised: native, since an
+  ## R loop of solve() over persons was 3.4 s of a 60,000-person
+  ## three-dimensional fit at 16 threads, on every metric build.
+  storage.mode(Hp) <- "double"
+  Wv <- .Call(`_bigIRT_corr_curvature_w_cpp_impl`, Hp, P0)
   C <- crossprod(Wv)
   ## C[(a,c),(b,d)] = sum_i W[a,c] W[b,d]; the Kronecker sum wants (a,b),(c,d).
   ix <- as.matrix(expand.grid(a = seq_len(K), b = seq_len(K), c = seq_len(K), d = seq_len(K)))

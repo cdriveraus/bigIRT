@@ -61,9 +61,10 @@ bigIRT_prior_precision_array <- function(prior_precision, Nsubs, K){
     if(!all(dim(prior_precision) == c(K, K))){
       stop("prior_precision matrix must have dimensions K x K.")
     }
-    out <- array(0, dim = c(K, K, Nsubs))
-    for(i in seq_len(Nsubs)) out[,,i] <- prior_precision
-    return(out)
+    ## (One rep(), not a loop assigning each person's slice: built on every
+    ## evaluation of a fit with an estimated correlation, the loop was 3.3 s
+    ## of a 60,000-person three-dimensional fit at 16 threads.)
+    return(array(rep(as.numeric(prior_precision), Nsubs), dim = c(K, K, Nsubs)))
   }
 
   if(is.array(prior_precision) && length(dim(prior_precision)) == 3L){

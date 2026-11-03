@@ -160,3 +160,30 @@ extern "C" SEXP _bigIRT_precision_sd_cpp_impl(SEXP precisionSEXP) {
   return out;
   END_RCPP
 }
+
+// The data term of the latent correlation's curvature
+// (bigIRT_laplace_corr_curvature in R/laplaceOptimizer.R): for each person,
+// W = D - D H^-1 D with D = H - P0, H the person's posterior precision and P0
+// the prior's, symmetrised and returned as row i of an N x K^2 matrix
+// (K x K column major). LU with partial pivoting, as R's solve() used.
+extern "C" SEXP _bigIRT_corr_curvature_w_cpp_impl(SEXP HpSEXP, SEXP P0SEXP) {
+  BEGIN_RCPP
+  Rcpp::NumericVector Hp(HpSEXP);
+  Rcpp::NumericMatrix P0r(P0SEXP);
+  Rcpp::IntegerVector dim = Hp.attr("dim");
+  if (dim.size() != 3 || dim[0] != dim[1]) Rcpp::stop("precision must be K x K x N.");
+  const int K = dim[0], N = dim[2];
+  if (P0r.nrow() != K || P0r.ncol() != K) Rcpp::stop("P0 must be K x K.");
+  MatrixXd P0(K, K), H(K, K), D(K, K), W(K, K);
+  std::copy(P0r.begin(), P0r.end(), P0.data());
+  Rcpp::NumericMatrix out(N, K * K);
+  for (int i = 0; i < N; ++i) {
+    std::copy(Hp.begin() + (R_xlen_t)i * K * K, Hp.begin() + (R_xlen_t)(i + 1) * K * K, H.data());
+    D = H - P0;
+    W = D - D * H.partialPivLu().solve(D);
+    W = (W + W.transpose()) / 2.0;
+    for (int c = 0; c < K * K; ++c) out(i, c) = W.data()[c];
+  }
+  return out;
+  END_RCPP
+}

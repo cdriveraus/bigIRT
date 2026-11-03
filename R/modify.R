@@ -17,9 +17,7 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
   if(is.null(rule)) rule <- bigIRT_score_rule(fit, st$K, nodes)
   G <- max(0L, as.integer(set_of_item))
   if(G < 1L) return(matrix(0, st$N, 0))
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(
-    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision, rule = rule,
-    vc_group = as.integer(set_of_item)[st$rc$items], vc_n = G)))
+  aq <- bigIRT_score_agq(st, rule, vc_group = as.integer(set_of_item)[st$rc$items], vc_n = G)
   aq$vc_scores
 }
 
@@ -88,8 +86,7 @@ bigIRT_modify_marginal <- function(fit, rows, cores = 1L, nodes = NULL){
   ho <- rows
   st <- bigIRT_score_setup(fit, cores = cores, rows = ho)
   rule <- bigIRT_score_rule(fit, st$K, nodes)
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(
-    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision, rule = rule)))
+  aq <- bigIRT_score_agq(st, rule)
   ids <- sort(unique(st$rc$ids))
   K <- st$K; P0a <- st$prior_prec
   P0_at <- function(i) if(length(dim(P0a)) == 3L) matrix(P0a[, , i], K, K) else matrix(P0a, K, K)
@@ -272,9 +269,8 @@ bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L, repea
   sdat <- st$sdat; K <- st$K
   slots <- bigIRT_score_free_slots(sdat)
   rule <- bigIRT_score_rule(fit, K, nodes)
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
-    precision = st$posterior$precision, rule = rule, row_out = 1L, slot_out = as.integer(slots),
-    row_hold = if(any(st$hold == 1L)) st$hold else integer(0), shape_out = 1L)))
+  aq <- bigIRT_score_agq(st, rule, row_out = 1L, slot_out = as.integer(slots),
+    row_hold = if(any(st$hold == 1L)) st$hold else integer(0), shape_out = 1L)
   rc <- st$rc
   ns <- length(slots)
   sm <- aq$row_scores; sh <- aq$shape
@@ -627,8 +623,7 @@ bigIRT_modify_mv <- function(st, rule, V, scl, rowmask = NULL){
   ## A row with weight zero contributes nothing, and neither does any row of
   ## a person whose rows all have weight zero: M from those persons only.
   if(!is.null(rowmask)) Vr <- Vr * rowmask
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
-    precision = st$posterior$precision, rule = rule, mv_v = Vr)))
+  aq <- bigIRT_score_agq(st, rule, mv_v = Vr)
   out <- matrix(0, nrow(V), ncol(V))
   sm <- rowsum(aq$mv, st$rc$items, reorder = TRUE)
   out[as.integer(rownames(sm)), ] <- sm
