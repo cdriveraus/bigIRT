@@ -250,17 +250,12 @@ struct AgqWorker : public RcppParallel::Worker {
     blk.assign(o.blk.size(), 0.0);
   }
 
-  inline double beta_term(int obs, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double out = 0.0;
-    for (int j = 0; j < pred.nc; ++j) out += pred(obs, j) * beta(brow - 1, j);
-    return out;
+  inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
+    return bigirt_beta_term(pred, beta, o, brow);
   }
   inline void beta_grad(std::vector<double>& g, const BigIRTView<double>& pred, const BigIRTView<double>& beta,
-                        int obs, int brow, double v) {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return;
-    for (int j = 0; j < pred.nc; ++j)
-      g[static_cast<std::size_t>(brow - 1 + beta.nr * j)] += v * pred(obs, j);
+                        int o, int brow, double v) {
+    bigirt_beta_grad(g, beta.nr, pred, o, brow, v);
   }
 
   void operator()(std::size_t begin, std::size_t end) {

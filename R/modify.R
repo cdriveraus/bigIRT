@@ -265,8 +265,8 @@ bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L, repea
     f <- match(j, first)
     eta0 <- anorm[f] * tg - re$b_row[f]
     cc <- re$c_row[f]; dd <- re$d_row[f]
-    P0 <- cc + (dd - cc) * stats::plogis(eta0)
-    P1 <- cc + (dd - cc) * stats::plogis(eta0 + gam[1] * (tg^2 - 1) + gam[2] * (tg^3 - 3 * tg))
+    P0 <- bigIRT_icc(eta0, cc, dd)
+    P1 <- bigIRT_icc(eta0 + gam[1] * (tg^2 - 1) + gam[2] * (tg^3 - 3 * tg), cc, dd)
     out[[ix]] <- data.table::data.table(item = item_labels[j], n = length(u), LM = LM, df = pv$rank,
       p = stats::pchisq(LM, pv$rank, lower.tail = FALSE), gamma2 = gam[1], gamma3 = gam[2],
       dP = max(abs(P1 - P0)))
@@ -301,15 +301,14 @@ bigIRT_modify_build <- function(dat, spec, base){
   it <- as.character(d[[base$item]])
   pp <- spec$personPreds
   for(a in spec$abil){
-    B <- bigIRT_modify_basis(d[[a$covariate]], a$kind, d[[base$id]])
+    B <- bigIRT_modify_basis(d[[a$covariate]], a$kind)
     nm <- paste0(".abil_", make.names(a$covariate), "_", seq_len(ncol(B)))
     for(k in seq_len(ncol(B))) data.table::set(d, j = nm[k], value = B[, k])
     pp <- c(pp, nm)
   }
   for(v in spec$impact){
     z <- d[[v]]
-    B <- bigIRT_modify_basis(z, if(is.character(z) || is.factor(z) || is.logical(z) ||
-      length(unique(stats::na.omit(z))) <= 4L) "factor" else "linear", NULL)
+    B <- bigIRT_modify_basis(z, if(bigIRT_is_categorical(z)) "factor" else "linear")
     keep <- bigIRT_modify_unspanned(d, pp, B)
     nm <- paste0(".imp_", make.names(v), "_", seq_len(ncol(B)))
     for(k in keep) data.table::set(d, j = nm[k], value = B[, k])
@@ -317,7 +316,7 @@ bigIRT_modify_build <- function(dat, spec, base){
   }
   Bp <- character(); Ap <- character()
   for(t in bigIRT_modify_merge_dif(spec$dif)){
-    B <- bigIRT_modify_basis(d[[t$covariate]], t$kind, NULL)
+    B <- bigIRT_modify_basis(d[[t$covariate]], t$kind)
     mask <- it %in% t$items
     nm <- paste0(".dif_", t$parameter, "_", make.names(t$covariate), "_", seq_len(ncol(B)))
     for(k in seq_len(ncol(B))) data.table::set(d, j = nm[k], value = B[, k] * mask)
@@ -466,19 +465,20 @@ bigIRT_modify_unspanned <- function(d, pp, B, max_rows = 2e5L, tol = 1e-7){
   keep
 }
 
-## A covariate's basis: indicators for a factor or few values, else a centred
-## natural spline (3 df) for ability terms or the centred value for DIF terms
-## (kind "linear"). With `id`, person-level: the basis of each person's value.
-bigIRT_modify_basis <- function(z, kind, id = NULL){
-  if(kind == "factor"){
-    f <- factor(z)
-    B <- vapply(levels(f)[-1L], function(l) as.numeric(f == l), numeric(length(f)))
-    return(matrix(B, nrow = length(f)))
+## A covariate's basis over the response rows (R/basis.R): indicators for a
+## factor or few values (0 columns with a single level), else a natural
+## spline (3 df) for ability terms or the value for DIF terms (kind
+## "linear"), centred over the rows. (A documented `id` argument, "the basis
+## of each person's value", was never read; a person-level covariate's rows
+## all carry its value, so the basis is that, weighted by responses.)
+bigIRT_modify_basis <- function(z, kind){
+  if(kind == "factor")
+    return(unname(bigIRT_covariate_basis(z, "factor")) %||% matrix(0, length(z), 0L))
+  if(kind == "linear"){
+    z <- as.numeric(z)
+    return(matrix(z - mean(z, na.rm = TRUE), ncol = 1L))
   }
-  z <- as.numeric(z)
-  if(kind == "linear") return(matrix(z - mean(z, na.rm = TRUE), ncol = 1L))
-  B <- splines::ns(z, df = 3)
-  B <- matrix(as.numeric(B), nrow = length(z))
+  B <- unname(bigIRT_covariate_basis(z, "spline", df = 3L)); attr(B, "at") <- NULL
   sweep(B, 2, colMeans(B))
 }
 
@@ -629,7 +629,7 @@ bigIRT_modify_simulate <- function(st){
   Lc <- chol(solve(P0))
   th <- st$args$prior_mean + matrix(stats::rnorm(N * K), N, K) %*% Lc
   re <- bigIRT_laplace_row_effective(st$state, st$sdat, thetaBase = th, rows = st$rc$rows, context = st$rc)
-  p <- re$c_row + (re$d_row - re$c_row) * stats::plogis(re$eta_row)
+  p <- bigIRT_icc(re$eta_row, re$c_row, re$d_row)
   as.integer(stats::runif(length(p)) < p)
 }
 
@@ -743,8 +743,7 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   pv <- function(v){
     x <- dat[, list(z = get(v)[1]), by = c(idn)]
     out <- data.frame(id = as.character(x[[idn]])); names(out) <- sc$id_name
-    out[[v]] <- if(is.character(x$z) || is.factor(x$z) || is.logical(x$z) ||
-      length(unique(stats::na.omit(x$z))) <= 4L) factor(x$z) else x$z
+    out[[v]] <- if(bigIRT_is_categorical(x$z)) factor(x$z) else x$z
     out
   }
   fdr <- function(x, col = "p") if(!is.null(x) && nrow(x)) x[, p_fdr := stats::p.adjust(get(col), "BH")] else x
@@ -774,13 +773,10 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   dl <- list()
   for(v in difCovariates) for(par in dif){
     ## A response covariate with few values is a factor, as a person
-    ## covariate is (pv): read as continuous, a 0/1 indicator that is rarely
-    ## 1 got an effect contrast of zero (on Mindsteps, repeated attempts: 434
-    ## items significant, none passing the effect floor).
+    ## covariate is (pv; bigIRT_is_categorical).
     cv <- if(v %in% personCovariates) pv(v) else {
       z <- dat[[v]]
-      o <- data.frame(z = if(is.character(z) || is.factor(z) || is.logical(z) ||
-        length(unique(stats::na.omit(z))) <= 4L) factor(z) else z)
+      o <- data.frame(z = if(bigIRT_is_categorical(z)) factor(z) else z)
       names(o) <- v; o
     }
     r <- screen(scoreTest(fit, cv, parameters = par, purify = purify, effects = TRUE, cores = cores,

@@ -109,9 +109,7 @@ struct L2Data {
   int K = 1, P = 0;
   double kappa = 0;     // curvature floor, as a share of the Fisher information (off)
   double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double s = 0; for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
-    return s;
+    return bigirt_beta_term(pred, beta, o, brow);
   }
 };
 
@@ -246,8 +244,7 @@ struct L2Worker : public RcppParallel::Worker {
       {
         Eigen::SelfAdjointEigenSolver<MatrixXd> es(Dw);
         if (es.eigenvalues().minCoeff() < 0) {
-          VectorXd lam = es.eigenvalues().cwiseMax(0.0);
-          Dw = es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+          Dw = bigirt_psd_from_eigen(es);
           clipped = true; ++skipped;
         }
       }
@@ -258,8 +255,7 @@ struct L2Worker : public RcppParallel::Worker {
       MatrixXd St = S;
       {
         Eigen::SelfAdjointEigenSolver<MatrixXd> es(Dt);
-        if (es.eigenvalues().minCoeff() < 0)
-          Dt = es.eigenvectors() * es.eigenvalues().cwiseMax(0.0).asDiagonal() * es.eigenvectors().transpose();
+        if (es.eigenvalues().minCoeff() < 0) Dt = bigirt_psd_from_eigen(es);
         Eigen::LLT<MatrixXd> lt(P0a + Dt);
         if (lt.info() == Eigen::Success) St = lt.solve(MatrixXd::Identity(d, d));
       }

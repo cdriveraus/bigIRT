@@ -290,12 +290,11 @@ inline MatrixXd bigirt_psd_clip(const MatrixXd& W) {
     bigirt_laplace_clip_full.fetch_add(1);
     return MatrixXd::Zero(W.rows(), W.cols());
   }
-  VectorXd lam = es.eigenvalues();
   int nclipped = 0;
-  for (int i = 0; i < lam.size(); ++i) if (lam(i) < 0.0) { lam(i) = 0.0; ++nclipped; }
-  if (nclipped == lam.size()) bigirt_laplace_clip_full.fetch_add(1);
+  MatrixXd out = bigirt_psd_from_eigen(es, &nclipped);
+  if (nclipped == static_cast<int>(W.rows())) bigirt_laplace_clip_full.fetch_add(1);
   else if (nclipped > 0) bigirt_laplace_clip_partial.fetch_add(1);
-  return es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+  return out;
 }
 
 // The guard above, over the FREE abilities only. `like` is the data's
@@ -1057,20 +1056,14 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
     const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
-    if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
-    const int brow = beta_row - 1;
-    double out = 0.0;
-    for (int j = 0; j < pred.ncol(); ++j) out += pred(row_idx, j) * beta(brow, j);
-    return out;
+    return bigirt_beta_term(pred, beta, row_idx, beta_row);
   }
 
+  // `p` is pred's column count at every call.
   inline void add_beta_grad(std::vector<double>& grad_beta, const int nrow_beta, const int p,
     const BigIRTOwnedMatrix<double>& pred, const int row_idx, const int beta_row, const double value) {
-    if (beta_row <= 0 || p == 0 || nrow_beta <= 0) return;
-    const int brow = beta_row - 1;
-    for (int j = 0; j < p; ++j) {
-      grad_beta[static_cast<std::size_t>(brow + nrow_beta * j)] += value * pred(row_idx, j);
-    }
+    if (p == 0) return;
+    bigirt_beta_grad(grad_beta, nrow_beta, pred, row_idx, beta_row, value);
   }
 
   void operator()(std::size_t begin, std::size_t end) {
@@ -1198,17 +1191,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
       double chol_jitter = jitter;
       bool success = false;
-      for (int attempt = 0; attempt < max_attempts; ++attempt) {
-        try_prec = Q;
-        try_prec.diagonal().array() += chol_jitter;
-        llt.compute(try_prec);
-        if (llt.info() == Eigen::Success) {
-          Q = try_prec;
-          success = true;
-          break;
-        }
-        chol_jitter *= 10.0;
-      }
+      success = bigirt_jittered_llt(Q, try_prec, llt, jitter, max_attempts, chol_jitter);
       if (!success) { failure_code = 1; return; }
 
       Sigma = llt.solve(eye);
@@ -1738,11 +1721,7 @@ static SEXP bigirt_person_step_block(
 
     inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
       const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
-      if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
-      const int brow = beta_row - 1;
-      double out = 0.0;
-      for (int j = 0; j < pred.ncol(); ++j) out += pred(row_idx, j) * beta(brow, j);
-      return out;
+      return bigirt_beta_term(pred, beta, row_idx, beta_row);
     }
 
     void operator()(std::size_t begin, std::size_t end) {
@@ -1939,17 +1918,7 @@ static SEXP bigirt_person_step_block(
 
           double chol_jitter = jitter;
           bool success = false;
-          for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            try_prec = sub_prec;
-            try_prec.diagonal().array() += chol_jitter;
-            llt.compute(try_prec);
-            if (llt.info() == Eigen::Success) {
-              sub_prec = try_prec;
-              success = true;
-              break;
-            }
-            chol_jitter *= 10.0;
-          }
+          success = bigirt_jittered_llt(sub_prec, try_prec, llt, jitter, max_attempts, chol_jitter);
           // Rcpp::stop here would longjmp out of a worker thread, which is
           // undefined behaviour. Record it instead, as the serial kernel does.
           if (!success) { subj_status = 4; break; }
@@ -2017,17 +1986,7 @@ static SEXP bigirt_person_step_block(
 
         double chol_jitter = jitter;
         bool success = false;
-        for (int attempt = 0; attempt < max_attempts; ++attempt) {
-          try_prec = prec;
-          try_prec.diagonal().array() += chol_jitter;
-          llt_full.compute(try_prec);
-          if (llt_full.info() == Eigen::Success) {
-            prec = try_prec;
-            success = true;
-            break;
-          }
-          chol_jitter *= 10.0;
-        }
+        success = bigirt_jittered_llt(prec, try_prec, llt_full, jitter, max_attempts, chol_jitter);
         const bool observed_success = success;
         if (!success) {
           // As in the serial kernel: retry with the Fisher curvature before
@@ -2044,17 +2003,7 @@ static SEXP bigirt_person_step_block(
             }
           }
           chol_jitter = jitter;
-          for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            try_prec = prec;
-            try_prec.diagonal().array() += chol_jitter;
-            llt_full.compute(try_prec);
-            if (llt_full.info() == Eigen::Success) {
-              prec = try_prec;
-              success = true;
-              break;
-            }
-            chol_jitter *= 10.0;
-          }
+          success = bigirt_jittered_llt(prec, try_prec, llt_full, jitter, max_attempts, chol_jitter);
         }
         // Rcpp::stop here would longjmp out of a worker thread, which is
         // undefined behaviour (see the comment above the sub-block guard in

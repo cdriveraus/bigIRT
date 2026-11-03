@@ -356,7 +356,7 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
     cc <- if("C" %in% names(ip)) ip$C[j] else 0
     dd <- if("D" %in% names(ip)) ip$D[j] else 1
     if(!is.finite(cc)) cc <- 0; if(!is.finite(dd)) dd <- 1
-    curve_p <- cc + (dd - cc) * inv_logit(a * theta - b)
+    curve_p <- bigIRT_icc(a * theta - b, cc, dd)
     plot(theta, curve_p, type = "l", lwd = 2, ylim = c(0, 1),
       xlab = expression(theta), ylab = "P(correct)",
       main = sprintf("Item %s", if("Item" %in% names(ip)) ip$Item[j] else j))

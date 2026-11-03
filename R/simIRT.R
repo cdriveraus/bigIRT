@@ -479,7 +479,7 @@ bigIRT_sim_selfcheck <- function(out, intercept, tol = 1e-7, nmax = 5000L){
   } else if(isTRUE(intercept) && K > 1L){
     return(invisible(TRUE))   # cannot reconstruct eta from what was returned
   } else if(isTRUE(intercept)) d$A * d$Ability - d$B else d$A * (d$Ability - d$B)
-  p <- d$C + (d$D - d$C) * stats::plogis(eta)
+  p <- bigIRT_icc(eta, d$C, d$D)
   bad <- max(abs(d$p - p), na.rm = TRUE)
   if(!is.finite(bad) || bad > tol)
     warning(sprintf(paste0("simIRT internal check: the returned columns do not ",

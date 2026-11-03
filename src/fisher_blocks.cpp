@@ -64,10 +64,7 @@ struct FbData {
   int K = 1, P = 0;
 
   inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double s = 0.0;
-    for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
-    return s;
+    return bigirt_beta_term(pred, beta, o, brow);
   }
   inline void push(FbRow& row, const BigIRTView<int>& lay, int ix0, double val) const {
     if (ix0 < 0 || ix0 >= lay.size()) return;

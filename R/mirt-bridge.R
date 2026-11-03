@@ -168,7 +168,7 @@ checkMirtBridge <- function(fit, mirt_fit = NULL, theta = seq(-3, 3, 0.5),
     Th[, k] <- theta
     pm <- mirt::probtrace(mirt::extract.item(mirt_fit, j), Th)[, 2]
     eta <- as.numeric(Th %*% A[j, ]) - b[j]
-    pb <- cc[j] + (dd[j] - cc[j]) * inv_logit(eta)
+    pb <- bigIRT_icc(eta, cc[j], dd[j])
     dmax <- max(abs(pm - pb))
     if(dmax > worst){ worst <- dmax; worst_item <- j }
   }

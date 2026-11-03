@@ -98,20 +98,9 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
   for (int s = 0; s < Nsubs; ++s) {
     MatrixXd Q = precision_store[s];
     Eigen::LLT<MatrixXd> llt;
+    MatrixXd Q_try;
     double chol_jitter = jitter;
-    bool success = false;
-
-    for (int attempt = 0; attempt < max_attempts; ++attempt) {
-      MatrixXd Q_try = Q;
-      Q_try.diagonal().array() += chol_jitter;
-      llt.compute(Q_try);
-      if (llt.info() == Eigen::Success) {
-        Q = Q_try;
-        success = true;
-        break;
-      }
-      chol_jitter *= 10.0;
-    }
+    const bool success = bigirt_jittered_llt(Q, Q_try, llt, jitter, max_attempts, chol_jitter);
 
     if (!success) {
       Rcpp::stop("Cholesky failed while building person covariance matrices.");

@@ -23,6 +23,12 @@ afunc <- function(x){
 }
 afunci <- function(x) x + log(-expm1(-x))
 
+## The item curve, P(correct) = c + (d - c) logistic(eta), with eta = a'theta - b
+## and b the intercept fitIRT reports. It was written out by hand at each site
+## that needed it; testInformation() and wleGradComplete() still form the
+## logistic themselves, because they need it again for the derivatives.
+bigIRT_icc <- function(eta, c = 0, d = 1) c + (d - c) * stats::plogis(eta)
+
 cfunc <- function(x) inv_logit(x)*.5
 cfunci <- function(x) logit(x*2)
 dfunc <- function(x) inv_logit(x)*.5+.5

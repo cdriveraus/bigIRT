@@ -124,29 +124,19 @@ bigIRT_score_nuis_map <- function(map, K, P){
   Tn
 }
 
-## Basis for a covariate over the units: linear, natural spline (knots fixed
-## from all units, so every item shares one basis), or treatment dummies.
+## Basis for a covariate over the units (R/basis.R): treatment indicators, the
+## centred value, or a natural spline (knots fixed from all units, so every
+## item shares one basis). `at` evaluates it at given covariate values, for
+## effect contrasts.
 bigIRT_score_basis <- function(z, form, df){
-  if(form == "factor"){
-    f <- droplevels(as.factor(z))
-    if(nlevels(f) < 2L) return(NULL)
-    X <- stats::model.matrix(~ f)[, -1L, drop = FALSE]
-    colnames(X) <- levels(f)[-1L]
-    return(X)
-  }
-  z <- as.numeric(z)
-  ## `at` evaluates the basis at given covariate values, for effect contrasts.
+  if(form == "factor") return(bigIRT_covariate_basis(z, "factor"))
   if(form == "linear"){
-    mz <- mean(z)
-    X <- matrix(z - mz, ncol = 1L); colnames(X) <- "linear"
+    z <- as.numeric(z); mz <- mean(z)
+    X <- bigIRT_covariate_basis(z, "linear") - mz
     attr(X, "at") <- function(q) matrix(q - mz, ncol = 1L)
     return(X)
   }
-  nsb <- splines::ns(z, df = df)
-  X <- matrix(as.numeric(nsb), nrow = length(z))
-  colnames(X) <- paste0("ns", seq_len(ncol(X)))
-  attr(X, "at") <- function(q) matrix(stats::predict(nsb, q), nrow = length(q))
-  X
+  bigIRT_covariate_basis(z, "spline", df)
 }
 
 ## The covariates as one value per unit (response row or person).
@@ -388,7 +378,9 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #'   `"Ability"`.
 #' @param form `"linear"`, `"spline"` (natural cubic spline with `df` degrees
 #'   of freedom), `"factor"`, or `"fluctuation"`. Default: `"factor"` for a
-#'   factor, character or logical covariate, `"linear"` otherwise.
+#'   factor, character or logical covariate or a numeric one with at most
+#'   four distinct values, as model building treats them; `"linear"`
+#'   otherwise.
 #' @param by `"item"` for one test per item, `"all"` for one coefficient
 #'   shared by every item, or a vector naming a group for each item (in the
 #'   order of `fit$itemPars`) for coefficients shared within groups.
@@ -522,7 +514,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
   for(v in names(cv$values)){
     zall <- cv$values[[v]]
     f_v <- form
-    if(f_v == "auto") f_v <- if(is.factor(zall) || is.character(zall) || is.logical(zall)) "factor" else "linear"
+    if(f_v == "auto") f_v <- if(bigIRT_is_categorical(zall)) "factor" else "linear"
     if(ability){
       out <- bigIRT_score_test_ability(sc, zall, cv$level, f_v, df, dims, ngrid, trim, nsim)
     } else {
@@ -769,18 +761,14 @@ bigIRT_score_in_span <- function(B, sc, tol = 1e-8){
 }
 
 bigIRT_score_adjust_basis <- function(zall, level, sc, df, v){
-  fac <- is.factor(zall) || is.character(zall) || is.logical(zall) ||
-    length(unique(stats::na.omit(zall))) <= df + 1L
-  if(fac){
-    f <- factor(zall)
-    if(nlevels(f) < 2L) return(NULL)
-    B <- vapply(levels(f)[-1L], function(l) as.numeric(f == l), numeric(length(f)))
-    B <- matrix(B, nrow = length(f))
+  ## Indicators where a spline with `df` degrees of freedom has too few
+  ## values to work with (at the default df, the package's usual rule).
+  if(bigIRT_is_categorical(zall, few = df + 1L)){
+    B <- bigIRT_covariate_basis(zall, "factor")
+    if(is.null(B)) return(NULL)
   } else {
-    z <- as.numeric(zall); ok <- !is.na(z)
-    if(sum(ok) < 3L) return(NULL)
-    B <- matrix(NA_real_, length(z), df)
-    B[ok, ] <- matrix(as.numeric(splines::ns(z[ok], df = df)), nrow = sum(ok))
+    if(sum(!is.na(zall)) < 3L) return(NULL)
+    B <- bigIRT_covariate_basis(zall, "spline", df)
   }
   idx <- if(identical(level, "person")) sc$rows$person else sc$rows$row
   B <- B[idx, , drop = FALSE]
@@ -798,7 +786,7 @@ bigIRT_score_adjust_basis <- function(zall, level, sc, df, v){
 ## absent from the ability model: its impact would be read as DIF.
 bigIRT_score_impact_check <- function(sc, z, v){
   ok <- !is.na(z)
-  form <- if(is.factor(z) || is.character(z) || is.logical(z)) "factor" else "linear"
+  form <- if(bigIRT_is_categorical(z)) "factor" else "linear"
   a <- tryCatch(bigIRT_score_test_ability(sc, z, "person", form, 3L, NULL, 50L, .1, 0L),
     error = function(e) NULL)
   if(is.null(a) || !nrow(a$tests)) return(invisible(NULL))

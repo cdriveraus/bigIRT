@@ -187,16 +187,12 @@ struct MapWorker : public RcppParallel::Worker {
     return ref > 0 ? (beta.nr == 1 ? 1 : ref) : 0;
   }
   inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double out = 0.0;
-    for (int j = 0; j < pred.nc; ++j) out += pred(o, j) * beta(brow - 1, j);
-    return out;
+    return bigirt_beta_term(pred, beta, o, brow);
   }
   inline void beta_grad(std::vector<double>& g, const BigIRTView<double>& pred, const BigIRTView<double>& beta,
                         int o, int brow, double v) {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0 || v == 0.0) return;
-    for (int j = 0; j < pred.nc; ++j)
-      g[static_cast<std::size_t>(brow - 1 + beta.nr * j)] += v * pred(o, j);
+    if (v == 0.0) return;
+    bigirt_beta_grad(g, beta.nr, pred, o, brow, v);
   }
 
   void operator()(std::size_t begin, std::size_t end) {
@@ -332,15 +328,9 @@ struct MapWorker : public RcppParallel::Worker {
         MatrixXd Hs(d, d);
         for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) Hs(r, c) = Hf(act[r], act[c]);
         Eigen::LLT<MatrixXd> llt;
+        MatrixXd Ht;
         double ridge = jitter;
-        bool ok = false;
-        for (int attempt = 0; attempt < max_attempts && !ok; ++attempt) {
-          MatrixXd Ht = Hs;
-          Ht.diagonal().array() += ridge;
-          llt.compute(Ht);
-          ok = llt.info() == Eigen::Success;
-          ridge *= 10.0;
-        }
+        const bool ok = bigirt_jittered_llt(Hs, Ht, llt, jitter, max_attempts, ridge);
         if (!ok) { st = 4; break; }
         const VectorXd step = llt.solve(gsub);
         double damp = 1.0;
@@ -382,8 +372,7 @@ struct MapWorker : public RcppParallel::Worker {
           Eigen::LDLT<MatrixXd> ldl(sub);
           if (ldl.info() != Eigen::Success || ldl.vectorD().minCoeff() < 0.0) {
             Eigen::SelfAdjointEigenSolver<MatrixXd> es(sub);
-            const VectorXd lam = es.eigenvalues().cwiseMax(0.0);
-            sub = es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+            sub = bigirt_psd_from_eigen(es);
             for (int r = 0; r < d; ++r) for (int c = 0; c < d; ++c) like(act[r], act[c]) = sub(r, c);
           }
         }
@@ -392,15 +381,9 @@ struct MapWorker : public RcppParallel::Worker {
           prec.row(k).setZero(); prec.col(k).setZero(); prec(k, k) = 1.0 / jitter;
         }
         Eigen::LLT<MatrixXd> llt;
+        MatrixXd Pt;
         double ridge = jitter;
-        bool ok = false;
-        for (int attempt = 0; attempt < max_attempts && !ok; ++attempt) {
-          MatrixXd Pt = prec;
-          Pt.diagonal().array() += ridge;
-          llt.compute(Pt);
-          if (llt.info() == Eigen::Success) { prec = Pt; ok = true; }
-          ridge *= 10.0;
-        }
+        const bool ok = bigirt_jittered_llt(prec, Pt, llt, jitter, max_attempts, ridge);
         if (!ok) { prec = MatrixXd::Identity(K, K) / jitter; llt.compute(prec); status[subj] = 5; }
         const MatrixXd L = llt.matrixL();
         double ld = 0.0;

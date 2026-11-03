@@ -1688,7 +1688,7 @@ bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL, row_c
     eta_row = effective$eta_row, row_loadings = effective$loadings,
     row_ability = effective$row_ability
   )
-  materialized$pcorrect <- effective$c_row + (effective$d_row - effective$c_row) * stats::plogis(effective$eta_row)
+  materialized$pcorrect <- bigIRT_icc(effective$eta_row, effective$c_row, effective$d_row)
   ## The probability of the response given: ifelse() without its
   ## response-length bookkeeping (scores are 0/1 here, never NA).
   materialized$p <- 1 - materialized$pcorrect
