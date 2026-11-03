@@ -602,7 +602,7 @@ extern "C" SEXP _bigIRT_map_fg_cpp_impl(
     SEXP prior_meanSEXP, SEXP prior_precisionSEXP, SEXP free_maskSEXP,
     SEXP jitterSEXP, SEXP max_attemptsSEXP, SEXP max_iterSEXP, SEXP tolSEXP,
     SEXP keep_covarianceSEXP, SEXP grain_sizeSEXP, SEXP want_row_effectiveSEXP,
-    SEXP block_itemsSEXP) {
+    SEXP block_itemsSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
   using Clock = std::chrono::steady_clock;
   const auto t0 = Clock::now();
@@ -620,7 +620,7 @@ extern "C" SEXP _bigIRT_map_fg_cpp_impl(
   const std::size_t grain = static_cast<std::size_t>(std::max(1, Rcpp::as<int>(grain_sizeSEXP)));
 
   BigIRTObsIndex ix;
-  if (!ix.build(id, Nobs, Nsubs)) Rcpp::stop("MAP: id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(ix, id, Nobs, Nsubs, person_row_orderSEXP, person_row_startSEXP, "MAP");
 
   const int P = Rf_ncols(person_predSEXP);
   MapWorker w(ix, K, P, jitter, tol, max_attempts, max_iter, keep_covariance);

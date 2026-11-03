@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <memory>
 #include <vector>
+#include "bigirt_obsindex.h"
 
 inline double bigirt_inv_logit(const double x) {
   if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
@@ -102,6 +103,24 @@ inline BigIRTView<int> bigirt_view_i(SEXP x) {
     o.p = o.own->data();
   }
   return o;
+}
+
+// The person index a kernel loops over: borrowed from the row context when
+// the caller passes it (person_row_order, person_row_start; see
+// bigirt_obsindex.h), built here otherwise -- for callers that subset the
+// rows, such as the score contributions, and for direct calls.
+template <typename IdVec>
+inline void bigirt_obs_index(BigIRTObsIndex& ix, const IdVec& id, const int Nobs, const int N,
+                             SEXP orderSEXP, SEXP startSEXP, const char* who) {
+  if (!Rf_isNull(orderSEXP) && Rf_xlength(orderSEXP) > 0) {
+    if (TYPEOF(orderSEXP) != INTSXP || Rf_isNull(startSEXP) || TYPEOF(startSEXP) != INTSXP)
+      Rcpp::stop("%s: the person index must be two integer vectors.", who);
+    if (!ix.borrow(id, Nobs, N, INTEGER(orderSEXP), static_cast<std::size_t>(Rf_xlength(orderSEXP)),
+                   INTEGER(startSEXP), static_cast<std::size_t>(Rf_xlength(startSEXP))))
+      Rcpp::stop("%s: the person index passed does not match these responses.", who);
+    return;
+  }
+  if (!ix.build(id, Nobs, N)) Rcpp::stop("%s: id must be coded from 1 to Nsubs.", who);
 }
 
 #endif

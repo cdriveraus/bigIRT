@@ -25,7 +25,8 @@ bigIRT_map_fg_cpp_impl <- function(id, score, theta_init, person_pred,
   D_ref, D_fixed_value, D_pred, Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta,
   logitCpars, logitCbeta, logitDpars, logitDbeta, prior_mean, prior_precision,
   free_mask, jitter, max_attempts, max_iter, tol, keep_covariance = FALSE,
-  grain_size = 64L, want_row_effective = FALSE, block_items = integer(0)){
+  grain_size = 64L, want_row_effective = FALSE, block_items = integer(0),
+  person_row_order = integer(0), person_row_start = integer(0)){
   nr <- length(id); K <- ncol(theta_init)
   .Call(`_bigIRT_map_fg_cpp_impl`,
     as.integer(id), as.integer(score), as.matrix(theta_init), as.matrix(person_pred),
@@ -41,7 +42,10 @@ bigIRT_map_fg_cpp_impl <- function(id, score, theta_init, person_pred,
     bigirt_int_matrix(free_mask, nrow(theta_init), K),
     as.numeric(jitter), as.integer(max_attempts), as.integer(max_iter), as.numeric(tol),
     as.logical(keep_covariance)[1], as.integer(grain_size), as.logical(want_row_effective)[1],
-    as.integer(block_items))
+    as.integer(block_items),
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start))
 }
 
 ## One evaluation of the joint-MAP objective at `par`, in the optimiser's
@@ -83,7 +87,9 @@ bigIRT_map_objective <- function(par, state, sdat, prior_precision,
     ## The polish and the certificate ask for covariances, and both would
     ## otherwise rebuild these rows in R.
     want_row_effective = keep_covariance,
-    block_items = if(isTRUE(context$map_blocks)) rc$items else integer(0))
+    block_items = if(isTRUE(context$map_blocks)) rc$items else integer(0),
+    person_row_order = rc$person_row_order %||% integer(0),
+    person_row_start = rc$person_row_start %||% integer(0))
   ig <- fg$item_fg
   ## The item prior covers the item parameters, their means and every
   ## covariate coefficient (ability ones included).

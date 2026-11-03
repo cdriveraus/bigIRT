@@ -41,6 +41,10 @@ bigIRT_laplace_row_terms_debug <- function(y, eta, c, d = 1)
 ## 200 MB of copying per evaluation, single-threaded, in front of the parallel
 ## kernel -- which is why the parallel share looked poor while .Call itself was
 ## a steady two thirds of the profile.
+## The same for a double array: as.numeric() drops the dims and so copies a
+## K x K x N precision array on every call, where the kernels take it as is.
+bigirt_dbl <- function(x) if(is.double(x)) x else as.numeric(x)
+
 bigirt_int_matrix <- function(x, nr, nc){
   if(is.integer(x) && is.matrix(x) && nrow(x) == nr && ncol(x) == nc) return(x)
   matrix(as.integer(x), nrow = nr, ncol = nc)
@@ -91,7 +95,8 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
   jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L,
-  want_row_effective = FALSE){
+  want_row_effective = FALSE,
+  person_row_order = integer(0), person_row_start = integer(0)){
   .Call(
     `_bigIRT_laplace_direct_block_fg_cpp_impl`,
     as.integer(id),
@@ -131,7 +136,10 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
     as.numeric(tol),
     as.logical(keep_covariance),
     as.integer(grain_size),
-    as.logical(want_row_effective)[1]
+    as.logical(want_row_effective)[1],
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start)
   )
 }
 
@@ -765,7 +773,8 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
   D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
-  jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L){
+  jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L,
+  person_row_order = integer(0), person_row_start = integer(0)){
   .Call(
     `_bigIRT_laplace_person_step_block_cpp_impl`,
     as.integer(id),
@@ -804,7 +813,10 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
     as.integer(max_iter),
     as.numeric(tol),
     as.logical(keep_covariance),
-    as.integer(grain_size)
+    as.integer(grain_size),
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start)
   )
 }
 
@@ -901,7 +913,9 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
     logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
     prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
-    free_mask = 1L - sdat$fixedAbilityLogical)
+    free_mask = 1L - sdat$fixedAbilityLogical,
+    person_row_order = row_context$person_row_order %||% integer(0),
+    person_row_start = row_context$person_row_start %||% integer(0))
   setup_sec <- wall_time_sec() - t_setup0
   t_kernel0 <- wall_time_sec()
   ## Whether the adjoint gradient path runs decides whether the kernel should

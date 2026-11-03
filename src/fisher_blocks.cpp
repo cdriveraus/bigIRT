@@ -325,7 +325,7 @@ static SEXP fb_impl(const bool dense,
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
   Rcpp::IntegerVector item_par(item_parSEXP);
@@ -359,7 +359,7 @@ static SEXP fb_impl(const bool dense,
   for (int k = 0; k < lay_amean.size(); ++k) amean.push_back(lay_amean[k] - 1);
 
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, N)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, N, person_row_orderSEXP, person_row_startSEXP, "Fisher information");
 
   if (dense) {
     MatrixXd P0d(K, K);
@@ -494,9 +494,9 @@ extern "C" SEXP _bigIRT_fisher_blocks_cpp_impl(
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
-  return fb_impl(false, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP);
+  return fb_impl(false, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP, person_row_orderSEXP, person_row_startSEXP);
   END_RCPP
 }
 
@@ -514,8 +514,8 @@ extern "C" SEXP _bigIRT_fisher_dense_cpp_impl(
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
-  return fb_impl(true, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP);
+  return fb_impl(true, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP, person_row_orderSEXP, person_row_startSEXP);
   END_RCPP
 }

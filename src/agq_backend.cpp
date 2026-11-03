@@ -793,7 +793,7 @@ extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
     SEXP nodesSEXP, SEXP log_weightsSEXP, SEXP groupsSEXP, SEXP coefsSEXP,
     SEXP want_personSEXP, SEXP grain_sizeSEXP, SEXP block_itemsSEXP,
     SEXP row_outSEXP, SEXP slot_outSEXP, SEXP row_holdSEXP, SEXP vc_groupSEXP, SEXP vc_nSEXP,
-    SEXP mv_vSEXP, SEXP shape_outSEXP) {
+    SEXP mv_vSEXP, SEXP shape_outSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
@@ -804,7 +804,7 @@ extern "C" SEXP _bigIRT_agq_fg_cpp_impl(
   const bool want_person = Rcpp::as<bool>(want_personSEXP);
   const std::size_t grain = static_cast<std::size_t>(std::max(1, Rcpp::as<int>(grain_sizeSEXP)));
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, N)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, N, person_row_orderSEXP, person_row_startSEXP, "AGQ");
   // Rules for 0..K free dimensions: element d of the two lists is the node
   // matrix (M x d) and log weights for persons with d free dimensions.
   Rcpp::List zl(nodesSEXP), wl(log_weightsSEXP);
