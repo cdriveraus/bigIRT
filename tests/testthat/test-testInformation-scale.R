@@ -1,6 +1,7 @@
-## testInformation(scale =) used to be matched against an itemPars$Scale column
-## that never exists, so it was silently ignored, and a multidimensional fit
-## got every item's information about its own dimension summed on one axis.
+## testInformation(scale =) selects a dimension of the loadings. itemPars has
+## no Scale column, so matching against one would silently ignore the
+## argument and sum every item's information about its own dimension on one
+## axis.
 
 test_that("testInformation is about the dimension asked for", {
   skip_on_cran()

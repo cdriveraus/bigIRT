@@ -1,12 +1,11 @@
-## Score tests at a fit whose latent correlation was estimated. Until
-## October 2026, fit$internals$priorPrecision (kept with keepInternals = TRUE)
-## held the prior the last pass STARTED from -- the identity correlation --
-## and the score tests and heldoutPersonLogLik read it before fit$prepared. The
-## person posteriors behind every score were then those of uncorrelated
-## dimensions: the ability test for a group gap read 33.9 where the
-## likelihood ratio was 18.8. Without keepInternals the estimate was used,
-## so the two routes disagreed on the same fit. Checked here against the
-## likelihood ratio, the quantity the score test approximates.
+## Score tests at a fit whose latent correlation was estimated. The score
+## tests and heldoutPersonLogLik read fit$internals$priorPrecision (kept with
+## keepInternals = TRUE) before fit$prepared, so it must hold the estimated
+## correlation, not the identity the last pass started from; otherwise the
+## person posteriors behind every score are those of uncorrelated dimensions,
+## and the fits with and without keepInternals disagree (here the ability
+## test would read 33.9 against a likelihood ratio of 18.8). Checked against
+## the likelihood ratio, the quantity the score test approximates.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 

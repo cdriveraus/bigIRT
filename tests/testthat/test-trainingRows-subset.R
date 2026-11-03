@@ -1,8 +1,8 @@
 ## A fit with trainingRows must be the fit to the training rows alone: the
 ## held-out rows may carry nothing into estimation, neither their scores nor
 ## their design. test-trainingRows.R flips the held-out scores, which cannot
-## see design information; this compares against the fit to the subset. It
-## caught the empirical-Bayes update counting every row (fixed November 2026).
+## see design information (an empirical-Bayes update counting every row, say);
+## this compares against the fit to the subset.
 
 subset_fixture <- function(){
   set.seed(1102)

@@ -1,20 +1,19 @@
 ## Closed-form item information when some item parameters are fixed (anchor
 ## items through itemDat).
 ##
-## bigIRT_item_info_blocks gathers each response's contribution into its item's
-## block, and used to find the item through B_ref -- the free-DIFFICULTY index,
-## which is 0 on every row of an item whose difficulty is fixed. A block is
-## built only when every item has that parameter free, so anchoring difficulties
-## while the loadings stay free left the A block active and grouped by an index
-## that hit 0, and the accumulator stopped with "Item index out of range.".
-## Nothing showed while every difficulty was free, because B_ref is then the
-## item.
+## bigIRT_item_info_blocks gathers each response's contribution into its
+## item's block, and must find the item by its own index, not through B_ref --
+## the free-DIFFICULTY index, which is 0 on every row of an item whose
+## difficulty is fixed. Grouped by B_ref, anchoring difficulties while the
+## loadings stay free would group the A block by an index that hits 0, and
+## the accumulator would stop with "Item index out of range.". Nothing would
+## show while every difficulty is free, because B_ref is then the item.
 ##
-## Most callers caught the error and carried on without saying so, which is
-## the worse half: on an anchored fit the Newton polish took no steps, the
-## covariate standard errors silently dropped their marginal correction and
-## came back conditional, and summary() and checkConvergence() lost their
-## standard errors and Newton decrement.
+## Most callers catch such an error and carry on without saying so, so it
+## would be silent: on an anchored fit the Newton polish would take no steps,
+## the covariate standard errors would drop their marginal correction and
+## come back conditional, and summary() and checkConvergence() would lose
+## their standard errors and Newton decrement. Each is checked below.
 ##
 ## The reference is built per ITEM from sdat's fixed flags and the free-parameter
 ## vectors, never through B_ref or A_ref, and is checked first against the
@@ -40,10 +39,9 @@ ref_item_pars <- function(sdat, st){
 ## Per item j, S_j = sum over j's responses of V V' w, with V = dp/d(free raw
 ## parameter) and w the profile weight after removing the person. A block is
 ## present when any item has that parameter free; an item's block covers the
-## parameters it has free, and is NA where it has one fixed. (Blocks used to
-## be built only for a parameter free on every item, which dropped every
-## free difficulty's error once one was anchored; see
-## test-iteminfo-partial-blocks.R.)
+## parameters it has free, and is NA where it has one fixed. (A block built
+## only for a parameter free on every item would drop every free difficulty's
+## error once one is anchored; see test-iteminfo-partial-blocks.R.)
 ref_info_blocks <- function(sdat, st, theta, Sig){
   ip <- ref_item_pars(sdat, st)
   keep <- which(as.integer(sdat$trainingLogical) == 1L)
@@ -77,8 +75,8 @@ info_fixture <- function(dat, pl, itemDat = NA, ...){
   list(f = f, d = d, ref = ref)
 }
 
-## 2PL, 30 items, the reported reproduction: difficulty anchored on items 1-4
-## at its generating value, every loading free.
+## 2PL, 30 items: difficulty anchored on items 1-4 at its generating value,
+## every loading free.
 set.seed(101)
 sim <- simIRT(Nsubs = 1000, Nitems = 30, Nscales = 1, ASD = .3, AMean = 1,
               BSD = 1, logitCMean = -20, logitCSD = 0)
@@ -90,7 +88,8 @@ anchorsB <- local({
 test_that("the reference reproduces the package when nothing is fixed", {
   fx <- info_fixture(sim$dat, pl = 2)
   expect_equal(fx$d$sdat$NfixedB, 0L)
-  ## The two indexings coincide here, which is why the old one passed.
+  ## The two indexings coincide here, so this case alone cannot tell them
+  ## apart.
   expect_identical(as.integer(fx$d$context$B_ref), as.integer(fx$d$context$items))
   ii <- itemInformation(fx$f, method = "profile")
   expect_equal(ii$active, c("B", "A"))
@@ -129,8 +128,8 @@ test_that("tidyIRT reports loading errors on an anchored fit", {
 })
 
 test_that("the Newton polish step exists on an anchored fit and moves every free parameter", {
-  ## The free difficulties used to stay put: the B block was built only when
-  ## every difficulty was free (see test-iteminfo-partial-blocks.R).
+  ## The free difficulties move too: the B block exists although some
+  ## difficulties are anchored (see test-iteminfo-partial-blocks.R).
   d <- fxB$d
   expect_no_error(stp <- bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout))
   expect_false(is.null(stp))
@@ -155,9 +154,9 @@ test_that("3PL, difficulties anchored: the A and C blocks together, off-diagonal
 
 test_that("covariate standard errors keep their marginal correction on an anchored fit", {
   ## The marginal variance subtracts a positive semidefinite term from the
-  ## covariate precision, so it can only exceed the conditional one. It used
-  ## to come back equal to it, because the correction's itemInformation()
-  ## call failed inside a try().
+  ## covariate precision, so it can only exceed the conditional one. Equal to
+  ## it would mean the correction's itemInformation() call failed inside a
+  ## try() and was skipped.
   set.seed(101)
   X <- matrix(rnorm(1000 * 2), ncol = 2)
   sx <- simIRT(Nsubs = 1000, Nitems = 30, Nscales = 1, ASD = .3, AMean = 1, BSD = 1,

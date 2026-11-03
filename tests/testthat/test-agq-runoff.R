@@ -3,12 +3,12 @@
 ##
 ## Held nodes are a fixed discrete ability distribution away from where they
 ## were placed, and an item made a step between two of them fits it better
-## the steeper it is. On an unregularised 2PL the refinement used that: each
-## stretch of steps gained on the held nodes and lost on the objective, and a
-## run of them took an item out along its ray. The reported 3-D case went
-## from a discrimination of 58 to 6197 and ended 46 nats below where the
-## refinement started; the guard let that through, since it only looked at
-## gains past half a nat per person.
+## the steeper it is. On an unregularised 2PL a refinement can exploit that:
+## each stretch of steps gains on the held nodes and loses on the objective,
+## and a run of them takes an item out along its ray -- in the 3-D case below,
+## from a discrimination of 58 into the thousands, 46 nats below where the
+## refinement started. So every stretch is judged on the objective, not only
+## those gaining past half a nat per person, and one that lost is undone.
 ##
 ## Both fixtures are frozen data, not re-simulated, so a change to the
 ## simulator cannot quietly turn these into cases that no longer run off:
@@ -23,7 +23,7 @@
 ## Every check is against something the code does not compute itself: the
 ## exact marginal, a sum of one-dimensional integrals done on a grid
 ## (abilities independent, one loading per item), and its maximum, found once
-## with its analytic gradient by L-BFGS-B on the same grid (2026-10-08).
+## with its analytic gradient by L-BFGS-B on the same grid.
 
 ## The exact marginal log-likelihood of a 2PL, p = plogis(A theta - B), with
 ## one loading per item and independent N(0, 1) abilities, on bigIRT's scale
@@ -74,13 +74,11 @@ fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0
   dropPerfectScores = FALSE, normalise = FALSE, cores = 1, verbose = 0,
   control = irtControl(refine = "agq")))
 st <- fit$laplaceStatus; rf <- st$refine
-## Two of its loadings sit on the flat end of their softplus, which also
-## threw the optimiser's metric (see the test on that below); with that
-## fixed, no stretch on held nodes loses here, and the 3-D case below is
-## the one that still exercises the judge.
-## Before: 15.8 nats lower than the start, item 22 at a discrimination of
-## 3335 -- where quadrature put the objective 19.7 nats below the exact
-## marginal, and the exact marginal was 1.17 below its maximum.
+## Two of its loadings sit on the flat end of their softplus (see the metric
+## test below). No stretch on held nodes loses here; the 3-D case below is
+## the one that exercises the judge. Run off, item 22 would end at a
+## discrimination in the thousands, below the start and where quadrature is
+## far from the exact marginal: both are asserted.
 expect_gte(rf$agq_end - rf$agq_start, -1e-3)
 expect_equal(rf$agq_end, fit$optim$logLik)
 ex <- bigirt_exact_marginal(d, fit$itemPars)
@@ -103,9 +101,6 @@ fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0
   control = irtControl(refine = "agq")))
 st <- fit$laplaceStatus; rf <- st$refine
 dim_of <- setNames(apply(is.na(fx$loadings), 1, which), rownames(fx$loadings))
-## Before: item 12 from 58 to 6197, the objective 46 nats below its start,
-## and there 62 nats below the exact marginal. Pulling item 12 back gained
-## 61, and the certificate called it diverged.
 expect_gte(rf$agq_end - rf$agq_start, -1e-3)
 expect_true(isTRUE(rf$held_nodes_lost > 0))
 ex <- bigirt_exact_marginal(d, fit$itemPars, dim_of = dim_of)
@@ -119,8 +114,7 @@ expect_null(st$diverged)
 expect_lt(max(abs(as.matrix(fit$itemPars[, paste0("A_", 1:3)]))), bigIRT_runaway_slope())
 ## The exact maximum is -1044.30 (largest loading 7.4, item 12 at 3.3). The
 ## refinement's own optimum sits 1.5 below it, with smaller loadings, which
-## is the quadrature's error for steep items rather than the optimiser's;
-## the old end was 6.1 below.
+## is the quadrature's error for steep items rather than the optimiser's.
 expect_gt(ex, -1044.30 - 3)
 })
 
@@ -128,10 +122,10 @@ test_that("the refinement does not park a run-off item on the screen", {
   skip_on_cran()
 ## Task M_misspecified_N450_r007 (agq-runoff-3d-screen.rds): the Laplace
 ## stage ends with items 20 and 21 run off, and from there the refinement
-## cannot take a step. Its pull-back used to aim at the screen itself among
-## other points, and put item 20 at exactly 20 logits per SD -- where the
-## screen, which looks for steeper than that, no longer saw it -- so the
-## fit was reported not a maximum with nothing named.
+## cannot take a step. A pull-back aimed at the screen itself would park
+## item 20 at exactly 20 logits per SD, where the screen, which looks for
+## steeper than that, no longer sees it, and the fit would be reported not a
+## maximum with nothing named.
 fx <- readRDS(test_path("fixtures", "agq-runoff-3d-screen.rds"))
 fit <- suppressWarnings(fitIRT(fx$dat, pl = 2, priors = FALSE, estMeans = character(0),
   loadings = fx$loadings, dropPerfectScores = FALSE, normalise = FALSE,
@@ -150,12 +144,12 @@ expect_gte(st$refine$agq_end - st$refine$agq_start, -1e-3)
 
 
 test_that("a loading on the flat tail of its softplus is not thrown by the metric", {
-  ## Unregularised fit M_misspecified_N450_r007 ended its Laplace stage with
-  ## one raw loading at -124: slope 1e-54, curvature 1e-108. Every metric
-  ## moved that coordinate by its coupling to the other gradients over that
-  ## curvature, a step of 9e53, so no step length along the direction gained
-  ## and neither Laplace nor the quadrature refinement took a step. Put there
-  ## by hand on the 1-D fixture, each metric must now leave it essentially
+  ## A raw loading at -124, as unregularised fit M_misspecified_N450_r007
+  ## reaches at the end of its Laplace stage, has slope 1e-54 and curvature
+  ## 1e-108. A metric that moves it by its coupling to the other gradients
+  ## over that curvature takes a step of 9e53, and then no step length along
+  ## the direction gains, so neither Laplace nor the refinement moves. Put
+  ## there by hand on the 1-D fixture, each metric must leave it essentially
   ## where it is and still point uphill.
   d <- readRDS(test_path("fixtures", "agq-runoff-1d.rds")); d$Scale <- 1L
   fit <- suppressWarnings(fitIRT(d, pl = 2, priors = FALSE, estMeans = character(0),

@@ -43,9 +43,9 @@ test_that("looIRT scores only the training rows, not the held-out ones", {
   res <- suppressWarnings(looIRT(fit, draws = 50L, seed = 1L))
   info <- attr(res, "bigIRT")
 
-  ## The defect: sdat$trainingRows does not exist (fitIRT stores
-  ## trainingLogical), so the filter silently matches nothing and every row
-  ## for a kept person -- trained or not -- is scored.
+  ## A filter on sdat$trainingRows, which does not exist (fitIRT stores
+  ## trainingLogical), would match nothing and score every row for a kept
+  ## person -- trained or not.
   expect_equal(info$responses, length(train))
   expect_lt(info$responses, nrow(dat))
 })
@@ -112,10 +112,9 @@ test_that("looIRT's row ability includes the person-covariate offset", {
   y <- as.numeric(sdat$score)[rows]
   ll_ref <- y * log(p_ref) + (1 - y) * log(1 - p_ref)
 
-  ## The defect: looIRT's eta omits the x_row'beta term entirely, so its
-  ## reported per-row predictive density is the one at the BASE ability
-  ## (mode[pid,] alone), which differs from ll_ref by exactly the offset's
-  ## effect on the log-likelihood -- large here because beta_true is large
-  ## relative to the ability SD.
+  ## An eta without the x_row'beta term would give the per-row predictive
+  ## density at the BASE ability (mode[pid,] alone), which differs from
+  ## ll_ref by exactly the offset's effect on the log-likelihood -- large
+  ## here because beta_true is large relative to the ability SD.
   expect_equal(as.numeric(elpd), as.numeric(ll_ref), tolerance = 1e-3)
 })

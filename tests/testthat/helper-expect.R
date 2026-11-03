@@ -11,12 +11,10 @@ expect_equal_abs <- function(object, expected, tolerance){
 }
 
 ## An absolute bound, element by element: every element of `object` within
-## `tolerance` of `expected`. The second edition's expect_equal() let numbers
-## pass whenever this held, whatever their relative difference
-## (compare.numeric's fallback), and the recovery checks written under it
-## were calibrated to that. The third edition's test is relative to
-## `expected` alone, which on a correlation of .3 turns a tolerance of .08
-## into .024.
+## `tolerance` of `expected`, whatever the relative difference. The recovery
+## checks' tolerances are absolute bounds of this kind; the third edition's
+## expect_equal() is relative to `expected`, which on a correlation of .3
+## would turn a tolerance of .08 into .024.
 expect_within <- function(object, expected, tolerance, info = NULL){
   x <- as.numeric(object); y <- as.numeric(expected)
   d <- if(length(x) == length(y)) abs(x - y) else NA_real_

@@ -46,8 +46,8 @@ test_that("item screens change only for items someone answered twice", {
   expect_true(all(m[as.integer(item) > 5, z.on != z.off]))
   ## The shape screen too. Its per-item test sits in a tryCatch that skips an
   ## item on error, and the covariance setting is only read for an item with
-  ## a repeated person -- so a broken setting dropped exactly items 6-10, in
-  ## silence (it did, briefly, in November 2026).
+  ## a repeated person -- so a broken setting would drop exactly items 6-10,
+  ## in silence.
   sh_on <- bigIRT_modify_shape(f)
   sh_off <- bigIRT_modify_shape(f, repeat_cov = FALSE)
   expect_setequal(as.integer(sh_on$item), 1:J)

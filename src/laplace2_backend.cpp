@@ -3,7 +3,7 @@
 //
 // WHY. Beyond three dimensions a product quadrature rule is out of reach and
 // sampled rules are noisy and, held fixed, exploitable (a 256-point rule at
-// nine dimensions ran away to correlations 100 SE off). The second-order
+// nine dimensions runs away to correlations 100 SE off). The second-order
 // Laplace correction is deterministic, smooth, and costs O(n^2) per person
 // whatever the dimension. Measured at nine dimensions with cross loadings
 // (dev/optim/mdim_rules.R), per-person error in the log marginal against a
@@ -35,7 +35,7 @@
 //
 // CAUTION. With free asymptotes the correction is not bounded: where the
 // observed curvature is not positive, S does not shrink as loadings grow and
-// the E T3^2 term grows like a^6. A two-dimensional 3PL refinement exploited
+// the E T3^2 term grows like a^6. A two-dimensional 3PL refinement exploits
 // that (objective 1e13); fitIRT's "auto" uses this only without asymptotes,
 // where the curvature is always positive, and guards every refinement.
 
@@ -100,7 +100,7 @@ void l2_tower(const double y, const double eta, const T& c, const T& d, T out[6]
 struct L2Data {
   BigIRTView<int> score, fixed_ability, A_ref, B_ref, C_ref, D_ref, free_mask;
   // 1 where a free loading takes the identity link rather than softplus
-  // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
+  // (fitIRT's signedLoadings; see the note on the link in bigirt_common.h).
   BigIRTView<int> A_signed;
   BigIRTView<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
     B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred,
@@ -211,7 +211,7 @@ struct L2Worker : public RcppParallel::Worker {
         if (D.D_ref[o] > 0) { Dual td[6]; l2_tower<Dual>(y[oi], eta, Dual(c, 0), Dual(dd, 1), td);
           l1d[oi] = td[1].d; l2d[oi] = td[2].d; l3d[oi] = td[3].d; l4d[oi] = td[4].d; }
       }
-      // H on the free dimensions; skip persons whose data curvature is not PSD.
+      // The prior precision and the mode's offset on the free dimensions.
       MatrixXd P0a(d, d); VectorXd dm(d);
       for (int r = 0; r < d; ++r) { dm(r) = m(act[r]) - mu(act[r]);
         for (int c = 0; c < d; ++c) P0a(r, c) = P0(act[r], act[c]); }
@@ -220,12 +220,12 @@ struct L2Worker : public RcppParallel::Worker {
       // asymptotes the observed curvature of a response near the guessing
       // floor can be zero or negative, S then fails to shrink as the loadings
       // grow, and the E T3^2 term grows like a^6 -- a two-dimensional 3PL
-      // refinement drove the objective to 1e13 that way. Flooring at kappa
+      // refinement drives the objective to 1e13 that way. Flooring at kappa
       // times the Fisher information, which grows like a^2, bounds it, but
-      // measured against 9^K optima (dev/optim/mdim_lowk.R) it left some
+      // measured against 9^K optima (dev/optim/mdim_lowk.R) it leaves some
       // items 15 to 23 SE off at K = 2 and 3, where without it the K = 3 fit
-      // was within 0.8 and the K = 2 one blew up and was reverted by
-      // fitIRT's guard. Silently wrong is worse than caught, so it is off.
+      // is within 0.8 and the K = 2 one blows up and is reverted by fitIRT's
+      // guard. Silently wrong is worse than caught, so it is off.
       // For the 2PL the two curvatures are equal and nothing is ever floored.
       // The mode adjoint needs the actual Hessian, so that is kept too.
       MatrixXd Dw = MatrixXd::Zero(d, d), Dt = MatrixXd::Zero(d, d);
@@ -236,8 +236,8 @@ struct L2Worker : public RcppParallel::Worker {
       // Where the data curvature is not positive semidefinite, clip it to
       // the nearest matrix that is, as the Laplace path does. Clipping is
       // continuous, so the objective stays continuous across the boundary
-      // (skipping these persons instead made their correction jump to zero
-      // there, and stalled the line search on 3PL data); H is then locally
+      // (skipping these persons would make their correction jump to zero
+      // there, which stalls the line search on 3PL data); H is then locally
       // constant in the rows, exactly so at one dimension, and its
       // derivative terms are dropped.
       bool clipped = false;

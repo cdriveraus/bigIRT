@@ -1,14 +1,12 @@
 
 ## The Laplace approximation uses the OBSERVED curvature at the person mode:
 ## the actual second derivative of the log posterior, not Fisher information.
-## Fisher was selectable via laplaceInfo until September 2026 and is not any
-## more -- there was no regime in which it was the right choice here, and it
-## made the item gradient miss the true total derivative by 1e-3 to 4e-2 for
-## the 3PL and 4PL (the 2PL is exact either way, which is why it went unseen
-## for so long). See the note at the top of src/laplace_backend.cpp and
-## tests/testthat/test-laplace-direct-gradients.R.
+## Fisher would make the item gradient miss the true total derivative by 1e-3
+## to 4e-2 for the 3PL and 4PL (the 2PL is exact either way, so a 2PL test
+## cannot tell the two apart). See the note at the top of
+## src/laplace_backend.cpp and tests/testthat/test-laplace-gradients.R.
 ##
-## Fisher information is still used, and must be: the Newton step uses it,
+## Fisher information is used as well, and must be: the Newton step uses it,
 ## and that is what guarantees a positive definite step away from the mode.
 ##
 ## This file holds the objective and its pieces: the kernel wrappers, the
@@ -17,11 +15,11 @@
 ## R/laplaceFit.R, the empirical-Bayes updates in R/laplaceEB.R.
 
 ## Counts of persons whose data curvature was clipped to positive
-## semidefinite, since the last reset. "full" means every eigenvalue was
-## clipped, so log|H| is exactly constant in the item parameters and zeroing
-## its gradient contribution is exact -- always the case when K = 1.
-## "partial" needs K > 1 and is the only case where that zeroing is an
-## approximation, so fitIRT reports it rather than passing over it.
+## semidefinite, since the last reset, a diagnostic. "full" means every
+## eigenvalue was clipped, so log|H| is exactly constant in the item
+## parameters -- always the case when K = 1. "partial" needs K > 1; there the
+## gradient takes the clip's own derivative (bigirt_clip_inverses in
+## src/laplace_backend.cpp).
 bigIRT_laplace_clip_counts <- function(reset = FALSE)
   .Call(`_bigIRT_laplace_clip_counts_cpp_impl`, as.logical(reset))
 
@@ -32,15 +30,13 @@ bigIRT_laplace_row_terms_debug <- function(y, eta, c, d = 1)
 
 ## Pass an array through when it is already in the form .Call needs.
 ##
-## The item context stores A_ref as an integer matrix of exactly
-## the right shape, but the wrapper below rebuilt them with
-## matrix(as.integer(x), nrow, ncol) on every call: as.integer() drops the dims
-## and allocates, then matrix() allocates again. Two full copies of an
-## Nobs-by-K integer array, per objective evaluation, for no change in value.
-## On a fit with 6.5 million training rows and two dimensions that is around
-## 200 MB of copying per evaluation, single-threaded, in front of the parallel
-## kernel -- which is why the parallel share looked poor while .Call itself was
-## a steady two thirds of the profile.
+## The item context stores A_ref as an integer matrix of exactly the right
+## shape. Rebuilding it with matrix(as.integer(x), nrow, ncol) on every call
+## would make two full copies of an Nobs-by-K integer array per objective
+## evaluation (as.integer() drops the dims and allocates, then matrix()
+## allocates again), for no change in value: on a fit with 6.5 million
+## training rows and two dimensions, around 200 MB of single-threaded copying
+## per evaluation in front of the parallel kernel.
 ## The same for a double array: as.numeric() drops the dims and so copies a
 ## K x K x N precision array on every call, where the kernels take it as is.
 bigirt_dbl <- function(x) if(is.double(x)) x else as.numeric(x)
@@ -53,11 +49,10 @@ bigirt_int_matrix <- function(x, nr, nc){
 ## Which free loadings take the identity link (fitIRT's signedLoadings), as
 ## one integer per free loading in the order of invspApars: 1 for the identity,
 ## 0 for softplus. Every kernel that forms a loading or its derivative is handed
-## this vector explicitly; see the note on the link at the top of
-## src/laplace_backend.cpp. `sdat$signedA`, one entry per item-by-scale cell in
-## the order of fixedAlog, exists only on fits that asked for signed loadings,
-## so standata from any other fit -- including every fit made before the
-## option existed -- reads as all softplus.
+## this vector explicitly; see the note on the link in src/bigirt_common.h.
+## `sdat$signedA`, one entry per item-by-scale cell in the order of fixedAlog,
+## exists only on fits that asked for signed loadings, so standata without it
+## reads as all softplus.
 bigIRT_laplace_signed_A <- function(sdat){
   nfree <- max(0L, as.integer(sdat$NitemScales) - as.integer(sdat$NfixedA))
   s <- sdat$signedA
@@ -79,8 +74,9 @@ bigIRT_signed_loading_matrix <- function(sdat){
 ## Which row of a block's coefficient matrix each response uses: its own
 ## parameter's with item-specific betas, the one shared row otherwise, 0 where
 ## the parameter is fixed or the block has no predictors. Worked out where it
-## is needed: the row context used to store it per response, Nobs x (K + 3)
-## integers (about 1.9 GB at 80 million responses) that the kernels never read.
+## is needed rather than stored per response in the row context: that would
+## be Nobs x (K + 3) integers (about 1.9 GB at 80 million responses) that the
+## kernels never read.
 bigIRT_beta_row <- function(ref, sdat, block){
   if(!isTRUE(as.integer(sdat[[paste0("N", block, "itemPreds")]]) > 0L)) return(integer(length(ref)))
   if(identical(as.integer(sdat$itemSpecificBetas)[1], 1L)) as.integer(ref) else as.integer(ref > 0L)
@@ -412,7 +408,7 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
   ## Plain vectors, not the prepared data's 1-d arrays: every native wrapper
   ## coerces with as.integer()/as.numeric(), which is free on a plain vector
   ## of the right mode but copies one that carries a dim. Kept as arrays,
-  ## eleven response-length vectors were copied on every evaluation, in
+  ## eleven response-length vectors would be copied on every evaluation, in
   ## serial ahead of the parallel kernel -- 13 per cent of a 2-million-
   ## response 3PL fit at 16 threads.
   ids <- as.vector(sdat$id[rows])
@@ -488,18 +484,19 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
     person_pred = person_pred,
     ## What the kernels are handed: the same, or with no person predictors a
     ## one-column zero matrix (some Eigen paths mishandle zero columns).
-    ## Built here once; it was a response-length allocation per evaluation.
+    ## Built here once rather than as a response-length allocation per
+    ## evaluation.
     person_pred_kernel = if(ncol(person_pred) == 0L) matrix(0, nrow = nrows, ncol = 1L) else person_pred,
     ## Constant for the life of the fit; see the note on the accessor.
     person_pred_varies = person_pred_varies,
     ## The predictors that are constant within person, one row per person:
     ## the ability-coefficient gradient needs them at that level, and built
-    ## from the response rows on every evaluation they cost a
+    ## from the response rows on every evaluation they would cost a
     ## response-length copy each time (bigIRT_laplace_ability_beta_contribution).
     person_pred_person = person_pred_person,
     ## The native ability-beta kernel wants these in a fixed storage mode. They
-    ## do not change while the fit runs, and converting 8 million responses on
-    ## every gradient evaluation was showing up in the profile.
+    ## do not change while the fit runs, so they are converted once rather
+    ## than on every gradient evaluation (8 million responses each time).
     ids_int = as.integer(ids),
     score = as.numeric(sdat$score[rows]),
     fixed_ability_int = matrix(as.integer(fixed_ability), nrow = nrows, ncol = K),
@@ -520,11 +517,10 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
   )
 }
 
-## Group means of the predictors. These were accumulated a row at a time in R,
-## which is a loop over every response: 12 seconds of an 8.1M-response fit for
-## a quantity rowsum produces in one call. As elsewhere in this file, rowsum
-## returns groups in the order encountered rather than in level order, so the
-## result is scattered back by label rather than assumed aligned.
+## Group means of the predictors, by one rowsum call (a row-at-a-time loop in
+## R costs 12 seconds of an 8.1M-response fit). As elsewhere in this file,
+## rowsum returns groups in the order encountered rather than in level order,
+## so the result is scattered back by label rather than assumed aligned.
 bigIRT_laplace_group_means <- function(x, group, ngroups, ncols){
   if(ncols == 0) return(matrix(0, nrow = ngroups, ncol = 0))
   counts <- tabulate(group, nbins = ngroups)
@@ -741,8 +737,8 @@ bigIRT_laplace_ability_mean_contribution <- function(state, sdat, posterior, pri
   ## the log determinant is not part of the mode condition, so dL/dtheta_i is
   ## -g_i/2 rather than zero. This is the same term the ability regression
   ## coefficients need -- mu is the intercept those coefficients are measured
-  ## against -- and leaving it out ran about two per cent short against finite
-  ## differences.
+  ## against -- and without it the gradient runs about two per cent short
+  ## against finite differences.
   if(!is.null(person_terms) && !is.null(posterior$covariance)){
     Sig <- posterior$covariance
     K <- ncol(theta_mode)
@@ -830,9 +826,8 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
 ## parameter layout, the item and row context, the threading grain, and the
 ## latent-correlation parameterisation -- written into `state` as well, so the
 ## value and the gradient cannot decode the correlation differently. Every
-## evaluation path builds its context here (it used to be assembled by hand
-## in four places, which disagreed about the parameterisation's default).
-## Returns list(context, state, layout).
+## evaluation path builds its context here, so none can disagree about the
+## parameterisation's default. Returns list(context, state, layout).
 bigIRT_laplace_context <- function(sdat, state, estimateAbilityCorr = FALSE,
                                    corr_paramization = state$laplaceCorrParam %||% "cpc",
                                    cores = 1L, map = FALSE, agq = NULL, laplace2 = FALSE,
@@ -996,9 +991,9 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   ## bigirt_clip_inverses in src/laplace_backend.cpp. For everyone else both
   ## are the posterior covariance. The correlation gradient's -Sigma/2 is
   ## neither and keeps the real covariance. Using the covariance regardless
-  ## missed central differences by up to 85 per cent on the beta gradient;
-  ## zeroing the slope instead, as from early to late November 2026, by 55 per
-  ## cent on the correlation gradient.
+  ## would miss central differences by up to 85 per cent on the beta
+  ## gradient; zeroing a clipped person's slope instead, by 55 per cent on
+  ## the correlation gradient.
   posterior_ld <- posterior; posterior_adj <- posterior
   clip_idx <- as.integer(posterior$clip_index %||% integer(0))
   if(length(clip_idx) && !is.null(posterior$covariance)){
@@ -1009,10 +1004,10 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   row_effective <- NULL
   if(need_person_terms){
     ## The block kernel already derived these while evaluating the likelihood,
-    ## so take them rather than rebuilding the same four quantities in R. That
-    ## rebuild was a quarter of every objective evaluation on fits with person
-    ## covariates, and keeping one implementation means the gradient and the
-    ## objective cannot drift apart.
+    ## so take them rather than rebuilding the same four quantities in R,
+    ## which would be a quarter of every objective evaluation on fits with
+    ## person covariates; keeping one implementation also means the gradient
+    ## and the objective cannot drift apart.
     row_effective <- direct_fg$item_fg$row_effective
     if(is.null(row_effective))
       row_effective <- bigIRT_laplace_row_effective(
@@ -1060,11 +1055,10 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
         paramization = context$corr_paramization, jitter = jitter)
   }
   if(is.null(agq_rule) && length(context$direct_layout$ability_beta)){
-    ## Accumulate. The item prior above already wrote this slot's beta prior
-    ## gradient, and assigning over it dropped that term; every item beta slot
-    ## accumulates for the same reason. Against finite differences the missing
-    ## piece scaled exactly as 1/betaScale^2 -- invisible at a loose prior,
-    ## worth .08 per cent at betaScale 5 and 8 per cent at betaScale 1.
+    ## Accumulate: the item prior above already wrote this slot's beta prior
+    ## gradient, which assigning over it would drop; every item beta slot
+    ## accumulates for the same reason. The prior term scales as
+    ## 1/betaScale^2, so a gradient check at a loose prior cannot see it.
     approx_grad[context$direct_layout$ability_beta] <- approx_grad[context$direct_layout$ability_beta] + bigIRT_beta_collapse(
       bigIRT_laplace_ability_beta_contribution(
         state = curState,
@@ -1072,13 +1066,12 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
         posterior = posterior_ld,
         row_context = row_context,
         layout = context$direct_layout,
-        ## The prior precision AT THE CURRENT CORRELATION. This used to pass
-        ## the function's `prior_precision` argument -- the precision at the
-        ## correlation the fit started from -- so with correlations estimated
-        ## the adjoint term Q Sigma g used a stale Q, and the gradient missed
-        ## by 1.4 to 4 per cent at rho = 0.5 against central differences.
-        ## Each of the two blocks had its own test and neither ran with the
-        ## other (test-laplace-direct-gradients.R now does).
+        ## The prior precision AT THE CURRENT CORRELATION, not the function's
+        ## `prior_precision` argument, which is the precision at the
+        ## correlation the fit started from: with correlations estimated the
+        ## adjoint term Q Sigma g needs the current Q (a stale one misses
+        ## central differences by 1.4 to 4 per cent at rho = 0.5;
+        ## test-laplace-gradients.R).
         prior_precision = prior_mats$precision_array,
         person_terms = person_terms,
         row_effective = row_effective,
@@ -1178,8 +1171,8 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
 bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
   if(is.null(ev$posterior$covariance)) return(NULL)
   ## The evaluation already carries the response rows when person terms were
-  ## wanted, and this runs once per polish step, so rebuilding them here was
-  ## eight extra sweeps over the response set per fit.
+  ## wanted, and this runs once per polish step, so rebuilding them here would
+  ## be eight extra sweeps over the response set per fit.
   re <- ev$item_fg$row_effective
   if(is.null(re))
     re <- bigIRT_laplace_row_effective(
@@ -1194,8 +1187,7 @@ bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
   step <- numeric(length(ev$approx_grad))
   ## Each item steps over the parameters it has free, through its free
   ## position (bigIRT_item_free_pos): index j is item j only while no item
-  ## has the parameter fixed, and with one difficulty anchored the free ones
-  ## used to take no step at all.
+  ## has the parameter fixed.
   for(j in seq_len(ni)){
     f <- !is.na(bl$free_pos[, j])
     if(!any(f)) next
@@ -1215,9 +1207,9 @@ bigIRT_laplace_newton_step <- function(ev, sdat, context, layout){
 
   ## The mean hyperparameters too. Nothing else polishes them, and after the
   ## item blocks are cleaned up they are what is left: on an empirical-Bayes
-  ## fit they held 41 per cent of the remaining gradient and kept it just the
-  ## wrong side of the tolerance. Each enters only through the item prior, so
-  ## its curvature is exact and needs no data pass:
+  ## fit they can hold 41 per cent of the remaining gradient, enough to keep
+  ## it just the wrong side of the tolerance. Each enters only through the
+  ## item prior, so its curvature is exact and needs no data pass:
   ##   d2/dmu2  =  Nitems / sd^2  +  1 / muSD^2.
   mean_blocks <- lapply(bigIRT_item_blocks, function(b) c(sd = b[["sd"]], musd = b[["meansd"]]))
   names(mean_blocks) <- paste0(names(mean_blocks), "_mean")
@@ -1304,7 +1296,7 @@ bigIRT_laplace_transformed_betas <- function(state, sdat){
 ## Both the ability-predictor and the latent-correlation gradients need the
 ## slope, and it is the same quantity, so it is built once per objective
 ## evaluation and shared. Vectorised over responses on purpose: the obvious
-## per-response loop cost more than the rest of the fit put together.
+## per-response loop costs more than the rest of the fit put together.
 bigIRT_laplace_person_row_terms_cpp_impl <- function(ids, y, eta, c_row, d_row,
   loadings, sigma, N, K){
   .Call(`_bigIRT_laplace_person_row_terms_cpp_impl`, as.integer(ids),
@@ -1314,11 +1306,11 @@ bigIRT_laplace_person_row_terms_cpp_impl <- function(ids, y, eta, c_row, d_row,
 
 ## Per-person score and log-determinant-slope terms.
 ##
-## This was a third of every objective evaluation on fits with person
-## covariates -- the adjoint gradient path needs it, and in R it walked
-## Nobs-length vectors a dozen times over. The arithmetic is elementwise plus
-## one scatter by person, so it moved to C++ whole. `impl = "R"` keeps the
-## original available, and the two are checked against each other in the tests.
+## In C++ by default: the adjoint gradient path needs it on every evaluation
+## of a fit with person covariates, and in R, walking Nobs-length vectors a
+## dozen times over, it is a third of the evaluation. The arithmetic is
+## elementwise plus one scatter by person. `impl = "R"` selects the R
+## version, and the tests check the two against each other.
 bigIRT_laplace_person_row_terms <- function(sdat, posterior, row_effective,
   row_context, impl = c("cpp", "R")){
   impl <- match.arg(impl)
@@ -1332,7 +1324,7 @@ bigIRT_laplace_person_row_terms <- function(sdat, posterior, row_effective,
   bigIRT_laplace_person_row_terms_cpp_impl(
     ids = row_context$ids,
     ## (The context's own double copy: subsetting and converting the scores
-    ## here was a response-length copy on every evaluation.)
+    ## here would be a response-length copy on every evaluation.)
     y = row_context$score %||% sdat$score[row_context$rows],
     eta = row_effective$eta_row,
     c_row = row_effective$c_row,
@@ -1371,10 +1363,8 @@ bigIRT_laplace_row_gradient_pieces <- function(sdat, posterior, row_effective, r
   dr_deta <- s * (1 - 2 * p)
 
   ## The observed curvature and its eta derivative, mirroring
-  ## bigirt_row_terms() in src/laplace_backend.cpp. This used to be Fisher
-  ## information, s^2/r, and its derivative; it has to track the C++ or the
-  ## parity test in test-inference.R fails, which is how the mismatch after
-  ## the curvature change was caught.
+  ## bigirt_row_terms() in src/laplace_backend.cpp; the parity test in
+  ## test-inference.R holds the two together.
   d2q_deta <- dq_deta * (1 - 2 * gg) - 2 * qq^2
   d2s_deta <- u * d2q_deta
   d2r_deta <- ds_deta * (1 - 2 * p) - 2 * s^2
@@ -1413,8 +1403,7 @@ bigIRT_laplace_person_row_terms_R <- function(sdat, posterior, row_effective, ro
   ## rowsum(reorder = FALSE) returns groups in the order they are encountered,
   ## not in level order, so the result has to be scattered back by label rather
   ## than assumed aligned. Response data are usually ordered by person, which
-  ## makes the two coincide here and hid the difference; they do not coincide
-  ## when the grouping is by item.
+  ## makes the two coincide here; they do not when the grouping is by item.
   acc_raw <- rowsum(cbind(grad_eta * lo, pieces$slope_w * lo), group = ids)
   acc <- matrix(0, N, 2L * K)
   acc[as.integer(rownames(acc_raw)), ] <- acc_raw
@@ -1436,19 +1425,18 @@ bigIRT_laplace_person_row_terms_R <- function(sdat, posterior, row_effective, ro
 ##
 ##   dL/dbeta = sum_i [ s_i - (1/2) Q H_i^-1 g_i ] x_i'
 ##
-## An earlier version accumulated s_i - g_i/2, dropping the Q H_i^-1 that maps
-## the log-determinant slope through the posterior. That factor varies from
-## person to person, which is why its error against finite differences moved
-## around instead of being a constant. H_i^-1 is the stored posterior
-## covariance, which is why this needs keep_covariance.
+## The Q H_i^-1 maps the log-determinant slope through the posterior, and it
+## varies from person to person, so s_i - g_i/2 is not a rescaling of the
+## right answer. H_i^-1 is the stored posterior covariance, which is why this
+## needs keep_covariance.
 ## Which person predictors vary within a person? A covariate that is constant
 ## within person can be folded out of the sum over that person's responses; one
 ## that varies cannot, and the two need different gradients.
 bigIRT_laplace_person_pred_within_varying <- function(row_context, tol = 1e-10){
   ## Computed once when the row context is built and carried on it: the
   ## predictors are data and cannot change during a fit, and rederiving this
-  ## from every response on every gradient evaluation cost about a sixth of
-  ## each one.
+  ## from every response on every gradient evaluation would cost about a
+  ## sixth of each one.
   if(!is.null(row_context$person_pred_varies)) return(row_context$person_pred_varies)
   bigIRT_laplace_person_pred_varies(row_context$person_pred, row_context$ids, tol)
 }
@@ -1456,9 +1444,9 @@ bigIRT_laplace_person_pred_within_varying <- function(row_context, tol = 1e-10){
 bigIRT_laplace_person_pred_varies <- function(X, ids, tol = 1e-10, first = match(ids, ids)){
   if(is.null(X) || !NCOL(X)) return(logical(0))
   ## Column by column, against each person's first response: on the whole
-  ## matrix, against person means, this held three response-length copies of
-  ## every predictor at once (on Mindsteps, 27 columns of 18 million
-  ## responses), and a per-person sum per column besides.
+  ## matrix, against person means, this would hold three response-length
+  ## copies of every predictor at once (on Mindsteps, 27 columns of 18
+  ## million responses), and a per-person sum per column besides.
   vapply(seq_len(NCOL(X)), function(j){
     x <- if(is.matrix(X)) X[, j] else X[[j]]
     max(abs(x - x[first])) > tol
@@ -1510,9 +1498,8 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
   ## and the person-level totals can simply be multiplied by it. When it varies
   ## within person it cannot: summing first and weighting afterwards multiplies
   ## a person's whole score by one arbitrary response's covariate value, which
-  ## is not the derivative of anything. Recovery of a known within-person effect
-  ## was the symptom -- a true 0.50 came back as -0.31, sign and all -- while
-  ## between-person effects, where the two agree, recovered correctly.
+  ## is not the derivative of anything. Between-person effects, where the two
+  ## agree, cannot show the difference.
   out <- matrix(0, K, P)
 
   ## Person-constant covariates keep the cheap route: their weight factors out
@@ -1546,11 +1533,9 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
     ## and for x constant within person that is -(I - H_i^-1 Q) x_ip, which
     ## makes the explicit and mode-driven halves of dlog|H_i|/dbeta cancel down
     ## to the single -1/2 Q Sigma g term. When x varies within person they do
-    ## not cancel, and weighting the collapsed form by x --- which is what an
-    ## earlier version of this function did --- weights an expression whose
-    ## surviving terms have already been discarded. Central differences on the
-    ## objective put that at a relative error of order one, sign included, while
-    ## the between-person columns of the same fit matched to 7e-06.
+    ## not cancel, and weighting the collapsed form by x weights an expression
+    ## whose surviving terms have already been discarded: a relative error of
+    ## order one against central differences, sign included.
     ##
     ## Written out and kept row-level, the three terms are
     ##
@@ -1576,8 +1561,8 @@ bigIRT_laplace_ability_beta_contribution <- function(state, sdat, posterior, row
 
 ## One pass over the responses for the within-person ability-beta gradient.
 ## The C++ path repeats about twenty flops per row rather than materialising
-## three vectors the length of the response set; the R path is kept as the
-## reference the two are checked against.
+## three vectors the length of the response set; the R path is the reference
+## it is checked against.
 bigIRT_laplace_ability_beta_rows <- function(sdat, posterior, row_effective,
                                              row_context, gacc, vary_idx,
                                              impl = c("cpp", "R"),
@@ -1649,10 +1634,8 @@ bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
   vi <- as.integer(vary_idx - 1L)
 
   ## Grouped by person: no accumulator that scales with N * K^2 * P, and the
-  ## sweep runs in parallel over disjoint persons. (The size gate that used to
-  ## sit above this belonged to an ungrouped kernel, since removed: it sent
-  ## large within-person fits to two sweeps for no reason.) Every row context
-  ## carries the grouping; without it the caller takes the two-sweep route.
+  ## sweep runs in parallel over disjoint persons. Every row context carries
+  ## the grouping; without it the caller takes the two-sweep route.
   if(is.null(row_context$person_row_order) || is.null(row_context$person_row_start))
     return(NULL)
   .Call(`_bigIRT_laplace_person_beta_grouped_cpp_impl`,
@@ -1755,7 +1738,7 @@ bigIRT_posterior_sd_vector <- function(cov_arr){
 ## data.table or data.frame of predictors to a plain numeric matrix, without
 ## unlisting several million values into an intermediate vector first.
 ## Standard deviations of some columns of a response-length matrix, a column
-## at a time (apply() on the column subset copied all of them first).
+## at a time (apply() on the column subset would copy all of them first).
 bigIRT_col_sd <- function(X, cols)
   vapply(as.integer(cols), function(j) stats::sd(X[, j]), numeric(1))
 

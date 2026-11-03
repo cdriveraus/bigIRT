@@ -1,11 +1,11 @@
 # `bigIRT` Direct Laplace Algorithm
 
-This note describes the current `marginalApprox = "laplace_direct"` path.
+This note describes the Laplace backend, `marginalApprox = "laplace"`.
 
 ## Goal
 
-The direct path optimizes a single Laplace-approximated marginal objective rather
-than alternating separate person and item blocks as in `laplace_fast`.
+The backend optimizes a single Laplace-approximated marginal objective rather
+than alternating between separate person and item blocks.
 
 For item/global parameters \(\psi\), define the person-specific conditional log
 posterior
@@ -14,7 +14,7 @@ posterior
 \ell_i(\theta_i; \psi)
 =
 \log p(y_i \mid \theta_i, \psi)
- \log p(\theta_i).
+ + \log p(\theta_i).
 \]
 
 Let
@@ -36,7 +36,7 @@ H_i(\psi)
 
 be the person-specific posterior precision.
 
-The direct objective is
+The objective is
 
 \[
 \tilde L(\psi)
@@ -44,7 +44,7 @@ The direct objective is
 \sum_{i=1}^N
 \left[
 \ell_i(\hat\theta_i(\psi); \psi)
- \frac{K}{2}\log(2\pi)
+ + \frac{K}{2}\log(2\pi)
  - \frac12 \log |H_i(\psi)|
 \right]
  + \log \pi(\psi).
@@ -52,45 +52,39 @@ The direct objective is
 
 ## What is exact and what is approximate
 
-The objective stated above is the one the implementation now evaluates. That was
-not true until recently: the kernel accumulated the data log-likelihood, the
-Gaussian constant and the log-determinant, but omitted \(\log p(\hat	heta_i)\)
--- the ability prior evaluated at the mode. Because \(\hat	heta_i\) moves with
-\(\psi\), that omission was not a constant offset, and it removed the very term
-that makes \(\partial \ell_i/\partial	heta_i\) vanish at the mode. The
-reported value was therefore not the Laplace objective, and finite differences of
-it disagreed with the analytic gradient by a factor that scaled with
-\(d\hat	heta_i/d\psi\). See the `laplace-objective` vignette for the
-diagnosis; the short version is that the gradient was right and the value was
-incomplete.
+The kernel evaluates every term of the objective above, including
+\(\log p(\hat\theta_i)\), the ability prior at the mode. That term is not a
+constant offset: \(\hat\theta_i\) moves with \(\psi\), and it is the term that
+makes \(\partial \ell_i/\partial\theta_i\) vanish at the mode. A value without
+it would disagree with the analytic gradient by a factor that scales with
+\(d\hat\theta_i/d\psi\).
 
-For item parameters the gradient is now **exact** for this objective, including
+For item parameters the gradient is **exact** for this objective, including
 the implicit dependence of the modes on \(\psi\), obtained with one adjoint
-solve per person rather than one per item parameter. Verified against central
-finite differences with the modes re-solved at every perturbation: correlation
-1.000000, maximum absolute difference 8e-08, with each factor of the implicit
-term also matching individually at ratio 1.0000.
+solve per person rather than one per item parameter. Against central finite
+differences with the modes re-solved at every perturbation it reaches
+correlation 1.000000 and maximum absolute difference 8e-08, with each factor of
+the implicit term also matching individually at ratio 1.0000.
 
 One approximation remains, of substance rather than of bookkeeping:
 
 - The person modes are solved to a tolerance, not exactly, so the envelope
   argument holds only to that tolerance.
 
-\(H_i\) itself used to use expected (Fisher) information rather than the
-observed Hessian -- coinciding exactly for the 2PL, which is why that
-distinction went unnoticed until it was checked on the 3PL and 4PL. Since
-September 2026 it is the observed Hessian everywhere; see CLAUDE.md, "The
-Laplace curvature, and the gradient test that proved nothing" for why that
-was a correctness fix rather than a refinement. Fisher information is still
-used elsewhere, for the Newton step that solves each mode, because its
-guaranteed positive definiteness is what makes that solve robust from a cold
-start -- a different role with a different curvature (see the note at the
-top of `src/laplace_backend.cpp`). When the data's own contribution to
-\(H_i\) is not itself positive semidefinite, it is clipped to the nearest
-PSD matrix rather than switched to Fisher, which was tried and found to
-introduce a discontinuity in the objective.
+\(H_i\) is the observed Hessian, not expected (Fisher) information. The two
+coincide for the 2PL, where the logit link is canonical, and differ for the
+3PL and 4PL. The mode adjoint applies the implicit function theorem and needs
+the inverse of the actual Hessian, so only the observed Hessian makes the
+gradient exact for every model. Fisher information is used elsewhere, for the
+Newton step that solves each mode, because its guaranteed positive
+definiteness is what makes that solve robust from a cold start -- a different
+role with a different curvature (see the note at the top of
+`src/laplace_backend.cpp`). When the data's own contribution to \(H_i\) is not
+itself positive semidefinite, it is clipped to the nearest PSD matrix rather
+than switched to Fisher, because switching would make the objective
+discontinuous.
 
-Every parameter block now carries its adjoint. Writing \(s_i\) for the score,
+Every parameter block carries its adjoint. Writing \(s_i\) for the score,
 \(H_i\) for the person precision, \(Q\) for the prior precision, \(r_i\) for the
 centred mode and \(g_i = \partial \log|H_i| / \partial\theta\), the mode
 condition \(s_i - Q r_i = 0\) leaves \(\partial L/\partial r_i\) equal to
@@ -128,50 +122,42 @@ The outer optimizer is L-BFGS with warm starts.
 
 ## Interpretation
 
-This is the only Laplace backend. It replaced an alternating one, kept for a
-while under the name `laplace_fast`, which solved the person modes and then
-optimised the item block with those modes held fixed. Head to head on the same
-data, converged to the same objective, the alternating scheme needed about 85
-item evaluations where this one needed 32: it restarted its inner optimiser at
-every outer iteration and lost the accumulated curvature, and it spent the
-extra evaluations refining item parameters against a posterior that was about
-to move. It also paid a posterior refresh each outer iteration, about 16 per
-cent of its runtime, which has no counterpart here.
+The obvious alternative is to alternate: solve the person modes, then
+optimise the item block with those modes held fixed. It is slower. Head to
+head on the same data, converged to the same objective, an alternating scheme
+needs about 85 item evaluations where this one needs 32: it restarts its inner
+optimiser at every outer iteration and loses the accumulated curvature, and it
+spends extra evaluations refining item parameters against a posterior that is
+about to move. It also pays a posterior refresh each outer iteration, about 16
+per cent of its runtime, which has no counterpart here.
 
-The premise behind the alternation did not survive measurement either. It
-existed to avoid re-solving the person modes, but with warm starts those solves
-take about 2.2 Newton iterations and accounted for roughly 1 per cent of its
-runtime. It was avoiding a cost that was not there.
+The premise behind alternation does not survive measurement either. It exists
+to avoid re-solving the person modes, but with warm starts those solves take
+about 2.2 Newton iterations and account for roughly 1 per cent of the runtime.
 
-The one place the alternating backend looked better was parameter recovery on
-weakly identified designs -- 3PL, and sparse response patterns -- where it
-returned lower RMSE despite a lower likelihood. That was early stopping rather
-than a better estimator: driving it to converge harder moved its likelihood up
-to this backend's and its recovery down to match, monotonically and across
-seeds. The overfitting it accidentally protected against is real, but it
-belongs to the priors, not to where an optimiser happens to stall.
+Where an alternating scheme appears to do better -- parameter recovery on
+weakly identified designs, 3PL and sparse response patterns, with lower RMSE
+despite a lower likelihood -- that is early stopping rather than a better
+estimator: driven to converge harder, its likelihood rises to this backend's
+and its recovery falls to match, monotonically and across seeds. The
+overfitting that early stopping protects against is real, but it belongs to
+the priors, not to where an optimiser happens to stall.
 
 ## Status
 
-This is the backend `marginalApprox = "laplace"` selects, and the one the
-legacy names `"laplace_fast"` and `"laplace_direct"` now resolve to.
-
 The remaining approximation is the person modes, solved to a tolerance rather
-than exactly. \(H_i\) itself is the observed Hessian, not expected (Fisher)
-information, since September 2026 -- see "What is exact and what is
-approximate" above.
+than exactly; see "What is exact and what is approximate" above.
 
-Person and item predictors are both supported. Their gradients were checked
-against central finite differences of the objective: the item beta slots agree
-to about 2e-9, and the ability beta slots to about 1e-8.
+Person and item predictors are both supported. Their gradients agree with
+central finite differences of the objective to about 2e-9 for the item beta
+slots and about 1e-8 for the ability beta slots.
 
 ## Latent-correlation gradient
 
 The correlation parameters enter through the prior precision \(Q(\rho)\), which
 appears in the prior quadratic, in the prior normalising constant, and inside
-\(H_i = Q + I_i\); the solved mode moves with them as well. Decomposing the
-derivative against finite differences gives four contributions, and the kernel
-originally computed the first three:
+\(H_i = Q + I_i\); the solved mode moves with them as well. The derivative has
+four contributions:
 
 1. the prior quadratic, \(-\tfrac12\sum_i r_i^\top (dQ) r_i\);
 2. the prior normaliser, \(\tfrac{N}{2}\operatorname{tr}(Q^{-1} dQ)\);

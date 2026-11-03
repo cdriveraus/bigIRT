@@ -6,14 +6,15 @@
 ## probability itself, at the same weights w_r. No fitting noise enters; the
 ## only tolerance is the difference quotient's.
 ##
-## Two derivatives were wrong before this test existed, and neither shows on a
-## 2PL without covariates, which is what the other information tests use:
+## Two derivatives are easy to get wrong, and neither shows on a 2PL without
+## covariates, which is what the other information tests use:
 ## * the asymptotes are c = plogis(x)/2 and d = plogis(x)/2 + 1/2, so
-##   dc/dx = c(1 - 2c) and dd/dx = (2d - 1)(1 - d); the code used c(1 - c) and
-##   d(1 - d), overstating their information by (1-c)^2/(1-2c)^2 and
-##   d^2/(2d-1)^2 -- 18 and 34 per cent at the worst item of a small 4PL;
+##   dc/dx = c(1 - 2c) and dd/dx = (2d - 1)(1 - d); the plain logistic
+##   factors c(1 - c) and d(1 - d) would overstate their information by
+##   (1-c)^2/(1-2c)^2 and d^2/(2d-1)^2 -- 18 and 34 per cent at the worst item
+##   of a small 4PL;
 ## * discrimination multiplies the row ability, which includes the person
-##   covariate term x_row'beta; the code used the person's base ability.
+##   covariate term x_row'beta, not the person's base ability alone.
 
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")

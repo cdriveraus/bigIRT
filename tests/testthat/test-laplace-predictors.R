@@ -1,11 +1,10 @@
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
-## Covariate effects at K > 1 come back as K x P matrices. (Two tests that
-## compared Laplace covariate effects with joint MAP's, unlinked, sat behind
-## an environment variable nothing set; they are gone. MAP's latent scale is
-## set by its priors, so its parameters are not comparable without linking:
-## the comparison could neither pass nor fail for the right reason.)
+## Covariate effects at K > 1 come back as K x P matrices. They are not
+## compared with joint MAP's: MAP's latent scale is set by its priors, so its
+## parameters are not comparable without linking, and an unlinked comparison
+## could neither pass nor fail for the right reason.
 test_that("laplace reports multivariate predictor effects with matrix dimensions", {
   set.seed(13)
 

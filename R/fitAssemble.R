@@ -1,6 +1,5 @@
 ## The parts of a fit fitIRT() assembles after the estimator has run, and
-## the empirical-Bayes rounds around it, as functions of their own (they
-## were its body until November 2026).
+## the empirical-Bayes rounds around it.
 
 ## Empirical Bayes: refit, update the prior hyperparameters from the fit,
 ## repeat until they stop moving. `fit_pass(state, sdat, final)` is one fit
@@ -20,9 +19,9 @@ bigIRT_fit_ebayes <- function(state, sdat, fit_pass, rounds, method, multiplier,
     priorPrecision <- pass$prior_precision
 
     if(eb_round > eb_rounds) break
-    ## Training rows only. Every row used to go in here, so held-out responses
-    ## added their design information to the hyperparameter update (their
-    ## scores do not enter, which is why flipping them never showed it).
+    ## Training rows only: held-out responses must not add their design
+    ## information to the hyperparameter update. (Their scores do not enter
+    ## it, so flipping held-out scores cannot reveal a leak here.)
     ## (The pass's own row context: it depends on the data, which the
     ## rounds do not change, and not on the priors, which they do.)
     eb_rows <- directFit$row_context %||%
@@ -63,8 +62,8 @@ bigIRT_fit_ebayes <- function(state, sdat, fit_pass, rounds, method, multiplier,
     ## difficulty and discrimination are still converging nicely. Freeze only
     ## the block that reverses and let the others carry on.
     ## Reversal, not rate, is the signal. A converging block can take a bigger
-    ## step than the one before -- difficulty ran 10 -> 1.93 -> 1.25 -> 0.78,
-    ## converging the whole way -- so freezing on a grown step throws away
+    ## step than the one before -- difficulty can run 10 -> 1.93 -> 1.25 ->
+    ## 0.78, converging the whole way -- so freezing on a grown step throws away
     ## good rounds. A block that has been shrinking and turns around is the
     ## one that is not going to settle.
     delta <- eb_after - eb_before
@@ -89,9 +88,9 @@ bigIRT_fit_ebayes <- function(state, sdat, fit_pass, rounds, method, multiplier,
     ## to give the hyperparameter step something to work from. The pass that
     ## follows the last update is the one whose estimates are returned, and it
     ## runs at the requested tolerance with the Newton polish. Breaking out
-    ## here returned a fit optimised a thousand times too loosely and never
-    ## polished, which left it just the wrong side of the gradient tolerance.
-    ## Retiring the budget instead makes the next iteration that final pass.
+    ## here would return a fit optimised a thousand times too loosely and
+    ## never polished; retiring the budget instead makes the next iteration
+    ## that final pass.
     if(max(rel_vec[setdiff(names(rel_vec), eb_frozen)], 0) < 1e-3 ||
        length(eb_frozen) >= length(rel_vec)) eb_rounds <- eb_round
   }
@@ -139,10 +138,10 @@ bigIRT_fit_status <- function(directFit, sdat, estimator, optimizer, tolScale, g
   ## A single scaled norm sums over every parameter, so it cannot say which
   ## block is responsible and it hides one stuck parameter among thousands.
   ## It also lets a small block with a naturally larger gradient dominate the
-  ## whole criterion.  The gate stays as it is -- changing it would move every
+  ## whole criterion. The gate is kept -- changing it would move every
   ## existing fit -- but the shape of the gradient is recorded, and the case
-  ## that actually caused trouble is flagged: a handful of parameters holding
-  ## most of the norm.
+  ## that causes trouble is flagged: a handful of parameters holding most of
+  ## the norm.
   dgrad <- directFit$optim$grad
   dlay <- directFit$optim$layout
   block_tab <- NULL; block_imbalance <- FALSE
@@ -197,12 +196,12 @@ bigIRT_fit_status <- function(directFit, sdat, estimator, optimizer, tolScale, g
     ## log|P0| of the ability prior the objective was evaluated with, for
     ## logLik()'s normalising constant: normalise = TRUE rewrites
     ## abilityPrior$precision for the new metric, and reading the constant
-    ## from there moved logLik() under a pure reparameterisation.
+    ## from there would move logLik() under a pure reparameterisation.
     ability_prior_logdet = as.numeric(determinant(as.matrix(directFit$eval$prior_mats$precision),
       logarithm = TRUE)$modulus),
     ## The objective `logLik` (and fit$optim$logLik) is the value of: "map"
     ## for the joint posterior, "agq" or "laplace2" when a Laplace fit was
-    ## refined (laplaceRefine), "laplace" otherwise. For a refined fit
+    ## refined (irtControl(refine)), "laplace" otherwise. For a refined fit
     ## laplace_logLik is the Laplace objective at the Laplace optimum the
     ## refinement started from.
     marginal = if(isMAP) "map" else
@@ -287,9 +286,9 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
   fit$normalised <- TRUE
   ## Standardise by the latent distribution of the fitted metric (posterior
   ## modes plus posterior variance), not by the spread of the point
-  ## estimates, which are shrunk: that flattened the discriminations by
+  ## estimates, which are shrunk: that would flatten the discriminations by
   ## about a fifth at ten responses per person, on a metric the ability prior
-  ## had already fixed. Falls back to the point estimates when the fit kept
+  ## has already fixed. Falls back to the point estimates when the fit kept
   ## no posterior precision.
   latentMoments <- bigIRT_latent_moments(fit)
   if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2 && ncol(fit$pars$A) > 1){
@@ -306,8 +305,8 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
       AbilityMean = latentMoments$mean
     )
     ## In place, so the item and person labels stay: assigning the
-    ## returned vector left pars$B unnamed, and itemPars, scoreTest and
-    ## improveModel then labelled the items 1..J.
+    ## returned vector would leave pars$B unnamed, and itemPars, scoreTest
+    ## and improveModel would label the items 1..J.
     fit$pars$Ability[] <- normpars$Ability
     fit$pars$B[] <- normpars$B
     fit$pars$A[] <- normpars$A
@@ -323,15 +322,12 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
       ## construction; the spread of the transformed point estimates is
       ## smaller and is not the latent quantity.
       fit$abilityPrior$sd <- rep(normaliseScale, ncol(fit$pars$Ability))
-      ## Preserve what the model estimated before overwriting it.
-      ##
-      ## The line below replaces the latent correlation with the empirical
-      ## correlation of the fitted ability point estimates. Those are not the
-      ## same quantity: point estimates are attenuated by their own
-      ## estimation error, so the empirical value is a lower bound on the
-      ## latent one. With normalise = TRUE the estimated correlation was
-      ## therefore unreachable from the returned object, which is how a
-      ## Mindsteps fit came to report .320 for both.
+      ## Keep what the model estimated, as corr_latent, before overwriting
+      ## it. The line below replaces the latent correlation with the
+      ## empirical correlation of the fitted ability point estimates. Those
+      ## are not the same quantity: point estimates are attenuated by their
+      ## own estimation error, so the empirical value is a lower bound on the
+      ## latent one.
       if(!is.null(fit$abilityPrior$corr))
         fit$abilityPrior$corr_latent <- as.matrix(fit$abilityPrior$corr)
       fit$abilityPrior$corr <- stats::cor(fit$pars$Ability, use = "pairwise.complete.obs")
@@ -362,19 +358,19 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
   fit
 }
 
-## The fit's tables: itemPars and personPars in the caller's labels (`item`
-## and `id` are the column names given to fitIRT), the covariate effects,
-## raw and standardised, and the row-level effective parameters.
 ## Posterior SDs (N x K) from a K x K x N precision array: sqrt(diag(P^-1))
-## for each person. In one dimension that is 1 / sqrt(P), which is exactly
-## what solve() gave; beyond it a native loop, since an R loop of solve()
-## over persons cost a second per 100,000 of them.
+## for each person. In one dimension that is 1 / sqrt(P); beyond it a native
+## loop, since an R loop of solve() over persons costs a second per 100,000
+## of them.
 bigIRT_precision_sd <- function(P){
   if(dim(P)[1] == 1L) return(matrix(sqrt(1 / as.numeric(P)), ncol = 1L))
   storage.mode(P) <- "double"
   .Call(`_bigIRT_precision_sd_cpp_impl`, P)
 }
 
+## The fit's tables: itemPars and personPars in the caller's labels (`item`
+## and `id` are the column names given to fitIRT), the covariate effects,
+## raw and standardised, and the row-level effective parameters.
 bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, person_pred_names, preds){
   ###compute some output details
   itemA <- if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2){
@@ -406,11 +402,10 @@ bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, per
 
   ## Person posterior SDs from the per-person posterior precision, which every
   ## fit keeps (the curvature at the person's mode, conditional on the item
-  ## parameters, by either estimator). They used to come only from the
-  ## covariance, kept with irtControl(keepCovariance = TRUE) (or set by the
-  ## empirical-Bayes rounds), so a fit with ebayes = FALSE -- what the paper
-  ## recommends -- returned no _SD columns at all. Under normalise = TRUE
-  ## they are on the normalised metric (bigIRT_normalise_person_side).
+  ## parameters, by either estimator), not from the covariance, which only
+  ## some fits keep (irtControl(keepCovariance), empirical Bayes). Under
+  ## normalise = TRUE they are on the normalised metric
+  ## (bigIRT_normalise_person_side).
   if(is.null(fit$pars$sAbilitySD) &&
      !is.null(fit$personPosterior$precision)){
     P <- fit$personPosterior$precision; K <- ncol(as.matrix(fit$pars$Ability))
@@ -438,7 +433,8 @@ bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, per
     ## Standardised by the latent SD (posterior modes plus posterior
     ## variance), as normalise is. The SD of the shrunk point estimates is
     ## smaller -- .75 against .98 at ten responses a person -- and divided
-    ## into the coefficient it inflated the standardised effect by as much.
+    ## into the coefficient it would inflate the standardised effect by as
+    ## much.
     lmom <- bigIRT_latent_moments(fit)
     ability_sd <- if(!is.null(lmom)) lmom$sd else apply(as.matrix(fit$pars$Ability), 2, sd)
     ability_sd[!is.finite(ability_sd) | ability_sd == 0] <- 1
@@ -450,7 +446,7 @@ bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, per
     dimnames(fit$pars$Abeta)[[2]] <- (preds$A)
     fit$covariateEffects$A <- fit$pars$Abeta
     ## Over the loadings the model has, not the structural zeros of a
-    ## multidimensional loading matrix, which used to be counted in.
+    ## multidimensional loading matrix.
     a_live <- as.numeric(fit$pars$A); a_live <- a_live[is.finite(a_live) & a_live != 0]
     fit$covariateEffects$AStd <- t(t(fit$pars$Abeta) * bigIRT_col_sd(fit$prepared$itemPreds, fit$prepared$AitemPreds) / sd(a_live))
   }

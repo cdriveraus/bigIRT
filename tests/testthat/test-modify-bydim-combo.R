@@ -1,10 +1,10 @@
 ## A group gap specific to one subdomain with true DIF inside the same
 ## subdomain, against the gap. With the effect by dimension and item DIF only
-## as alternatives, item DIF won: flagged against a common effect, it covered
-## the subdomain's items wholesale, took in the gap, and the next round could
-## not undo it. combineBydim offers the effect by dimension with DIF screened
-## again at the model that has it, which keeps the gap as a gap and the DIF
-## as DIF.
+## as alternatives (combineBydim = FALSE), item DIF wins: flagged against a
+## common effect, it covers the subdomain's items wholesale, takes in the
+## gap, and the next round cannot undo it. combineBydim offers the effect by
+## dimension with DIF screened again at the model that has it, which keeps
+## the gap as a gap and the DIF as DIF.
 
 combo_data <- function(seed){
   set.seed(seed)

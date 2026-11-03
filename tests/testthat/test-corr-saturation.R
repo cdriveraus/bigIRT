@@ -1,22 +1,22 @@
-## Latent correlations that ran to exactly 1 and stayed there.
+## Latent correlations must not run to exactly 1 and stay there.
 ##
 ## Under rho = tanh(par) a step that overshoots lands in the flat tail, where
 ## the gradient is numerically zero and nothing brings the parameter back: the
 ## fit reports convergence with a correlation of 1.000, short of its optimum
-## (on a Mindsteps subsample, 154 nats). The first step overshot because the
-## metric's correlation block was Fisher information alone, several times
-## smaller than the actual curvature at a cold start (R/laplaceOptimizer.R,
-## bigIRT_laplace_corr_metric); and with that fixed a later step could still
-## reach the tail on some threaded runs, so the optimiser now holds each
-## partial correlation within +-.999 (bigIRT_laplace_corr_bounds). Each test
-## below fails on the code before the fix.
+## (on a Mindsteps subsample, 154 nats). Two things prevent it. The metric's
+## correlation block uses the observed curvature (R/laplaceOptimizer.R,
+## bigIRT_laplace_corr_metric): Fisher information alone is several times
+## smaller than the actual curvature at a cold start, so its first step
+## overshoots. And since even then a later step can reach the tail on some
+## threaded runs, the optimiser holds each partial correlation within +-.999
+## (bigIRT_laplace_corr_bounds).
 
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
 ## Three correlated subdomains, 4PL, every person answering many items, and
 ## a person predictor whose effect is common to the dimensions: the shape
-## of the Mindsteps build, where the saturation was found.
+## of the Mindsteps build, where saturation shows up.
 sat_data <- function(N = 1000L, J = 300L, per = 175L, r = .75, Pc = 6L, beta = 1, seed = 1L){
   set.seed(seed); K <- 3L
   sub <- rep(1:3, length.out = J)
@@ -44,8 +44,8 @@ sat_args <- function(d, ...){
 }
 
 test_that("a cold fit of correlated subdomains does not run its correlations to 1", {
-  ## Before the fix: every correlation's parameter near 40 after the first
-  ## step, one correlation 1.0000 at the end, 364 nats short.
+  ## Saturating, this fit puts every correlation's parameter near 40 after
+  ## the first step and ends with one correlation at 1.0000, 364 nats short.
   d <- sat_data()
   f <- suppressWarnings(do.call(fitIRT, sat_args(d)))
   cr <- f$abilityPrior$corr
@@ -63,10 +63,10 @@ test_that("the correlation curvature matches the objective's own at a cold start
   ## data say. The observed information of the Gaussian measurement model
   ## must match finite differences of the objective's own gradient in the
   ## correlation parameters, and the metric block must be no flatter than
-  ## that. Fisher alone is several times too flat there -- which is what let
-  ## the first step overshoot -- so the test checks that the case is one
-  ## where it matters. (Zeroing the correlations at fitted items is not
-  ## such a case: with the items known, Fisher is about right.)
+  ## that. Fisher alone is several times too flat there -- enough to let the
+  ## first step overshoot -- so the test checks that the case is one where it
+  ## matters. (Zeroing the correlations at fitted items is not such a case:
+  ## with the items known, Fisher is about right.)
   d <- sat_data()
   first <- NULL
   orig <- bigIRT_laplace_metric_solver
@@ -131,8 +131,7 @@ test_that("fitIRT says so when a latent correlation ends on its bound", {
 })
 
 ## The curvature's data term, per person W = D - D H^-1 D with D = H - P0,
-## is native (it was an R loop of solve() over persons): the same numbers as
-## the formula written out.
+## is native: it must give the same numbers as the formula written out in R.
 test_that("the correlation curvature's per-person term matches its formula", {
   set.seed(8); K <- 3L; N <- 40L
   P0 <- solve(matrix(c(1, .5, .3, .5, 1, .4, .3, .4, 1), 3))

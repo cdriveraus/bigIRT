@@ -29,7 +29,7 @@ item and form. Default is 50.}
 }
 \value{
 A list with elements \code{itempars}, \code{personpars}, \code{loading_matrix},
-\code{ability_corr_matrix}, \code{raw}, \code{normalized}, and \code{reference_model}.
+\code{ability_corr_matrix} and \code{reference_model}.
 Each table is in long format with a \code{source} column, a source-specific
 \code{value} column, and a \code{referenceVal} column holding the aligned value from
 the reference model.
@@ -43,10 +43,11 @@ Which form to read: when every model identifies its metric the way the
 reference does -- the same fixed latent distribution, a confirmatory
 loading pattern -- the \code{"raw"} form is already on the reference's metric and
 is the one to compare. The \code{"normalized"} form standardises each model by
-the spread of its own ability estimates, which for a fitted model are point
-estimates shrunk toward the prior mean: it flattens the fitted loadings by
-roughly the square root of the reliability (about a fifth at ten responses
-per person) while the reference, standardised by its true abilities, is
-left alone, and so favours models with steeper loadings. Use it only when
-the metrics genuinely differ, and treat its curve RMSE accordingly.
+its latent distribution (\code{latent_sd} and \code{latent_mean} from
+\code{\link[=extractMIRTpars]{extractMIRTpars()}}) and a simulation by its true abilities. A fit that
+kept no posterior precision has no latent moments and is standardised by
+the spread of its point estimates, which are shrunk toward the prior mean:
+that flattens its loadings by roughly the square root of the reliability
+(about a fifth at ten responses per person). Use the normalized form only
+when the metrics genuinely differ.
 }

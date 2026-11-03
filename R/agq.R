@@ -31,7 +31,7 @@ bigIRT_gh_rule <- function(Q){
 ## Nodes per dimension for a fit with K free dimensions. The product rule
 ## costs Q^K likelihood passes per person, so fewer per dimension as K grows.
 ## Measured against 9^K optima on 2PL and 3PL data with cross loadings
-## (dev/optim/mdim_lowk.R): 3 nodes a dimension left loadings and difficulties
+## (dev/optim/mdim_lowk.R): 3 nodes a dimension leave loadings and difficulties
 ## up to 1.7 SE off at K = 2 and 3; 5 up to 0.4; 7 within 0.06.
 bigIRT_agq_default_nodes <- function(K) c(9L, 7L, 5L)[min(max(as.integer(K), 1L), 3L)]
 
@@ -57,7 +57,7 @@ bigIRT_agq_default_nodes <- function(K) c(9L, 7L, 5L)[min(max(as.integer(K), 1L)
 ## Cost grows as d^2 Q^2 / 2 + d^3 (Q3 - 1)^3 / 6 distinct nodes a person
 ## (2,185 at d = 9). Measured against 16,384-point QMC optima
 ## (dev/optim/pairs_fit.R; that reference is itself within 0.4 SE of a
-## 65,536-point one), on data with cross loadings where Laplace was up to 7
+## 65,536-point one), on data with cross loadings where Laplace is up to 7
 ## (3PL) and 13 (4PL) SE off, in loadings, mean / worst:
 ##   3PL K = 9: pairs 5 -0.11 / 0.87; pairs 7 + t3 -0.02 / 0.50 (84 s,
 ##              Laplace 8 s, reference 1,027 s)
@@ -66,7 +66,7 @@ bigIRT_agq_default_nodes <- function(K) c(9L, 7L, 5L)[min(max(as.integer(K), 1L)
 ##              pairs 7 + t5 -0.24 / 1.34 (47 s, reference 788 s).
 ##   4PL K = 9: Laplace -1.73 / 7.0 (asymptotes up to 9.5); pairs 7 + t3
 ##              -0.19 / 1.02 (87 s, Laplace 18 s, reference 992 s).
-## No refinement with this rule ran away or was reverted by the guard.
+## No refinement with this rule runs away or is reverted by the guard.
 ##
 ## With `points`: that many quasi-Monte Carlo points with equal weights --
 ## importance sampling through the Laplace Gaussian -- taken in antithetic
@@ -74,8 +74,8 @@ bigIRT_agq_default_nodes <- function(K) c(9L, 7L, 5L)[min(max(as.integer(K), 1L)
 ## departure from that Gaussian exactly. The points are a Halton sequence
 ## with a fixed Cranley-Patterson shift, so the rule, and the objective, are
 ## the same at every evaluation. Held fixed, they are exploitable at any count
-## an optimiser can afford: 256 points at nine dimensions ran away, and 4,096
-## left a correlation 145 SE off.
+## an optimiser can afford: 256 points at nine dimensions run away, and 4,096
+## leave a correlation 145 SE off.
 ##
 ## `inflate` widens the quasi-Monte Carlo proposal to s times the Laplace
 ## scale. The kernel's formula stays exact: with Z = s z the weights become
@@ -130,9 +130,9 @@ bigIRT_agq_rules <- function(K, nodes = NULL, points = NULL, inflate = NULL, pai
 ## their coefficients. Nodes shared between groups are stored once.
 ##
 ## Why the correction: on 4PL data at five dimensions the pairwise optimum
-## stopped improving past 7 nodes (loadings still 0.47 SE low on average
+## stops improving past 7 nodes (loadings still 0.47 SE low on average
 ## against a 16,384-point reference), the signature of truncation rather
-## than quadrature error; the 3-node three-way correction halved the
+## than quadrature error; the 3-node three-way correction halves the
 ## per-person error there (dev/optim/mdim_pairs.R).
 bigIRT_anova_rule <- function(d, Q, Q3 = 0L){
   terms <- list()   # key -> list(u, Q, coef)
@@ -167,8 +167,8 @@ bigIRT_anova_rule <- function(d, Q, Q3 = 0L){
     log_weights = unlist(ws), coefs = vapply(terms, function(x) x$coef, 1))
 }
 
-## Measured at nine dimensions (dev/optim/mdim_study.R): 1.15 gave the
-## smallest error at 256, 1024 and 4096 points; 1.5 was worse than none.
+## Measured at nine dimensions (dev/optim/mdim_study.R): 1.15 gives the
+## smallest error at 256, 1024 and 4096 points; 1.5 is worse than none.
 bigIRT_agq_default_inflate <- function(d) 1.15
 
 bigIRT_agq_default_points <- function(d) 256L

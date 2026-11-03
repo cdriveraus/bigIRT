@@ -140,10 +140,10 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
 }
 
 // Posterior SDs from a K x K x N array of per-person precisions: the square
-// roots of the diagonal of each inverse, as an N x K matrix. fitIRT took them
-// with an R loop of solve() over persons, a second per 100,000 persons in
-// serial at the end of every fit. LU with partial pivoting, as solve() uses,
-// so an indefinite precision gives the same NaN rather than an error.
+// roots of the diagonal of each inverse, as an N x K matrix. Here rather than
+// an R loop of solve() over persons, which costs a second per 100,000 persons
+// at the end of every fit. LU with partial pivoting, as solve() uses, so an
+// indefinite precision gives the same NaN rather than an error.
 extern "C" SEXP _bigIRT_precision_sd_cpp_impl(SEXP precisionSEXP) {
   BEGIN_RCPP
   Rcpp::NumericVector P(precisionSEXP);
@@ -165,7 +165,7 @@ extern "C" SEXP _bigIRT_precision_sd_cpp_impl(SEXP precisionSEXP) {
 // (bigIRT_laplace_corr_curvature in R/laplaceOptimizer.R): for each person,
 // W = D - D H^-1 D with D = H - P0, H the person's posterior precision and P0
 // the prior's, symmetrised and returned as row i of an N x K^2 matrix
-// (K x K column major). LU with partial pivoting, as R's solve() used.
+// (K x K column major). LU with partial pivoting, as R's solve() uses.
 extern "C" SEXP _bigIRT_corr_curvature_w_cpp_impl(SEXP HpSEXP, SEXP P0SEXP) {
   BEGIN_RCPP
   Rcpp::NumericVector Hp(HpSEXP);

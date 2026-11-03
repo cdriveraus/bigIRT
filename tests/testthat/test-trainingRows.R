@@ -77,9 +77,8 @@ test_that("trainingRows excludes held-out responses from fitIRT estimation", {
   expect_equal_abs(fit_a$pars$pcorrect, fit_b$pars$pcorrect, tolerance = 1e-6)
 })
 
-## (From test-loo.R, which despite its name never called looIRT.) A held-out
-## row's fitted probability and the training likelihood together give
-## the full-data likelihood, to the tolerance 50 of 10,000 rows allow,
+## A held-out row's fitted probability and the training likelihood together
+## give the full-data likelihood, to the tolerance 50 of 10,000 rows allow,
 ## single- and multi-threaded.
 test_that("held-out rows add to the training likelihood", {
   skip_on_cran()

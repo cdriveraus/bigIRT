@@ -1,8 +1,8 @@
 ## broom tidiers and a self-contained fit report.
 ##
 ## The tidiers are plain functions here and are registered against broom's
-## generics on load if broom is installed, so broom stays a suggestion rather
-## than a dependency and the functions still work without it.
+## generics when broom is loaded, so broom stays a suggestion rather than a
+## dependency and the functions still work without it.
 
 ## One row per item parameter, with the standard error and a Wald interval.
 ##
@@ -59,8 +59,8 @@ tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
   ## The primary loading stays in the "A" rows; on a fit with any signed
   ## loading, every free cross-loading gets a row of its own as well, term
   ## "A_<scale>", since it is a parameter of interest there and the A column
-  ## carries only the item's own scale. Fits without signed loadings report
-  ## exactly as before.
+  ## carries only the item's own scale. Fits without signed loadings get no
+  ## cross-loading rows.
   sdat <- x$prepared
   signed_mat <- if(!is.null(sdat)) bigIRT_signed_loading_matrix(sdat) else NULL
   signed_row <- rep(FALSE, nrow(out))
@@ -86,11 +86,9 @@ tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
   ## Standard errors are only computed when asked for. They need either the
   ## exact covariance the convergence certificate keeps -- read without any
   ## internals, and present on a default fit -- or the prepared internals to
-  ## compute a covariance afresh. (This used to demand the internals in both
-  ## cases, so a default fit got a column of NA standard errors even though
-  ## itemInformation() could read them from the certificate.) Returning a
-  ## column of NAs without saying why is the same trap as a column of zeros:
-  ## the caller reads the name, not the values, so say why.
+  ## compute a covariance afresh. Returning a column of NAs without saying why
+  ## is the same trap as a column of zeros: the caller reads the name, not the
+  ## values, so say why.
   can_se <- !is.null(x$internals) || (identical(method, "exact") &&
     !is.null(x$laplaceStatus$certificate$covariance$items))
   if(isTRUE(conf.int) && !can_se)
@@ -117,9 +115,9 @@ tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
     ##   D = logistic(z)/2 + .5,  dD/dz = (2D - 1)(1 - D)
     ## bigIRT_dc_dx()/bigIRT_dd_dx() (R/inference.R) derive and use the same
     ## two factors for the item-information block itself; using them here
-    ## keeps the two from drifting apart the way they once did -- the plain
-    ## logistic factors C(1-C) and D(1-D) overstate the C and D standard
-    ## errors here by (1-C)/(1-2C) and D/(2D-1) respectively.
+    ## keeps the two in step. The plain logistic factors C(1-C) and D(1-D)
+    ## would overstate the C and D standard errors by (1-C)/(1-2C) and
+    ## D/(2D-1) respectively.
     ## Difficulty is estimated directly and needs no transform.
     for(b in intersect(blocks, info$active)){
       sel <- out$term == b
@@ -199,8 +197,8 @@ glanceIRT <- function(x, ...){
     backend = x$backend %||% NA_character_,
     logLik = if(!is.null(ll)) as.numeric(ll) else NA_real_,
     df = if(!is.null(ll)) as.numeric(attr(ll, "df")) else NA_real_,
-    ## From the one logLik() above: AIC(x) and BIC(x) each called it again,
-    ## and its effective df can cost an itemInformation() pass.
+    ## From the one logLik() above: AIC(x) and BIC(x) would each call it
+    ## again, and its effective df can cost an itemInformation() pass.
     AIC = if(!is.null(ll)) stats::AIC(ll) else NA_real_,
     BIC = if(!is.null(ll)) stats::BIC(ll) else NA_real_,
     nobs_persons = as.integer(x$prepared$Nsubs),
@@ -249,8 +247,7 @@ augmentIRT <- function(x, ...){
 
 ## broom's generics take these methods by delayed registration in NAMESPACE
 ## (S3method(broom::tidy, bigIRT_fit, tidyIRT)), which R makes when broom is
-## loaded. An .onLoad hook used to load broom with bigIRT whenever it was
-## installed, to register them up front.
+## loaded.
 
 ## Render a self-contained HTML report for a fit.
 ##

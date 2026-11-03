@@ -1,7 +1,7 @@
 ## Test helper (sourced by testthat before the tests): the per-response
 ## probability of the observed response, recomputed in R from the reported
 ## parameters, in the caller's input row order so that it lines up with
-## fit$pars$p. Moved here from R/fitIRT.R, where only a test used it.
+## fit$pars$p.
 checkP <- function(fit){
   sd <- fit$prepared
   A <- as.matrix(fit$pars$A)

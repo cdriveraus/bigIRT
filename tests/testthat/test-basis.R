@@ -1,7 +1,6 @@
 ## One covariate basis (R/basis.R) for the score tests and model building.
-## The score tests' own builder made factor indicators with model.matrix(),
-## which drops a row with a missing value, so the basis came back shorter
-## than the covariate it was meant to line up with.
+## The basis must line up row for row with the covariate, so a missing value
+## keeps its row; factor indicators from model.matrix() would drop it.
 
 test_that("a factor basis keeps a missing value's row, as missing", {
   z <- c("a", "b", NA, "b", "c")

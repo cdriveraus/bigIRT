@@ -3,8 +3,7 @@ optimBisection <- function(fn, maxiter=200,tol=.001,mn=-5, mx=5,...){
   ## Widen or pull in the bracket until both endpoints can be evaluated and
   ## straddle a root. A response pattern with no interior root -- every item
   ## correct, or none -- never straddles one, so the attempt count has to end
-  ## the search: previously the counter was set once and only ever cleared by
-  ## success, and such a person sent this into an unbreakable loop.
+  ## the search, or such a person would loop forever.
   fnmn <- NA_real_
   fnmx <- NA_real_
   bracketed <- FALSE
@@ -22,7 +21,8 @@ optimBisection <- function(fn, maxiter=200,tol=.001,mn=-5, mx=5,...){
       break
     }
     ## Widen both ways by the current width. Computing it once matters: taking
-    ## mx - mn again after moving mn made the upper expansion twice the lower.
+    ## mx - mn again after moving mn would make the upper expansion twice the
+    ## lower.
     width <- mx - mn
     mn <- mn - width
     mx <- mx + width
@@ -51,9 +51,7 @@ optimBisection <- function(fn, maxiter=200,tol=.001,mn=-5, mx=5,...){
 
 ## Warm's weighted-likelihood estimating function, in the parameterisation
 ## fitIRT reports: p = c + (d - c) g, g = logistic(a theta - b), so B is an
-## intercept, not a difficulty. (Until November 2026 this took
-## logistic(a (theta - b)), the difficulty form, which is wrong for every item
-## with a != 1, and dropped d.) The root of
+## intercept, not a difficulty. The root of
 ##   sum (y - p) p' / (p (1 - p)) + J / (2 I),
 ##   I = sum p'^2 / (p (1 - p)),  J = sum p' p'' / (p (1 - p)),
 ## is the WLE. Where a probability rounds to 0 or 1 the terms are NaN, and
@@ -149,8 +147,8 @@ wleIRT <- function(fit){
         "estimate uses only the loading on that scale.", call. = FALSE)
   }
 
-  ## One pass to group the responses by person and scale; the old per-person
-  ## `%in%` scan was quadratic in the data.
+  ## One pass to group the responses by person and scale, so the cost is
+  ## linear in the data rather than a per-person scan.
   cells <- split(seq_along(id), id + (sc - 1L) * N)
   for(key in names(cells)){
     r <- cells[[key]]

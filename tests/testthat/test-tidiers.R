@@ -84,8 +84,8 @@ test_that("bigIRT_dc_dx/bigIRT_dd_dx match finite differences of the actual tran
   fd_d <- (dfunc(z + h) - dfunc(z - h)) / (2 * h)
   expect_equal(bigIRT_dc_dx(cfunc(z)), fd_c, tolerance = 1e-6)
   expect_equal(bigIRT_dd_dx(dfunc(z)), fd_d, tolerance = 1e-6)
-  ## The plain-logistic factors a bug once used are NOT close, so this is
-  ## not a tolerance wide enough to pass by accident.
+  ## The plain-logistic factors are NOT close, so this is not a tolerance
+  ## wide enough to pass by accident.
   expect_gt(max(abs(cfunc(z) * (1 - cfunc(z)) - fd_c)), 1e-3)
   expect_gt(max(abs(dfunc(z) * (1 - dfunc(z)) - fd_d)), 1e-3)
 })
@@ -155,11 +155,11 @@ test_that("the report renders to a self-contained file", {
   expect_gt(file.size(out), 10000)
 })
 
-## Every test above fits with keepInternals = TRUE, so none of them saw what a
-## default fit gets. The certificate keeps the exact covariance on a default
-## fit, and itemInformation() reads it without the prepared internals; tidyIRT
-## used to refuse to ask, warn that the fit carried no prepared data, and
-## return a column of NA standard errors.
+## Every test above fits with keepInternals = TRUE, so none of them sees what
+## a default fit gets. The certificate keeps the exact covariance on a default
+## fit, and itemInformation() reads it without the prepared internals, so
+## tidyIRT must return the same standard errors, without a warning about
+## missing prepared data.
 test_that("a default fit (no keepInternals) still gets standard errors", {
   set.seed(4)
   s <- simIRT(Nsubs = 600L, Nitems = 20L, Nscales = 1, NitemsAnswered = 15L,

@@ -132,17 +132,11 @@ bigIRT_laplace_direct_layout <- function(sdat, estimateAbilityCorr = FALSE){
 
 ## Whether the person-predictor coefficients were kept out of estimation.
 ##
-## The reported flag used to be `sdat$NpersonPreds > 0`, which is backwards: it
-## read TRUE for exactly the fits that estimate the coefficients, and FALSE
-## whenever there was nothing that could be frozen. The freezing it was named
-## for belonged to the withdrawn alternating backend, which took its item step
-## against a frozen posterior; the direct backend puts `ability_beta` into the
-## free parameter vector whenever person predictors exist.
-##
 ## Ask the layout rather than the data, so the flag stays true to whatever a
 ## backend actually does: coefficients are frozen only if they exist and the
-## optimiser did not carry them. A missing layout means nothing was optimised,
-## which is frozen too.
+## optimiser did not carry them (the direct backend carries `ability_beta`
+## whenever person predictors exist). A missing layout means nothing was
+## optimised, which is frozen too.
 bigIRT_laplace_beta_frozen <- function(sdat, layout){
   npred <- sdat$NpersonPreds %||% 0L
   if(!isTRUE(npred > 0L)) return(FALSE)
@@ -156,7 +150,7 @@ bigIRT_laplace_beta_frozen <- function(sdat, layout){
 ## can so be common to several dimensions, or absent from one, as when a
 ## dimension is to be judged on the dependence it explains rather than on a
 ## group difference it could absorb (improveModel). Without a map every entry
-## is its own coefficient, which is what every fit did before.
+## is its own coefficient.
 bigIRT_beta_map <- function(sdat){
   n <- as.integer(sdat$Nscales) * as.integer(sdat$NpersonPreds %||% 0L)
   m <- sdat$abilityBetaMap
@@ -238,16 +232,16 @@ bigIRT_laplace_beta_scale <- function(sdat){
 ## Per-parameter optimiser scaling for every block whose gradient aggregates
 ## over many units while holding few parameters.
 ##
-## Each such block was found the hard way, one at a time. A covariate
-## coefficient's gradient sums over every person while an item parameter's sums
-## only over its own responses, so one curvature estimate cannot size steps for
-## both. The mean hyperparameters have the same shape -- each is informed by
-## every item -- and at Mindsteps scale A_mean alone held 78 per cent of the
-## gradient norm while the fit reported convergence. So do the item covariates:
-## with `itemSpecificBetas = FALSE`, the default, a single shared coefficient
-## held 92 per cent of it on a 2,000-item fit. The rule is the same throughout,
-## the square root of the ratio of contributing units, and they are listed
-## together here so the next block added is not missed as these three were.
+## A covariate coefficient's gradient sums over every person while an item
+## parameter's sums only over its own responses, so one curvature estimate
+## cannot size steps for both. The mean hyperparameters have the same shape --
+## each is informed by every item -- and unscaled, at Mindsteps scale, A_mean
+## alone holds 78 per cent of the gradient norm while the fit reports
+## convergence. So do the item covariates: with `itemSpecificBetas = FALSE`,
+## the default, an unscaled shared coefficient holds 92 per cent of it on a
+## 2,000-item fit. The rule is the same throughout, the square root of the
+## ratio of contributing units, and the blocks are listed together here so a
+## new block of this shape is not missed.
 bigIRT_laplace_par_scale <- function(sdat, layout){
   n <- bigIRT_laplace_layout_size(layout)
   out <- rep(1, n)
@@ -269,16 +263,15 @@ bigIRT_laplace_par_scale <- function(sdat, layout){
   ## The ability mean is informed by every person.
   if(length(layout$ability_mean))
     out[layout$ability_mean] <- min(max(sqrt(per_item / nsub), 1e-4), 1e4)
-  ## So is each latent correlation, and leaving it out was the reason the
-  ## correlation estimator saturated. Its gradient sums over every person while
+  ## So is each latent correlation. Its gradient sums over every person while
   ## an item parameter's sums over its own responses, so a step sized for the
   ## item block overshoots it by orders of magnitude. The correlation is
   ## bounded -- rho = tanh(par) under the default parameterisation -- so
   ## overshooting does not merely slow convergence, it lands in the flat tail
-  ## where the gradient is numerically zero and the fit can never come back.
-  ## That produced exactly 1.000 for any generating value from about .6 up,
-  ## while still reporting convergence, because the vanished gradient left
-  ## nothing for the total norm to notice.
+  ## where the gradient is numerically zero and the fit can never come back:
+  ## unscaled, any generating value from about .6 up ends at exactly 1.000,
+  ## with convergence reported because the vanished gradient leaves nothing
+  ## for the total norm to notice.
   if(length(layout$corr))
     out[layout$corr] <- min(max(sqrt(per_item / nsub), 1e-4), 1e4)
   ## Item covariates, where the default is the bad case: one coefficient per
@@ -297,7 +290,7 @@ bigIRT_laplace_par_scale <- function(sdat, layout){
     sdk <- rep(1, npred)
     if(!is.null(ipred) && length(prednames)){
       ## sdat stores these as column indices, and itemPreds without dimnames,
-      ## so the name lookup this once was never matched and every SD was 1.
+      ## so a lookup by name alone would never match and leave every SD at 1.
       cols <- if(is.numeric(prednames)) as.integer(prednames[prednames >= 1 & prednames <= ncol(ipred)])
         else intersect(prednames, colnames(ipred))
       if(length(cols) == npred){

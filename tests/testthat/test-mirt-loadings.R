@@ -219,7 +219,7 @@ test_that("runtime laplace fit exposes row-effective outputs", {
   ## That is the shape the rest of the package relies on -- the normalisation
   ## step rotates it as precision[,,ii], and precision_chol and
   ## logdet_precision are indexed to match -- so the dimensions are asserted
-  ## directly rather than through is.matrix, which only held back when a
+  ## directly rather than through is.matrix, which would hold only if a
   ## single dimension collapsed the array to two.
   expect_equal(dim(fit$personPosterior$precision),
                c(fit$prepared$Nscales, fit$prepared$Nscales, fit$prepared$Nsubs))

@@ -18,8 +18,8 @@ test_that("training log-likelihood is the fit's marginal and parameters count on
   p <- r$path
   expect_true(all(c("train_loglik_before", "train_loglik_after", "df_before", "df_after", "train_persons") %in% names(p)))
   ## The fit's own log-likelihood is the quadrature marginal over the training
-  ## persons (the fit's objective is that marginal, with laplaceRefine =
-  ## "agq"), by the same computation heldoutPersonLogLik() makes for the held-out.
+  ## persons (the fit's objective is that marginal, with refine = "agq"), by
+  ## the same computation heldoutPersonLogLik() makes for the held-out.
   bf <- r$base_fit
   trn <- which(as.integer(bf$prepared$trainingLogical) == 1L)
   quad <- bigIRT_modify_marginal(bf, trn)$loglik

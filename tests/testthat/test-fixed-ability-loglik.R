@@ -1,9 +1,9 @@
 ## A person whose ability is fixed (personDat) contributes their likelihood
 ## at that ability and its prior density, and no Laplace term: nothing is
-## integrated. Until November 2026 the pinned dimension still added its
-## log(2 pi) / 2 and its pinned 1/jitter precision to the Laplace term, so
-## logLik moved by about -6 nats per fixed person-dimension and could not be
-## compared across personDat fixings or against the quadrature objective.
+## integrated. A pinned dimension that added its log(2 pi) / 2 and its
+## pinned 1/jitter precision to the Laplace term would move logLik by about
+## -6 nats per fixed person-dimension, and logLik could not be compared
+## across personDat fixings or against the quadrature objective.
 
 test_that("a fixed person adds exactly their likelihood and prior density to logLik", {
   skip_on_cran()

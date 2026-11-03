@@ -11,14 +11,10 @@
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
-// Worker inputs: read-only views of the R arrays, no copy.
-//
-// These used to be owned copies, made on every .Call. The copies were there
-// because RcppParallel's RVector/RMatrix views had been the source of
-// process-level exits in predictor-bearing fits on Windows, and they were
-// correct -- but they were serial, O(Nobs) per array per call, and on a 1.5M
-// response fit at eight threads the person kernel spent more time in its
-// serial part (copies and index) than in its parallel one.
+// Worker inputs: read-only views of the R arrays, no copy. Owned copies would
+// be serial, O(Nobs) per array per call: on a 1.5M response fit at eight
+// threads the person kernel would spend more time copying than in its
+// parallel part.
 //
 // A view here is a raw pointer taken at the .Call boundary on the main thread
 // (which also materialises any ALTREP vector there, so no worker thread ever
@@ -83,15 +79,12 @@ inline void bigirt_check_signed(const Rcpp::IntegerVector& A_signed, const R_xle
 // Statistically, Laplace approximates one integrand, so it needs that
 // integrand's curvature rather than an average over responses the person did
 // not give. Mechanically, the mode adjoint applies the implicit function
-// theorem and needs the inverse of the actual Hessian: feeding it the Fisher
-// surrogate made the item gradient miss the true total derivative by 1e-3 to
+// theorem and needs the inverse of the actual Hessian: fed the Fisher
+// surrogate, the item gradient misses the true total derivative by 1e-3 to
 // 4e-2 for the 3PL and 4PL, at one, two and three dimensions, while the 2PL
-// stayed exact and hid it. See tests/testthat/test-laplace-direct-gradients.R.
-//
-// Fisher curvature was selectable until September 2026 and is no longer:
-// there was no regime in which it was the right choice for the Laplace part,
-// and carrying it meant carrying backend state that could disagree with the
-// fit that produced it.
+// stays exact, so a 2PL-only test cannot see it. See
+// tests/testthat/test-laplace-gradients.R. Fisher is therefore not an
+// option for the Laplace part: no regime makes it the right choice there.
 
 struct BigIRTRowTerms {
   double eta;
@@ -213,13 +206,12 @@ extern "C" SEXP _bigIRT_laplace_row_terms_debug_cpp_impl(
 // At a true mode the FULL Hessian must be, but the likelihood part alone need
 // not be. On a flat shoulder the observed curvature from the data can be net
 // negative, leaving a Gaussian propped up only by the prior and far wider
-// than the posterior it is approximating. Measured on a simulated 4PL fit,
-// one person in 800 came back with a posterior SD of 2.72 where quadrature
-// said 0.81 (Fisher said 0.50). Fisher information cannot do this, being
-// positive term by term, but those persons are not switched to it -- their
-// curvature is clipped to the nearest positive semidefinite matrix instead
-// (bigirt_psd_clip below); see its comment for why clipping replaced an
-// earlier design that switched.
+// than the posterior it is approximating. Unguarded, one person in 800 on a
+// simulated 4PL fit gets a posterior SD of 2.72 where quadrature says 0.81
+// (Fisher says 0.50). Fisher information cannot do this, being positive term
+// by term, but those persons are not switched to it -- their curvature is
+// clipped to the nearest positive semidefinite matrix instead
+// (bigirt_psd_clip below; its comment says why).
 //
 // For K = 1 this reduces to
 // "the summed observed information from the responses is not negative".
@@ -241,32 +233,26 @@ inline bool bigirt_like_curvature_ok(const MatrixXd& like, Eigen::LDLT<MatrixXd>
 
 // Nearest positive semidefinite matrix, by clipping negative eigenvalues.
 //
-// This replaces an earlier design that switched the whole person over to the
-// Fisher curvature instead. That switch was discontinuous: at the boundary
-// the data curvature passes through zero, so log|H| stepped from log|prior|
-// to log|prior + W_fisher|. Measured by scanning one item difficulty across a
-// crossing, that is a jump of about 0.8 nats in a person's contribution --
-// 1765 times the ordinary step between adjacent points -- and the gradient
-// carries no term for it, which is precisely what a line search cannot cope
-// with. Clipping is continuous in W, so the objective is continuous, and
-// where clipping is active log|H| is locally flat in the item parameters, so
-// the matching gradient contribution is zero.
+// Clip rather than switch the whole person over to the Fisher curvature: a
+// switch is discontinuous. At the boundary the data curvature passes through
+// zero, so log|H| would step from log|prior| to log|prior + W_fisher|.
+// Scanning one item difficulty across a crossing, that is a jump of about 0.8
+// nats in a person's contribution -- 1765 times the ordinary step between
+// adjacent points -- and the gradient carries no term for it, which is
+// precisely what a line search cannot cope with. Clipping is continuous in W,
+// so the objective is continuous; its derivative is bigirt_clip_inverses'.
 //
 // Only reached when the LDLT test above fails, so the eigen solve costs
 // nothing on the overwhelming majority of persons.
-// Clipping counters. When every eigenvalue is clipped the curvature becomes
-// the prior alone, log|H| is exactly constant in the item parameters, and
-// zeroing its gradient contribution is exact -- that is always the case for
-// K = 1. When only SOME are clipped, which needs K > 1, zeroing the whole
-// contribution is an approximation: the value stays continuous but the
-// gradient does not match it in the unclipped directions.
-//
-// Until November 2026 that approximation is what ran. It is not rare: 3PL
-// respondents who guess right on items far beyond them have negative
-// curvature on one dimension and positive on another, and on such a design
-// the item gradient missed central differences by 3e-4 and the correlation
-// gradient by 55 per cent. The clip's own derivative now replaces the zero
-// (bigirt_clip_inverses, below), and the counts remain a diagnostic.
+// Clipping counters, a diagnostic. When every eigenvalue is clipped the
+// curvature becomes the prior alone and log|H| is exactly constant in the
+// item parameters -- always the case for K = 1. When only SOME are clipped,
+// which needs K > 1, log|H| still moves in the unclipped directions, and the
+// gradient takes the clip's own derivative (bigirt_clip_inverses, below).
+// Partial clips are not rare: 3PL respondents who guess right on items far
+// beyond them have negative curvature on one dimension and positive on
+// another. Zeroing their log-determinant gradient instead would miss central
+// differences by 3e-4 in the items and 55 per cent in the correlation.
 static std::atomic<long> bigirt_laplace_clip_full{0};
 static std::atomic<long> bigirt_laplace_clip_partial{0};
 
@@ -301,12 +287,11 @@ inline MatrixXd bigirt_psd_clip(const MatrixXd& W) {
 // curvature over all K dimensions; on return the rows and columns of fixed
 // abilities are zero and the free block is clipped if it needed to be. A fixed
 // ability is not integrated over, so its curvature must have no say: applied
-// over every dimension, the guard let a fixed dimension's negative curvature
-// clip the free block, and the gradient then dropped a log-determinant term
-// that was not flat -- a 7.8e-2 error against central differences in two
-// dimensions with one ability fixed for some persons. Returns whether it
-// clipped. The person and item kernels both call it, from identical inputs,
-// so they reach the identical decision.
+// over every dimension, the guard would let a fixed dimension's negative
+// curvature clip the free block -- a 7.8e-2 gradient error against central
+// differences in two dimensions with one ability fixed for some persons.
+// Returns whether it clipped. The person and item kernels both call it, from
+// identical inputs, so they reach the identical decision.
 inline bool bigirt_guard_free_curvature(MatrixXd& like, const std::vector<char>& is_free) {
   const int K = static_cast<int>(like.rows());
   std::vector<int> f;
@@ -336,8 +321,8 @@ inline bool bigirt_guard_free_curvature(MatrixXd& like, const std::vector<char>&
 //    Sigma = H^-1, Gamma_ij = (f(lam_i) - f(lam_j)) / (lam_i - lam_j) and
 //    Gamma_ii = f'(lam_i) for f(x) = max(x, 0): the derivative of a spectral
 //    function (Daleckii-Krein). Sigma_ld is Sigma where nothing is clipped
-//    and zero where everything is, which is why zeroing the gradient was
-//    exact in that case; partial clipping is everything between.
+//    and zero where everything is, so a full clip contributes no
+//    log-determinant gradient; partial clipping is everything between.
 //  - the mode's response to the parameters, by the implicit function
 //    theorem, needs the inverse of the actual Hessian P0 + W (with the same
 //    jitter), not of H.
@@ -504,16 +489,12 @@ inline MatrixXd bigirt_prior_precision_from_corr(const Rcpp::NumericVector& pars
   return llt.solve(MatrixXd::Identity(K, K));
 }
 
-// Native M-step for a Gaussian residual-ability prior.  theta_residual is the
-// posterior mode of u_i in theta_i = X_i beta + u_i.  Regressing u on X gives
-// the coefficient correction that restores E[u | X] = 0 without using an R
-// fitting path.
 // Per-person score and log-determinant-slope accumulations over responses.
 //
-// The R implementation of this was a third of every objective evaluation on
-// fits with person covariates, because the adjoint gradient path needs it and
-// it walks Nobs-length vectors several times over.  The arithmetic is entirely
-// elementwise plus one scatter by person, so it ports directly.
+// The adjoint gradient path needs these on every objective evaluation of a
+// fit with person covariates; in R, walking Nobs-length vectors several times
+// over, they would be a third of the evaluation. The arithmetic is entirely
+// elementwise plus one scatter by person.
 extern "C" SEXP _bigIRT_laplace_person_row_terms_cpp_impl(
     SEXP idsSEXP, SEXP ySEXP, SEXP etaSEXP, SEXP cSEXP, SEXP dSEXP,
     SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP NSEXP, SEXP KSEXP) {
@@ -546,8 +527,8 @@ extern "C" SEXP _bigIRT_laplace_person_row_terms_cpp_impl(
     if(r < lo_p) r = lo_p;
     const double grad_eta = ((y[i] - p) / r) * s;
 
-    // Taken from the shared row terms: the observed curvature depends on
-    // the response, where the Fisher one this loop used to compute did not.
+    // The observed curvature's slope in eta, from the shared row terms (it
+    // depends on the response y).
     const double dw_deta = bigirt_row_terms(y[i], eta[i], crow[i], drow[i]).dwl_deta;
 
     // aSa = a' Sigma a for this response, from the K^2 blocks of this person.
@@ -571,8 +552,8 @@ extern "C" SEXP _bigIRT_laplace_person_row_terms_cpp_impl(
   END_RCPP
 }
 
-// a' Sigma a per response, for the item-information blocks. The R version made
-// K^2 passes over the response set, one per covariance block.
+// a' Sigma a per response, for the item-information blocks, in one pass over
+// the response set rather than one per covariance block.
 extern "C" SEXP _bigIRT_row_aSa_cpp_impl(
     SEXP idsSEXP, SEXP loadingsSEXP, SEXP sigmaSEXP, SEXP NSEXP, SEXP KSEXP) {
   BEGIN_RCPP
@@ -601,8 +582,8 @@ extern "C" SEXP _bigIRT_row_aSa_cpp_impl(
 }
 
 // Item information blocks: S[b1,b2,item] = sum_rows V_b1 V_b2 wcorr, gathered
-// by item. The R version ran one rowsum over the whole response set for each
-// of the P(P+1)/2 distinct pairs; this makes a single pass.
+// by item, in a single pass rather than a rowsum over the whole response set
+// for each of the P(P+1)/2 distinct pairs.
 extern "C" SEXP _bigIRT_item_info_accum_cpp_impl(
     SEXP itemSEXP, SEXP VSEXP, SEXP wcorrSEXP, SEXP niSEXP) {
   BEGIN_RCPP
@@ -641,11 +622,11 @@ extern "C" SEXP _bigIRT_item_info_accum_cpp_impl(
 // person and run in parallel.
 //
 // The beta gradient's third term needs c_i = sum_j slope_w_ij lo_ij before it
-// can weight any of that person's responses, which is why this was two sweeps
-// over the whole response set. Grouped by person the dependency is local: both
-// passes run over one person's rows, which is a hundred or so values that stay
-// in cache, so nothing has to be stored between them and no accumulator scales
-// with N * K^2 * P.
+// can weight any of that person's responses, which ungrouped takes two sweeps
+// over the whole response set. Grouped by person the dependency is local:
+// both passes run over one person's rows, which is a hundred or so values
+// that stay in cache, so nothing has to be stored between them and no
+// accumulator scales with N * K^2 * P.
 //
 // It also parallelises cleanly. Persons are disjoint, so score and slope are
 // written to slots no other thread touches; only the K x P gradient needs a
@@ -802,11 +783,9 @@ extern "C" SEXP _bigIRT_laplace_person_beta_grouped_cpp_impl(
 
 // Ability-beta gradient for person predictors that vary within a person.
 //
-// The R path derived the same per-response quantities the row-terms kernel
-// above already computes, then assembled the gradient in R. Both are avoided
-// here: this repeats the arithmetic (about twenty flops, cheaper than storing
-// and re-reading three vectors the length of the response set) and accumulates
-// the K x P result directly.
+// This repeats the per-response arithmetic of the row-terms kernel above
+// (about twenty flops, cheaper than storing and re-reading three vectors the
+// length of the response set) and accumulates the K x P result directly.
 //
 // The gradient is
 //
@@ -895,12 +874,11 @@ extern "C" SEXP _bigIRT_laplace_ability_beta_rows_cpp_impl(
 }
 
 // Reduction over people for the frozen-mode item objective and gradient.
-// The worker owns copies of everything it reads, signals failure through
-// failure_code rather than by throwing, and already carries the splitting
+// The worker reads only views taken on the main thread, signals failure
+// through failure_code rather than by throwing, and carries the splitting
 // constructor and join a reduction needs, so it is safe to run in parallel.
 // This is the dominant cost of a fit: L-BFGS evaluates it many times per
-// item block, and while it ran serially the cores argument had almost no
-// effect on total runtime.
+// item block, so it is where the cores argument pays.
 
 struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
   const BigIRTObsIndex& obs_by_subj;
@@ -909,7 +887,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
   BigIRTOwnedMatrix<int> A_ref;
   BigIRTOwnedMatrix<double> A_fixed_value;
   BigIRTOwnedMatrix<double> A_pred;
-  // 1 where a free loading takes the identity link (see the note at the top).
+  // 1 where a free loading takes the identity link (bigirt_common.h).
   BigIRTOwnedVector<int> A_signed;
   BigIRTOwnedVector<int> B_ref;
   BigIRTOwnedVector<double> B_fixed_value;
@@ -959,8 +937,8 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   // Row-effective outputs. This worker already derives the effective
   // discrimination, difficulty, asymptotes and linear predictor for every
-  // response; without these it discards them and R rebuilds the same four
-  // quantities for the adjoint gradient path, which was a quarter of every
+  // response; writing them here spares R rebuilding the same four quantities
+  // for the adjoint gradient path, which would be a quarter of every
   // objective evaluation. Each response belongs to exactly one subject, so the
   // writes are disjoint and need no synchronisation. Borrowed, never owned.
   double* out_eta = nullptr;
@@ -972,10 +950,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
   // Which abilities are free, Nsubs x K (0 where personDat fixes one); empty
   // means all free. A fixed dimension is pinned out of the person's precision
   // here exactly as the person kernel pins it, whose log-determinant is the one
-  // the objective's value uses. Without it this worker took log|H| and its
-  // derivatives over every dimension, so with any ability fixed the gradient
-  // described a different function from the value: off by 100 per cent and
-  // more against central differences (test-laplace-direct-gradients.R).
+  // the objective's value uses. Without it, log|H| and its derivatives would
+  // run over every dimension, so with any ability fixed the gradient would
+  // describe a different function from the value: off by 100 per cent and
+  // more against central differences (test-laplace-gradients.R).
   BigIRTOwnedMatrix<int> free_mask;
 
   BigIRTLaplaceItemBlockWorker(
@@ -1068,11 +1046,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   void operator()(std::size_t begin, std::size_t end) {
     const MatrixXd eye = MatrixXd::Identity(K, K);
-    // Scratch for the whole chunk, reused by every subject in it. These were
-    // constructed inside the loops: per response, a VectorXd each for the
-    // loadings and their link slopes on the way in and two more (z, Sigma a)
-    // on the way out -- four heap allocations per response per evaluation,
-    // all from the one process heap that every worker thread shares.
+    // Scratch for the whole chunk, reused by every subject in it, rather than
+    // constructed inside the loops: that would be four heap allocations per
+    // response per evaluation, all from the one process heap that every
+    // worker thread shares.
     std::vector<BigIRTRowTerms> row_terms;
     std::vector<double> row_a, row_a_mult, row_c_mult, row_d_mult;
     std::vector<double> Sa(static_cast<std::size_t>(K)), trace_by_theta(static_cast<std::size_t>(K)),
@@ -1243,11 +1220,10 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
       };
 
       // The direct optimizer differentiates a Laplace objective whose modes
-      // depend on item parameters.  The original frozen-mode gradient omitted
-      // this log-determinant contribution.  An adjoint solve gives the full
-      // correction with one KxK solve per person rather than one per item
-      // parameter: -1/2 u' d(score_theta)/d(psi), where
-      // u = Sigma * d(log|H|)/d(theta).
+      // depend on item parameters, so log|H| also moves through the modes.
+      // An adjoint solve gives that contribution with one KxK solve per
+      // person rather than one per item parameter:
+      // -1/2 u' d(score_theta)/d(psi), where u = Sigma * d(log|H|)/d(theta).
       std::fill(trace_by_theta.begin(), trace_by_theta.end(), 0.0);
       for (std::size_t oi = 0; oi < obs_idx.size(); ++oi) {
         const double* a = row_a.data() + oi * static_cast<std::size_t>(K);
@@ -1726,12 +1702,11 @@ static SEXP bigirt_person_step_block(
 
     void operator()(std::size_t begin, std::size_t end) {
       const MatrixXd eye = MatrixXd::Identity(K, K);
-      // Scratch for the whole chunk, reused by every subject in it. These were
-      // constructed inside the loops: two VectorXd per response to hold its
-      // offset and loadings, another per response on every log-posterior
-      // evaluation (several per Newton solve), and some fifteen vectors and
-      // matrices per Newton iteration -- all heap allocations, from the one
-      // process heap every worker thread shares.
+      // Scratch for the whole chunk, reused by every subject in it, rather
+      // than constructed inside the loops: that would be several heap
+      // allocations per response on every log-posterior evaluation and some
+      // fifteen per Newton iteration, all from the one process heap every
+      // worker thread shares.
       const std::size_t Ks = static_cast<std::size_t>(K);
       VectorXd theta(K), mu(K), diff(K), grad(K), grad_o(K), grad_try(K);
       VectorXd theta_o(K), theta_try(K), sub_grad(K), step_obs(K), step(K);
@@ -1776,13 +1751,12 @@ static SEXP bigirt_person_step_block(
             if (A_ref(obs, k) > 0) {
               // The beta-row index is not per response. With a single shared
               // effect the vector holds one element, so indexing it by the
-              // response number reads far past its end; with item-specific
-              // effects the row is chosen by the item. The item kernel already
-              // guards this way -- this worker did not, which is why it
-              // segfaulted whenever item covariates were present.
+              // response number would read far past its end; with
+              // item-specific effects the row is chosen by the item, as in
+              // the item kernel.
               const int a_beta_idx = (invspAbeta.nrow() == 1) ? 1 : A_ref(obs, k);
               const double raw_a = invspApars[A_ref(obs, k) - 1] + add_beta_term(obs, A_pred, invspAbeta, a_beta_idx);
-              // Identity link for a signed loading (see the note at the top).
+              // Identity link for a signed loading (bigirt_common.h).
               a_val = bigirt_loading_value(raw_a, A_signed[A_ref(obs, k) - 1] != 0);
             }
             loadings[oi * Ks + k] = a_val;
@@ -1858,11 +1832,8 @@ static SEXP bigirt_person_step_block(
         logpost_and_grad(theta, grad, prec, lp, false, &prec_obs);
 
         bool subj_converged = active.empty();
-        // Status codes match the serial kernel: 0 resolved, 1 not converged,
-        // 2 no acceptable step, 4 factorisation failed. Without them the R
-        // wrapper derived converged from a field this kernel never returned,
-        // replacing it with an empty vector; the convergence fraction became
-        // NaN and the outer loop then ran to its iteration limit.
+        // Status codes: 0 resolved, 1 not converged, 2 no acceptable step,
+        // 4 factorisation failed (5, set below, a failed finalisation).
         int subj_status = subj_converged ? 0 : 1;
         int used_iter = 0;
         for (int it = 0; it < max_iter && !subj_converged; ++it) {
@@ -1920,7 +1891,7 @@ static SEXP bigirt_person_step_block(
           bool success = false;
           success = bigirt_jittered_llt(sub_prec, try_prec, llt, jitter, max_attempts, chol_jitter);
           // Rcpp::stop here would longjmp out of a worker thread, which is
-          // undefined behaviour. Record it instead, as the serial kernel does.
+          // undefined behaviour. Record it instead.
           if (!success) { subj_status = 4; break; }
 
           step = llt.solve(sub_grad);
@@ -1989,9 +1960,8 @@ static SEXP bigirt_person_step_block(
         success = bigirt_jittered_llt(prec, try_prec, llt_full, jitter, max_attempts, chol_jitter);
         const bool observed_success = success;
         if (!success) {
-          // As in the serial kernel: retry with the Fisher curvature before
-          // giving up, so an indefinite observed Hessian on one person cannot
-          // abort the fit.
+          // Retry with the Fisher curvature before giving up, so an
+          // indefinite observed Hessian on one person cannot abort the fit.
           logpost_and_grad(theta, grad, prec, lp, false);
           for (int k = 0; k < K; ++k) {
             if (free_mask(subj, k) == 0) {
@@ -2060,11 +2030,9 @@ static SEXP bigirt_person_step_block(
     keep_covariance, theta_mode, precision, precision_chol, logdet_precision, niter, converged, status_code, clipped, objective, covariance,
     keep_covariance ? &clip_ld_store : nullptr, keep_covariance ? &clip_adj_store : nullptr
   );
-  // Parallel whatever the covariates. This used to run serially whenever
-  // item predictors were present: the worker read its inputs through
-  // RcppParallel's RVector/RMatrix views, which exited the process on Windows
-  // in predictor-bearing fits. The inputs are now owned copies (as in the item
-  // kernel), and the outputs are written per subject, disjointly.
+  // Parallel whatever the covariates: the inputs are views taken here on the
+  // main thread (see BigIRTOwnedVector), and the outputs are written per
+  // subject, disjointly.
   RcppParallel::parallelFor(static_cast<std::size_t>(0), static_cast<std::size_t>(Nsubs), worker, grain_size);
 
   // Raise here, on the main thread, rather than inside the worker (see the
@@ -2279,11 +2247,11 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
   double direct_value = 0.0;
   for (int subj = 0; subj < objective_by_subj.size(); ++subj) {
     // The Laplace term integrates the free abilities only. A fixed one is
-    // pinned out of the precision at 1/jitter, and both its log 2pi and that
-    // pinned entry used to enter here, so every fixed person-dimension moved
-    // the value by about -6 nats (-7.2 per fixed person in a 1D check). The
-    // pinned block is decoupled, so its Cholesky diagonal is exactly
-    // sqrt(1/jitter + chol jitter) and can be taken back out.
+    // pinned out of the precision at 1/jitter, so its log 2pi and that pinned
+    // entry are left out; counted, they would move the value by about -6 nats
+    // per fixed person-dimension. The pinned block is decoupled, so its
+    // Cholesky diagonal is exactly sqrt(1/jitter + chol jitter) and can be
+    // taken back out.
     double logdet_free = logdet_precision[subj];
     int n_free = K;
     if (has_mask) for (int k = 0; k < K; ++k) {
@@ -2373,7 +2341,7 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
     // dtheta_i/drho = -H_i^-1 (dQ/drho) r_i, and the resulting contribution
     // g_i' Sigma_i dQ r_i is linear in dQ, so it enters here as
     // (1/2) r_i g_i' Sigma_i and rides the existing chain rule. Without it the
-    // gradient ran about four per cent short against finite differences.
+    // gradient runs about four per cent short against finite differences.
     if (logdet_slope.nrow() == Nsubs && logdet_slope.ncol() == K) {
       VectorXd gvec(K);
       for (int k = 0; k < K; ++k) gvec(k) = logdet_slope(subj, k);
@@ -2382,10 +2350,8 @@ extern "C" SEXP _bigIRT_laplace_corr_grad_cpp_impl(
   }
   // Symmetrise through a temporary. Eigen aliases on A = A.transpose(): the
   // assignment overwrites entries that the transpose still has to read, so the
-  // result is not the symmetric part. It was harmless while every contribution
-  // to GQ was symmetric already -- Qinv, x x' and Sigma_j all are, and for a
-  // symmetric matrix the operation is the identity whatever order it runs in.
-  // It only became visible once the asymmetric adjoint term above joined them.
+  // result is not the symmetric part. On a symmetric matrix the aliasing is
+  // invisible (Qinv, x x' and Sigma_j all are); the adjoint term above is not.
   {
     MatrixXd GQ_sym = 0.5 * (GQ + GQ.transpose());
     GQ = GQ_sym;

@@ -10,16 +10,16 @@
 ## with the same curvature, whatever its response count, and nothing knows
 ## that a common shift of every difficulty is absorbed by the persons. Measured
 ## at the optimum on dev1 (dev/optim/probe_rate.R), the condition number of
-## M^-1 H was 13.5 (2PL with covariates) and 106 (3PL) for the block-diagonal
+## M^-1 H is 13.5 (2PL with covariates) and 106 (3PL) for the block-diagonal
 ## item information the polish uses, and 2.5 and 4.6 for the coupled Fisher
 ## matrix built here.
 ##
 ## The Fisher matrix is not a Newton Hessian: it misses the second derivative
 ## of the log-determinant terms, and for the 3PL/4PL the observed-Fisher gap.
-## Undamped Fisher scoring was measured to converge at rate 0.95 (2PL) or not
-## at all (3PL, eigenvalues of F^-1 H up to 2.3). So it sets the SHAPE of H0 and
-## the secant pairs correct it, H0 = gamma F^-1 with gamma = s'y / y'F^-1 y --
-## the design that replaced Optim in ctsem's engine.
+## Undamped Fisher scoring converges at rate 0.95 (2PL) or not at all (3PL,
+## eigenvalues of F^-1 H up to 2.3). So it sets the SHAPE of H0 and the
+## secant pairs correct it, H0 = gamma F^-1 with gamma = s'y / y'F^-1 y --
+## the design of ctsem's optimiser.
 ##
 ## Stopping is on the predicted gain 0.5 g'Hg, in nats of log-likelihood, not on
 ## |delta f| or ||g||: the objective itself carries warm-start noise of about
@@ -228,7 +228,7 @@ bigIRT_laplace_fisher_info <- function(ev, sdat, context, layout,
 ## person does not absorb. W is nr x NK with row r's entries in person i's K
 ## columns; they are gathered into an nr x K matrix, the K x K blocks summed by
 ## person and inverted by vectorised Gauss-Jordan across persons. (Solving
-## CHOLMOD against the sparse t(W) instead took 42 s at 577k rows.)
+## CHOLMOD against the sparse t(W) instead takes 42 s at 577k rows.)
 bigIRT_laplace_row_q <- function(W, N, K, P0, ids){
   Wt <- as(W, "TsparseMatrix")
   Wd <- matrix(0, nrow(W), K)
@@ -267,11 +267,10 @@ bigIRT_block_inverse <- function(A){
 ## not above `rel` of the largest (non-positive ones included). An unregularised
 ## loading on the flat tail of its softplus is one -- at a raw value of -124 its
 ## slope is 1e-54 and its curvature 1e-108. Left in the metric, its inverse
-## moved that coordinate by its coupling to every other gradient over that
-## curvature: a step of 9e53, which no line search can shorten to sense (30
-## shortenings reach 1e-30), so the fit took no step at all (unregularised 3D
-## 2PL, M_misspecified_N450_r007, Laplace and quadrature alike). The same rule
-## is applied to the item blocks in src/fisher_blocks.cpp.
+## would move that coordinate by its coupling to every other gradient over
+## that curvature: a step of 9e53, which no line search can shorten to sense
+## (30 shortenings reach 1e-30), so the fit would take no step at all. The
+## same rule is applied to the item blocks in src/fisher_blocks.cpp.
 bigIRT_metric_flat <- function(dg, rel = 1e-12){
   dg <- as.numeric(dg)
   top <- suppressWarnings(max(dg[is.finite(dg)]))
@@ -283,10 +282,10 @@ bigIRT_metric_flat <- function(dg, rel = 1e-12){
 ## zeroed -- and given the median of the other curvatures. Its step is then its
 ## own gradient over an ordinary curvature, which for a flat coordinate is next
 ## to nothing: it stays where it is, and the certificate says whether it should
-## not. With `nonpos`, a non-positive diagonal (no data, no prior) gets the
-## median as the block metrics always gave it, couplings kept; the dense
-## metrics never did that, and do not now. Either way a metric without tiny
-## diagonals is exactly as it was.
+## not. With `nonpos` (the block metrics), a non-positive diagonal (no data,
+## no prior) gets the median added too, couplings kept; the dense metrics
+## pass nonpos = FALSE and leave it. A metric without such diagonals is
+## returned unchanged.
 bigIRT_metric_decouple <- function(M, rel = 1e-12, nonpos = TRUE){
   dg <- as.numeric(if(inherits(M, "Matrix")) Matrix::diag(M) else diag(M))
   flat <- bigIRT_metric_flat(dg, rel)
@@ -332,7 +331,7 @@ bigIRT_laplace_factor_metric <- function(H){
 ##
 ## which never inverts D_i and runs from Sigma^-1 (perfect information) to 0
 ## (none). Accumulated as sum_i W_i (x) W_i, one crossprod of an N x K^2
-## matrix. It replaces a finite-difference column per correlation -- one
+## matrix, where a finite-difference column per correlation would cost an
 ## objective evaluation each, 36 per metric build at nine dimensions.
 ## dSigma is differenced through the correlation constructor, a K x K
 ## closed form.
@@ -343,10 +342,10 @@ bigIRT_laplace_factor_metric <- function(H){
 ## identity. The actual curvature is then several times larger -- 8 to 9
 ## times on a Mindsteps subsample, three subdomains, 1,447 students -- and a
 ## Fisher step overshoots by as much. Under rho = tanh(par) the overshoot
-## lands in the flat tail: the first step put every parameter near 40, every
+## lands in the flat tail: the first step puts every parameter near 40, every
 ## correlation at 1.000, where the gradient is numerically zero; the line
-## search accepted it because the items improved at the same time, and the
-## fit reported convergence 154 nats short of the optimum (persons' modes on
+## search accepts it because the items improve at the same time, and the
+## fit reports convergence 154 nats short of the optimum (persons' modes on
 ## the merged dimensions then also look unresolved). So the block is Fisher
 ## plus the positive part of (observed - Fisher), with the observed
 ## information of the same Gaussian model,
@@ -354,7 +353,7 @@ bigIRT_laplace_factor_metric <- function(H){
 ##   O_jl = sum_i [u_i' dSigma_l W_i dSigma_j u_i - 1/2 tr(W_i dSigma_j W_i dSigma_l)
 ##                 + 1/2 tr((W_i - u_i u_i') d2Sigma_jl)],   u_i = W_i mhat_i = P0 (m_i - mu),
 ##
-## which there matched finite differences of the objective's own gradient to
+## which there matches finite differences of the objective's own gradient to
 ## about 1 per cent, off-diagonals included. It is never less curved than
 ## Fisher, so near the optimum, where the two agree in expectation, the step
 ## is the Fisher step; far from it, the step is no longer than Newton's on
@@ -389,7 +388,7 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
   }, numeric(K * K))
   J <- matrix(J, nrow = K * K)
   ## Per person, W = D - D H^-1 D, D = H - P0, symmetrised: native, since an
-  ## R loop of solve() over persons was 3.4 s of a 60,000-person
+  ## R loop of solve() over persons costs 3.4 s of a 60,000-person
   ## three-dimensional fit at 16 threads, on every metric build.
   storage.mode(Hp) <- "double"
   Wv <- .Call(`_bigIRT_corr_curvature_w_cpp_impl`, Hp, P0)
@@ -429,8 +428,8 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
 ## zero, so a parameter that gets there never comes back: a correlation of
 ## exactly 1.000, no gradient, and a fit that reports convergence short of
 ## its optimum. The curvature above keeps the first steps short, but on
-## twelve threads a later step still reached the tail in one Mindsteps run
-## of two (113 nats short). Inside .999 the derivative is still 2e-3, so the
+## twelve threads a later step can still reach the tail (one Mindsteps run
+## in two, 113 nats short). Inside .999 the derivative is still 2e-3, so the
 ## data can always pull a correlation back; a correlation that ends on the
 ## bound means dimensions the data do not tell apart, and fitIRT says so.
 bigIRT_laplace_corr_bounds <- function(layout, paramization, rmax = .999){
@@ -511,11 +510,12 @@ bigIRT_laplace_fisher_solver <- function(ev, x, g, sdat, context, layout, gfun, 
 ##
 ## The prior's coupling is kept: it ties each item parameter to its mean
 ## hyperparameter with the prior precision, which empirical Bayes can drive
-## to 1e6 (an item SD at its 0.001 floor). Without it the metric took moving a
-## mean, with every item following it, to be about that many times stiffer
-## than it is, since only the data curve that way; L-BFGS predicted almost no
-## gain and stopped 0.033 nats short, on a 500-item fit the dense metric
-## certified in one iteration (test_fixedItemPars.R's item-specific fit). The
+## to 1e6 (an item SD at its 0.001 floor). Without it the metric would take
+## moving a mean, with every item following it, to be about that many times
+## stiffer than it is, since only the data curve that way: L-BFGS then
+## predicts almost no gain and stops 0.033 nats short, on a 500-item fit the
+## dense metric certifies in one iteration (test-fixed-item-pars.R's
+## item-specific fit). The
 ## border is a few columns, applied through the shared block's Schur
 ## complement, and the matrix stays positive semidefinite: block-diagonal
 ## principal submatrices of F plus the whole prior curvature.
@@ -592,7 +592,7 @@ bigIRT_laplace_blockdiag_solver <- function(ev, x, g, sdat, context, layout, gfu
 ## The prior curvature, cached for the optimiser run: it depends on the
 ## priors, the layout and the ability prior precision, and within one call of
 ## bigIRT_laplace_optimize_direct only the last can change (with estimated
-## correlations). Rebuilding it cost 0.17 s at every metric refresh on a
+## correlations). Rebuilding it costs 0.17 s at every metric refresh on a
 ## 10,000-parameter fit.
 bigIRT_prior_curvature_cached <- function(sdat, layout, n, N, P0, context){
   ce <- context$cache
@@ -605,10 +605,10 @@ bigIRT_prior_curvature_cached <- function(sdat, layout, n, N, P0, context){
 ## The same metric assembled in C++ (src/fisher_blocks.cpp): one parallel
 ## pass over persons builds every item block and the exact shared block, with
 ## no sparse matrices, no factorisation of the person block and no
-## Fisher-vector products. The R assembly above remains, selected by
-## impl = "R" of bigIRT_laplace_blockdiag_solver, and the tests hold the two equal.
-## Only the coordinates the construction does not describe (latent
-## correlations) are still differenced, one gradient evaluation each.
+## Fisher-vector products. impl = "R" of bigIRT_laplace_blockdiag_solver
+## selects the R assembly above, and the tests hold the two equal. Only
+## coordinates that neither the construction nor the closed-form correlation
+## block describes are differenced, one gradient evaluation each.
 
 ## Marshal the fitted state for the C++ Fisher kernels (src/fisher_blocks.cpp):
 ## `entry` is "blocks" (block-diagonal) or "dense".
@@ -639,16 +639,17 @@ bigIRT_fisher_kernel_call <- function(entry, ev, sdat, context, layout, ps, prio
     iv(bigIRT_beta_index_full(layout, sdat)), iv(layout$ability_mean), item_par, as.numeric(ps),
     as.numeric(prior_diag), as.integer(context$grain_size %||% 64L),
     as.integer(rc$person_row_order %||% integer(0)), as.integer(rc$person_row_start %||% integer(0)))
-  ## Literal .Call()s: configure regenerates the native registration by
-  ## scanning the R code for them, so the routine must be named at the call.
+  ## Literal .Call()s: the registration check
+  ## (tools::package_native_routine_registration_skeleton, src/init.c) finds
+  ## routines by scanning the R code, so each must be named at the call.
   if(identical(entry, "dense")) .Call(`_bigIRT_fisher_dense_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]], a[[44]], a[[45]])
   else .Call(`_bigIRT_fisher_blocks_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]], a[[44]], a[[45]])
 }
 
 ## Dense metric, assembled in C++: the full F with its item-item coupling, in
 ## one parallel pass over persons, plus the priors and the closed-form
-## correlation block. The R assembly (bigIRT_laplace_fisher_info) stays behind
-## impl = "R" of bigIRT_laplace_fisher_solver, and the tests hold the two equal.
+## correlation block. impl = "R" of bigIRT_laplace_fisher_solver selects the
+## R assembly (bigIRT_laplace_fisher_info), and the tests hold the two equal.
 bigIRT_laplace_fisher_solver_cpp <- function(ev, x, g, sdat, context, layout, gfun, h = 1e-4){
   n <- length(ev$approx_grad); N <- as.integer(sdat$Nsubs)
   if(as.numeric(n)^2 > bigIRT_metric_setting(context, "max_nnz")) return(NULL)
@@ -776,7 +777,7 @@ bigIRT_laplace_blockdiag_solver_cpp <- function(ev, x, g, sdat, context, layout,
 ## Measured (dev1, dev/optim/): the dense F is the better metric for small,
 ## densely linked designs, where the coupling between items carries real
 ## curvature; at 2,000 items and above in sparse designs its assembly and
-## Cholesky cost more than they save, and Bd matched or beat it. So the choice
+## Cholesky cost more than they save, and Bd matches or beats it. So the choice
 ## is by the number of free parameters, irtControl(metricDenseMax). `impl`
 ## picks the C++ assembly or the R one the tests hold it against.
 bigIRT_laplace_metric_solver <- function(e, sdat, context, layout, gfun,
@@ -809,12 +810,11 @@ bigIRT_laplace_metric_solver <- function(e, sdat, context, layout, gfun,
 ## then the gradient is not the derivative of what is being
 ## evaluated to the precision the predicted gain assumes (one person whose
 ## mode cannot be resolved does this), the predicted gain need never fall
-## below the tolerance, and line searches keep accepting steps on noise. A
-## 3-D 3PL fit ran to the 500-iteration cap this way on Linux, 3,700
-## evaluations with the objective flat to 3e-5 nats, where on Windows the
-## noise happened to stop it at iteration 31. `refresh(e)` may return a new
-## minv every `refresh_every` iterations, or list(stop = TRUE) to end the
-## search there (terminate "refresh_stop").
+## below the tolerance, and line searches keep accepting steps on noise:
+## without the rule a 3-D 3PL fit can run to the 500-iteration cap, 3,700
+## evaluations with the objective flat to 3e-5 nats. `refresh(e)` may return
+## a new minv every `refresh_every` iterations, or list(stop = TRUE) to end
+## the search there (terminate "refresh_stop").
 ##
 ## `bounds`, list(idx, lo, hi), holds those coordinates in a box: every trial
 ## point is clamped into it, the Armijo test uses the step actually taken, and

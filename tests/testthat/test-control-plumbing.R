@@ -1,8 +1,8 @@
-## irtControl settings that were options(bigIRT.*) until November 2026, each
-## followed to the code it steers. A setting that is accepted and never
-## reaches its consumer is what this guards against, so every check compares
-## a fit with the setting against one without and asserts the difference the
-## setting must make.
+## irtControl settings, each followed to the code it steers. A setting that
+## is accepted and never reaches its consumer is what this guards against, so
+## every check compares a fit with the setting against one without and
+## asserts the difference the setting must make. A session that sets one as
+## an options(bigIRT.*) value is stopped rather than silently ignored.
 
 quiet_fit <- function(...) suppressWarnings(suppressMessages(fitIRT(..., cores = 1, verbose = 0)))
 

@@ -27,9 +27,9 @@ test_that("coerced response curves match bigIRT's own, for every model type", {
                   list(pl = 4L, K = 1L), list(pl = 2L, K = 2L))){
     f <- mk_fit(cfg$pl, cfg$K)
     ck <- checkAsMirt(f)
-    ## An earlier boundary nudge of 1e-4 on the guessing and upper asymptote
-    ## moved every 2PL and 3PL trace line by exactly that, and read as a
-    ## parameterisation error. The bound has to sit well below it.
+    ## A boundary nudge on the guessing and upper asymptote moves every 2PL
+    ## and 3PL trace line by exactly its size and reads as a
+    ## parameterisation error, so any nudge has to sit well below the bound.
     expect_true(ck$agrees,
       info = sprintf("pl=%d K=%d max|dP|=%.2e", cfg$pl, cfg$K, ck$max_abs_difference))
     expect_lt(ck$max_abs_difference, 1e-6)
@@ -57,9 +57,10 @@ test_that("a wide matrix that cannot fit is refused rather than attempted", {
 test_that("logLik is a likelihood, not the optimiser objective", {
   ## The objective omits the person prior's normalising constant and, with
   ## priors on, carries the item prior density. Both are constant in the
-  ## parameters and so invisible to the fit, but they put the reported value
-  ## 6.5 per cent adrift of the marginal likelihood -- which would have made
-  ## every AIC wrong and every comparison against other software misleading.
+  ## parameters and so invisible to the fit, but here they put the objective
+  ## 6.5 per cent adrift of the marginal likelihood -- reported as is, that
+  ## would make every AIC wrong and every comparison against other software
+  ## misleading.
   ## Checked here against dense Gauss-Hermite quadrature at the same
   ## parameters; what remains is the Laplace approximation itself.
   f <- mk_fit(ni = 20L, ns = 900L)

@@ -62,8 +62,9 @@ bigIRT_modify_train_loglik <- function(fit){
   ## The nominal count includes item-specific coefficients whose covariate is
   ## zero on every one of the item's training responses: they have no data
   ## and stay at their prior's centre. A DIF batch's column is zero for every
-  ## item outside the batch, so two items with DIF counted as a coefficient
-  ## for every item in the bank. A criterion should not count those.
+  ## item outside the batch, so nominally two items with DIF count as a
+  ## coefficient for every item in the bank. A criterion should not count
+  ## those.
   nominal <- attr(ll, "nominal_df")
   inert <- 0
   if(isTRUE(as.integer(sdat$itemSpecificBetas) == 1L) && isTRUE(as.integer(sdat$NitemPreds) > 0L)){
@@ -112,9 +113,9 @@ bigIRT_modify_marginal <- function(fit, rows, cores = 1L, nodes = NULL){
 ## batch's `tr` -- its held-out evaluation `h` and `gain` -- and its number
 ## of `terms`): the one with fewer terms, unless the larger beats it on the
 ## held-out persons by the gate itself (gain >= minGain, paired z >= minZ).
-## With equal terms, the larger gain. Choosing by the larger gain alone left
+## With equal terms, the larger gain. Choosing by the larger gain alone leaves
 ## near ties to noise: with a gap specific to one subdomain at 20,000
-## simulated persons, DIF on all 20 of its items beat the 2-term effect by
+## simulated persons, DIF on all 20 of its items beats the 2-term effect by
 ## dimension in 9 of 50 runs, by 0.02 to 2.7 nats out of about 100. Returns
 ## whether `cand` replaces `best`, and the larger's gain and z over the
 ## smaller.
@@ -341,8 +342,8 @@ bigIRT_modify_build <- function(dat, spec, base){
   ## A new table on the same column vectors, not a copy of them: the build
   ## only adds whole columns (set() with a full-length value replaces a
   ## column, it never writes into one), and a full copy for every batch and
-  ## screen held a second copy of the data beside each fit (on Mindsteps
-  ## about 6 GB).
+  ## screen would hold a second copy of the data beside each fit (on
+  ## Mindsteps about 6 GB).
   d <- data.table::setDT(as.list(dat))
   it <- as.character(d[[base$item]])
   pp <- spec$personPreds
@@ -438,9 +439,10 @@ bigIRT_modify_build <- function(dat, spec, base){
 ## one per group dimension. With many responses a person, a gap specific to
 ## one dimension is taken up by that dimension's abilities and barely shows
 ## item by item as DIF; it shows here, as a misfit of the ability
-## regression. (Offered only after DIF flags, the alternative was never
-## reached for a subdomain-specific gap on simulated data.) A row-varying
-## predictor enters by its person mean, an approximation for a screen.
+## regression. So it is a screen of its own, not one offered after DIF flags:
+## since such a gap barely shows as DIF, it would not be reached. A
+## row-varying predictor enters by its person mean, an approximation for a
+## screen.
 bigIRT_modify_bydim_tests <- function(sc, terms){
   K <- sc$K; P <- sc$persons
   if(K < 2L || !length(terms) || is.null(sc$person_pred_means) || is.null(sc$ability_beta_map)) return(NULL)
@@ -478,10 +480,9 @@ bigIRT_modify_bydim_terms <- function(spec, pp, base)
 
 ## DIF along one covariate and parameter is one term -- one set of columns,
 ## with a coefficient per item -- so a later batch along a covariate already
-## in the model adds its items to that term. Kept as separate entries they
-## shared a column name, and the later overwrote the earlier's column with its
-## own items' mask: on Mindsteps a round-2 batch of 2 age items removed the
-## age DIF of the 3,883 items round 1 had added, and listed the column twice.
+## in the model adds its items to that term. As separate entries they would
+## share a column name, and the later would overwrite the earlier's column
+## with its own items' mask, dropping the earlier items' DIF.
 bigIRT_modify_merge_dif <- function(dif){
   if(length(dif) < 2L) return(dif)
   key <- vapply(dif, function(t) paste(t$covariate, t$parameter, sep = "\r"), "")
@@ -514,9 +515,8 @@ bigIRT_modify_unspanned <- function(d, pp, B, max_rows = 2e5L, tol = 1e-7){
 ## A covariate's basis over the response rows (R/basis.R): indicators for a
 ## factor or few values (0 columns with a single level), else a natural
 ## spline (3 df) for ability terms or the value for DIF terms (kind
-## "linear"), centred over the rows. (A documented `id` argument, "the basis
-## of each person's value", was never read; a person-level covariate's rows
-## all carry its value, so the basis is that, weighted by responses.)
+## "linear"), centred over the rows. A person-level covariate's rows all
+## carry its value, so its basis is that, weighted by responses.
 bigIRT_modify_basis <- function(z, kind){
   if(kind == "factor")
     return(unname(bigIRT_covariate_basis(z, "factor")) %||% matrix(0, length(z), 0L))
@@ -541,10 +541,10 @@ bigIRT_modify_basis <- function(z, kind){
 ## (`nsimNull` data sets), not by the observed outer product. Under the
 ## alternative every person's score has a mean of order k^2 tau^2 (k their
 ## responses in the set), and the observed outer product carries those
-## squared means: with true SD 0.5 the observed-outer-product estimate fell
-## from 0.52 to 0.09 as k went from 5 to 100 items per person, while the null
-## information held it steady (diag_set_onestep*.R in the model-building
-## study). On Mindsteps it had put subdomains at SD 0.06 that a correlated
+## squared means: with true SD 0.5 the observed-outer-product estimate falls
+## from 0.52 to 0.09 as k goes from 5 to 100 items per person, while the null
+## information holds it steady (diag_set_onestep*.R in the model-building
+## study). On Mindsteps it puts subdomains at SD 0.06 that a correlated
 ## three-subdomain model shows to be distinct. The test itself (z) uses the
 ## observed outer product, which is right under the null.
 bigIRT_modify_groups <- function(fit, sc, sets, cores = 1L, nodes = NULL, max_proj = 200L,
@@ -554,9 +554,8 @@ bigIRT_modify_groups <- function(fit, sc, sets, cores = 1L, nodes = NULL, max_pr
   if(!length(sets)) return(NULL)
   ## The kernel takes one set per response, so overlapping sets (a subdomain
   ## and a competence area within it) cannot share a pass: labelling them in
-  ## one pass let the last set take every shared item, and on Mindsteps left
-  ## the three subdomains empty. Sets are dealt into layers of disjoint sets,
-  ## one pass per layer.
+  ## one pass would let the last set take every shared item. Sets are dealt
+  ## into layers of disjoint sets, one pass per layer.
   ni <- length(sc$item_labels)
   layer_of <- integer(length(sets)); used <- list()
   for(k in seq_along(sets)){
@@ -793,10 +792,9 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   }
   fdr <- function(x, col = "p") if(!is.null(x) && nrow(x)) x[, p_fdr := stats::p.adjust(get(col), "BH")] else x
   ## A screen that fails is left out, but said so: silently dropped, a failed
-  ## DIF screen looked exactly like a covariate with no DIF candidates (on a
-  ## simulated bank, a third of the runs of one design). The screens' own
-  ## warnings are muffled, except that purification fell back on its anchor
-  ## floor, which is passed on.
+  ## DIF screen would look exactly like a covariate with no DIF candidates.
+  ## The screens' own warnings are muffled, except the one saying that
+  ## purification fell back on its anchor floor, which is passed on.
   failed <- character(); floored <- character()
   screen <- function(expr, what) withCallingHandlers(
     tryCatch(expr, error = function(e){ failed <<- c(failed, sprintf("%s: %s", what, conditionMessage(e))); NULL }),
@@ -857,12 +855,11 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   ## sets, tested and sized on the OTHER half. A set chosen by maximising over
   ## the same persons it is then tested on looks larger than it is: on
   ## Mindsteps such sets read SD 2.3 to 3.8 where the named sets read 0.35 to
-  ## 0.60. On the
-  ## other half the choice is fixed in advance, so the set's own test is valid
-  ## and its size unbiased.
+  ## 0.60. On the other half the choice is fixed in advance, so the set's own
+  ## test is valid and its size unbiased.
   ## The set a batch would add takes its members from the same direction
   ## found on all persons (matched to the half's, sign aligned): half the
-  ## persons give a noisier direction, which on a simulated testlet dropped
+  ## persons give a noisier direction, which on a simulated testlet drops
   ## one of its five items. The test and size stay those of the half-chosen
   ## set on the other half; the held-out gate judges the batch itself.
   eig_sets <- list(); eig_members <- list()

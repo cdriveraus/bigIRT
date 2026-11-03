@@ -20,10 +20,10 @@ test_that("fit validation accepts data frames and data tables consistently", {
 })
 
 test_that("direct Laplace fits both item and person predictor models", {
-  ## Both were refused until the Abilitybeta gradient was derived. It now agrees
-  ## with central finite differences to the printed precision across one and two
-  ## scales, one and two predictors, and tight or loose beta priors, so the
-  ## coefficients are checked against the values they were simulated from.
+  ## The Abilitybeta gradient agrees with central finite differences across
+  ## one and two scales, one and two predictors, and tight or loose beta
+  ## priors (test-laplace-gradients.R), so the coefficients are checked
+  ## against the values they were simulated from.
   set.seed(9)
   ip <- matrix(stats::rnorm(40 * 2, 0, .3), 40, 2)
   simI <- simIRT(Nsubs = 600, Nitems = 40, Nscales = 1, NitemsAnswered = 20,

@@ -1,11 +1,8 @@
-## Latent-correlation estimation on the fast Laplace backend.
+## Latent-correlation estimation on the Laplace backend.
 ##
-## The M-step is Sigma = mean_j ( thetahat_j thetahat_j' + V_j ), rescaled to
-## unit diagonal.  The V_j term is easy to drop by accident -- it only appears
-## when the person posterior covariances are retained -- and dropping it leaves
-## the correlation sitting at its starting value while the fit still reports a
-## healthy stopping status.  These tests pin down both the recovery and the
-## failure mode.
+## A correlation left sitting at its starting value still leaves the fit
+## reporting a healthy stopping status. These tests pin down both the
+## recovery and that failure mode.
 
 test_that("laplace recovers a known latent correlation", {
   skip_on_cran()
@@ -26,10 +23,8 @@ test_that("laplace recovers a known latent correlation", {
   expect_equal(diag(est), rep(1, 3), tolerance = 1e-8)
   expect_equal(est, t(est), tolerance = 1e-10)
   expect_true(min(eigen(est, symmetric = TRUE, only.values = TRUE)$values) > 0)
-  ## The M-step must actually have run; a silent no-op is the failure mode.
-  ## The estimate must actually have moved; a silent no-op is the failure
-  ## mode. The backend no longer runs a separate correlation M-step to count,
-  ## so this asks the estimate itself how far it travelled from the identity.
+  ## The estimate must actually have moved from the identity it starts at; a
+  ## silent no-op is the failure mode.
   expect_gt(max(abs(est - diag(3))), .05)
   expect_lt(max(abs(est - trueR)), .12)
 })
@@ -48,15 +43,14 @@ test_that("the latent correlation stays at the identity when not requested", {
 
   expect_false(isTRUE(fit$abilityPrior$estimated))
   expect_equal(fit$abilityPrior$corr, diag(3), tolerance = 1e-10)
-  ## Nothing to count any more; the identity assertion above is the check.
 })
 
 test_that("the correlation estimate corrects the bias in the person modes", {
   ## Reading a correlation off the person modes does not work, and once the
   ## prior itself is correlated the modes are pulled toward each other and
-  ## overstate it: across seeds 21 to 23 the modes gave .79, .78 and .76 against
-  ## a truth of .60, while the estimate gave .65, .63 and .63. The estimate has
-  ## to be the closer of the two.
+  ## overstate it: across seeds 21 to 23 the modes give .79, .78 and .76
+  ## against a truth of .60, the estimate .65, .63 and .63. The estimate has to
+  ## be the closer of the two.
   skip_on_cran()
   set.seed(21)
   trueR <- matrix(c(1, .6, .6, 1), 2, 2)
@@ -75,9 +69,9 @@ test_that("the correlation estimate corrects the bias in the person modes", {
 })
 
 test_that("the default estimates the correlation wherever it is identified, and only there", {
-  ## estimateAbilityCorr = "auto" (the default since October 2026; FALSE
-  ## before): estimated with several dimensions, each item on one of them,
-  ## the Laplace estimator and no correlation supplied; held otherwise.
+  ## estimateAbilityCorr = "auto", the default: estimated with several
+  ## dimensions, each item on one of them, the Laplace estimator and no
+  ## correlation supplied; held otherwise.
   skip_on_cran()
   set.seed(5)
   sim <- simIRT(Nsubs = 800, Nitems = 20, Nscales = 2, NitemsAnswered = c(10, 10),

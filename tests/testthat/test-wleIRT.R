@@ -1,8 +1,8 @@
 ## wleIRT has to solve Warm's equation under the parameterisation the fit
-## reports, p = c + (d - c) logistic(a theta - b). Until November 2026 it took
-## logistic(a (theta - b)) and dropped d, and test-wleIRT-mirt.R could not see
-## it: with loadings near one the two forms nearly agree, and a correlation
-## with the truth above .5 survives either. These tests compare against the
+## reports, p = c + (d - c) logistic(a theta - b). Solving it under
+## logistic(a (theta - b)) without d would still pass test-wleIRT-mirt.R:
+## with loadings near one the two forms nearly agree, and a correlation with
+## the truth above .5 survives either. These tests compare against the
 ## estimate formed independently from fit$itemPars.
 
 wle_fixture <- function(){

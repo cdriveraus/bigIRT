@@ -5,11 +5,11 @@
 // slots -- B, the loading on each of the K dimensions, C, D -- followed by its
 // item-covariate coefficients: the B covariates, the A covariates for each
 // dimension in turn, the C covariates, then the D covariates. With
-// itemSpecificBetas those coefficients are the item's own, and leaving them
-// out of its block made the certificate difference every one of them: two
-// evaluations each, nearly 6,000 on a 500-item fit with three covariates on A
-// and B, where the fit itself took a few seconds and the certificate more than
-// ten minutes.
+// itemSpecificBetas those coefficients are the item's own, and they belong in
+// its block: left out, the certificate would difference every one of them,
+// two evaluations each -- nearly 6,000 on a 500-item fit with three
+// covariates on A and B, more than ten minutes against a fit of a few
+// seconds.
 //
 // A coefficient moves only its own slot's linear predictor, by the row's
 // covariate value, so with J_r = [I | X_r] the Jacobian of row r's slot

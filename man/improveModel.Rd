@@ -118,8 +118,8 @@ model that has the effect. Item DIF flagged against a common effect
 covers a dimension's items wholesale where the gap differs by
 dimension, so without this a gap specific to one dimension with true
 DIF inside it can be described only as one or the other: on simulated
-data the item DIF won, took in the gap on many of the dimension's items,
-and the next round could not undo it.}
+data the item DIF wins, takes in the gap on many of the dimension's
+items, and the next round cannot undo it.}
 
 \item{gateCluster}{Optional: a column of \code{dat}, constant within person,
 naming the cluster each person belongs to (a school, say). The gate's z
@@ -171,7 +171,7 @@ impact of DIF covariates just before it). Each kind is screened and judged
 at the model as it stands after the batches kept before it. So DIF is
 judged with the dimensions in, where a group difference specific to one
 subdomain can be the covariate's effect on that dimension rather than DIF
-on its items (in one dimension it looks exactly like DIF, and was kept as
+on its items (in one dimension it looks exactly like DIF, and is kept as
 such in 90 to 100 per cent of simulated runs with none). An unmodelled
 asymptote likewise looks like DIF between groups of different ability. A
 covariate's effect on ability is in the model before DIF along it is
@@ -207,7 +207,7 @@ any \code{abilityTerms} names for it.
 Of alternatives that pass the gate, the one with fewer terms is kept,
 unless a larger one beats it on the held-out persons by the gate itself
 (\code{minGain}, \code{minZ}, the larger against the smaller). Chosen by the larger
-gain alone, near ties went to noise: DIF on all of a subdomain's items
+gain alone, near ties go to noise: DIF on all of a subdomain's items can
 beat the subdomain's own effect, 20 terms against 2, by under 3 nats out
 of about 100. The comparison is in \code{path} (\code{vs_smaller_gain},
 \code{vs_smaller_z}).

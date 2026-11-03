@@ -1,12 +1,12 @@
 ## A covariate added to the ability regression after a fit (scoreTest's
 ## `adjust`) must enter the way the fit's own covariates do. With a group
 ## dimension and commonEffects (improveModel), a covariate has an effect on
-## the general dimension and none on the group dimension. The adjustment
-## used to share the added coefficient across every dimension, so it gave the
-## group dimension an effect the model does not have, and DIF screened under
-## it no longer matched a refit with the covariate: on the testlet design
-## below the two correlated .31 on items without DIF. In one dimension they
-## agree to three decimals, which is what this test asks of two dimensions.
+## the general dimension and none on the group dimension. Sharing the added
+## coefficient across every dimension would give the group dimension an
+## effect the model does not have, and DIF screened under it would stop
+## matching a refit with the covariate (on the testlet design below the two
+## would correlate .31 on items without DIF). In one dimension they agree to
+## three decimals, which is what this test asks of two dimensions.
 
 test_that("post-fit impact follows the fit's sharing pattern and matches a refit", {
   skip_on_cran()

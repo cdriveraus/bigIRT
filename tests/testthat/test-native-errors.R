@@ -1,7 +1,7 @@
 ## An Rcpp::stop() in an entry point without BEGIN_RCPP/END_RCPP is a C++
 ## exception leaving an extern "C" function, which terminates the R session
-## instead of raising an error. Four entry points had no guard until November
-## 2026; these call two of them with inconsistent dimensions.
+## instead of raising an error. These call two guarded entry points with
+## inconsistent dimensions.
 
 test_that("the correlation gradient kernel raises an R error on bad input", {
   K <- 2L; N <- 5L
@@ -23,14 +23,13 @@ test_that("personCovarianceMatrices' kernel raises an R error on bad input", {
     "prior_precision must have dimensions")
 })
 
-## direct_block_fg calls the person step and the item block itself. While
-## those were R entry points, each with its own guard, an error inside one
-## became an R error there and jumped straight over direct_block_fg's live
-## C++ objects, skipping their destructors. They are plain C++ functions now,
-## so the error propagates as an exception to direct_block_fg's own guard.
-## This test passes against the old code too: what was wrong there was the
-## skipped destructors, which nothing at the R level can see. It pins that the
-## error still arrives, with its message, through the new route.
+## direct_block_fg calls the person step and the item block as plain C++
+## functions, so an error inside one propagates as an exception to
+## direct_block_fg's own guard and unwinds its live C++ objects. Were they
+## guarded R entry points, the error would become an R error there and jump
+## straight over those objects' destructors -- which nothing at the R level
+## can see, so this test cannot tell the two apart. It pins that the error
+## arrives, with its message, through this route.
 test_that("an error inside the nested person step surfaces from direct_block_fg", {
   N <- 2L; K <- 1L
   call_fg <- function(prior_rows){

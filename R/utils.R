@@ -14,7 +14,8 @@ bigIRT_available_cores <- function(){
 
 ## A `cores` argument: NULL is the default, six or as many as are available,
 ## whichever is fewer; a number is used as given, but never above what is
-## available (a request for 16 on a 12-CPU reservation oversubscribed it).
+## available, so a request for 16 on a 12-CPU reservation does not
+## oversubscribe it.
 bigIRT_cores <- function(cores = NULL){
   avail <- bigIRT_available_cores()
   if(is.null(cores)) return(min(6L, avail))
@@ -24,10 +25,10 @@ bigIRT_cores <- function(cores = NULL){
 }
 
 ## Set the native kernels' thread count for the rest of the calling function
-## and put the caller's back when it exits. setThreadOptions() was called and
-## never undone, so a fit left every later parallel computation in the
-## session -- RcppParallel's own, or another package's -- at its count.
-## RcppParallel keeps the setting in RCPP_PARALLEL_NUM_THREADS.
+## and put the caller's back when it exits, so a fit does not leave every
+## later parallel computation in the session -- RcppParallel's own, or another
+## package's -- at its count. RcppParallel keeps the setting in
+## RCPP_PARALLEL_NUM_THREADS.
 bigIRT_local_threads <- function(cores, envir = parent.frame()){
   old <- Sys.getenv("RCPP_PARALLEL_NUM_THREADS", unset = NA)
   restore <- function(){
@@ -41,9 +42,9 @@ bigIRT_local_threads <- function(cores, envir = parent.frame()){
 
 ## Set the RNG seed for the rest of the calling function (or local() block)
 ## and put the caller's RNG state back when it exits, as withr::local_seed()
-## does. A NULL seed leaves the RNG alone. Six hand-written copies of this
-## restored the state only when one had existed, and two of them replaced the
-## function's other on.exit handlers; looIRT() did not restore at all.
+## does. A NULL seed leaves the RNG alone. The state is restored whether or
+## not one existed, and the handler is added to the function's other on.exit
+## handlers rather than replacing them.
 bigIRT_local_seed <- function(seed, envir = parent.frame()){
   if(is.null(seed)) return(invisible(NULL))
   had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)

@@ -65,8 +65,9 @@ test_that("a bigger model started from a smaller one reaches the optimum a cold 
 })
 
 ## Called through do.call(), as improveModel() calls it, match.call() holds
-## the argument values: a Mindsteps fit stored its data and, warm-started,
-## the whole previous fit in fit$call (33 GB where the fit was 9).
+## the argument values, so a stored call would carry the data and, when
+## warm-started, the whole previous fit (on Mindsteps, 33 GB for a 9 GB fit).
+## fit$call keeps placeholders for both.
 test_that("a fit's stored call does not carry its data or the fit it started from", {
   skip_on_cran()
   set.seed(3)

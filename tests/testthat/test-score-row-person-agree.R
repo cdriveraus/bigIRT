@@ -1,9 +1,9 @@
 ## A row-level covariate that is constant within each person carries exactly
 ## the information of the same covariate given per person, so an ability test
-## must not care which way it arrives. The row-level path averaged by
-## rowsum() over the persons with training rows and divided by a count over
-## every person, so with whole persons held out the two vectors had different
-## lengths and recycled (fixed November 2026).
+## must not care which way it arrives. The row-level path averages over the
+## persons with training rows; with whole persons held out, a rowsum() over
+## those persons divided by a count over every person would have different
+## lengths and recycle silently.
 
 test_that("ability tests agree for a per-person covariate given per row or per person", {
   skip_on_cran()

@@ -251,9 +251,9 @@ test_that("the block-diagonal metric is F's item blocks, shared block and prior 
 test_that("with tight item priors the block metric still finds the optimum", {
   ## Item SDs at 0.001, as empirical Bayes can leave them, with the item
   ## means estimated: the prior ties every item to its mean with precision
-  ## 1e6. Without that border the block metric took moving a mean (the items
-  ## following) to be a million times stiffer than it is, and this fit
-  ## stopped after two iterations 8.9 nats short of its optimum; with it, it
+  ## 1e6. The block metric keeps that border: without it, moving a mean (the
+  ## items following) looks a million times stiffer than it is, and this fit
+  ## would stop after two iterations well short of its optimum. With it, it
   ## is certified in four.
   set.seed(3)
   s <- simIRT(Nsubs = 300, Nitems = 30, Nscales = 1, AMean = 1, ASD = .2, BMean = 0, BSD = .5,
@@ -393,9 +393,9 @@ test_that("forced to the block-diagonal metric, the optimiser still reaches the 
 
 test_that("an explicit polish under the fisher optimizer is refused, not silently ignored", {
   ## The block-Newton polish only runs after mize (see the comment above the
-  ## polish block in bigIRT_laplace_optimize_direct); under fisher it used
-  ## to be a silent no-op whatever polish was set to. A nonzero,
-  ## explicitly requested value should now fail loudly by name instead.
+  ## polish block in bigIRT_laplace_optimize_direct), so under fisher a
+  ## nonzero, explicitly requested value fails loudly by name rather than
+  ## being ignored.
   expect_error(
     opt_fit(pl = 2, ns = 300, ni = 12, optimizer = "fisher", control = irtControl(polish = 4L)),
     "fisher"
@@ -415,13 +415,11 @@ test_that("an explicit polish under the fisher optimizer is refused, not silentl
 ## When the gradient is not the derivative of what is evaluated -- one
 ## person whose mode cannot be resolved does this -- the predicted gain need
 ## never fall below the tolerance while line searches keep accepting steps
-## that gain nothing. A 3-D 3PL fit ran to the iteration cap this way on
-## Linux (3,700 evaluations with the objective flat to 3e-5 nats), where on
-## Windows the noise happened to end it at iteration 31. Here the gradient
-## promises a constant gain and the objective falls by 1e-7 an evaluation:
-## the search ran all 500 iterations; it must stop at the noise floor. And a
-## badly conditioned quadratic, slow but real progress, still ends on the
-## gain criterion.
+## that gain nothing, so a fit can run to the iteration cap with the
+## objective flat. Here the gradient promises a constant gain and the
+## objective falls by 1e-7 an evaluation: the search must stop at the noise
+## floor, not run all 500 iterations. And a badly conditioned quadratic,
+## slow but real progress, still ends on the gain criterion.
 test_that("the L-BFGS search stops when the objective has stopped falling", {
   n <- 0L
   fg <- function(x){ n <<- n + 1L; list(f = 1 - 1e-7 * n, g = rep(.1, 5)) }

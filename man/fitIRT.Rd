@@ -66,18 +66,17 @@ correlations, and its gradient agrees with central finite differences in
 every one of those blocks.
 
 The Laplace curvature at the person mode is the \emph{observed} Hessian,
-the actual second derivative of the log posterior. Fisher information
-was used until September 2026 and was selectable for a while after; it
-is neither now. Two reasons. Laplace approximates one integrand, so it
+the actual second derivative of the log posterior, not Fisher
+information, for two reasons. Laplace approximates one integrand, so it
 needs that integrand's curvature rather than an average over responses
 the person did not give. And the mode adjoint applies the implicit
 function theorem, which needs the inverse of the actual Hessian: with
-Fisher in that role the item gradient missed the true total derivative
-by 1e-3 to 4e-2 for the 3PL and 4PL, at one, two and three dimensions.
-The 2PL is exact either way, because the logit link is canonical and the
-two curvatures are then the same number -- which is why it went unnoticed
-for so long. Fisher information is still used for the Newton step, where
-its guaranteed positive definiteness is what makes the mode solve robust.
+Fisher in that role the item gradient would miss the true total
+derivative by 1e-3 to 4e-2 for the 3PL and 4PL, at one, two and three
+dimensions. For the 2PL the choice makes no difference, because the
+logit link is canonical and the two curvatures are then the same number.
+Fisher information is used for the Newton step, where its guaranteed
+positive definiteness is what makes the mode solve robust.
 Where the data's own contribution to the curvature is not positive
 semidefinite, it is clipped to the nearest matrix that is, rather than
 swapped for Fisher: swapping is discontinuous in the item parameters and
@@ -103,10 +102,6 @@ item (on simulated 2PL data with loadings near 1.2, joint-mode loadings
 averaged 2.3 to 3.8). Compare it with other fits only after linking or
 normalising (\code{normalise}, \code{\link{normaliseIRT}}). And it
 cannot estimate the latent correlation; see \code{estimateAbilityCorr}.
-This replaces, in 0.2.0, a Stan implementation of the same estimator
-that optimised every ability and item parameter jointly by L-BFGS; on the
-same data the two agree to the optimiser's tolerance, and the joint
-posterior at this implementation's solution was the higher.
 
 Predictor columns are response-row aligned and can vary within a person
 or item, under either estimator; the likelihood retains their exact row
@@ -225,9 +220,9 @@ ends there. Under \code{marginalApprox = "map"} it is an
 error: as a parameter of the joint posterior the correlation runs to the
 boundary (the prior's normalising constant grows without bound as a
 correlation goes to one, while the likelihood need not fall), and set by
-EM from the person posteriors it was measured biased towards zero (.39 to
-.50 for a true .6), because the joint mode's latent scale is not the
-prior's. Ignored for unidimensional fits. It forces
+EM from the person posteriors it is biased towards zero (.39 to .50 for
+a true .6 on simulated data), because the joint mode's latent scale is
+not the prior's. Ignored for unidimensional fits. It forces
 \code{irtControl(keepCovariance)}, because the
 person posterior covariances are required: modes are shrunk towards zero
 by the prior, so their cross-product alone understates the correlation.
@@ -236,14 +231,13 @@ The result is returned in \code{fit$abilityPrior$corr}, with
 held fixed. This prior-level correlation is the quantity to report: the
 correlation among fitted ability point estimates is biased, downwards
 under an independent prior and upwards under a correlated one.
-Default is \code{"auto"} (\code{FALSE} until October 2026).}
+Default is \code{"auto"}.}
 
 \item{ebayes}{Logical. Whether to use empirical Bayes estimation: the
-priors are adapted from a first-pass estimate. Default FALSE since 0.1.9
-(TRUE before). On simulated 3PL and 4PL data, empirical-Bayes priors
-narrowed toward the first pass left item intervals covering .004 to .84
-of the time against a nominal .95, where the fixed default priors were
-conservative.}
+priors are adapted from a first-pass estimate. Default FALSE: on
+simulated 3PL and 4PL data, empirical-Bayes priors narrowed toward the
+first pass leave item intervals covering .004 to .84 of the time against
+a nominal .95, where the fixed default priors are conservative.}
 
 \item{control}{Settings for how the fit is computed: \code{\link[=irtControl]{irtControl()}} (or a
 list with its argument names). Only the settings given change.}
@@ -257,13 +251,13 @@ refuses a normalised fit; normalise afterwards with \code{\link[=normaliseIRT]{n
 
 \item{dropPerfectScores}{Logical. Whether to drop subjects and items whose
 training responses are all correct or all wrong before estimation.
-Default is FALSE (TRUE until October 2026). Neither estimator needs it:
-the ability prior keeps such a person's ability finite, and the item
-priors keep such an item's parameters finite. Dropping them is not
-harmless. All-correct and all-wrong students are exactly the responses
-that speak against a free asymptote, and with them dropped the score test
-of an upper asymptote rejected 15 per cent of true nulls on a simulated
-adaptive bank (5 with them kept). With \code{priors = FALSE} an item with
+Default is FALSE. Neither estimator needs it: the ability prior keeps
+such a person's ability finite, and the item priors keep such an item's
+parameters finite. Dropping them is not harmless. All-correct and
+all-wrong students are exactly the responses that speak against a free
+asymptote, and with them dropped the score test of an upper asymptote
+rejects 15 per cent of true nulls on a simulated adaptive bank (5 with
+them kept). With \code{priors = FALSE} an item with
 all-same responses has no finite estimate, and the fit reports it as
 diverged; drop such items, or keep the priors.}
 
@@ -315,13 +309,14 @@ it could absorb (\code{improveModel()}). \code{fit$pars$Abilitybeta}
 reports every entry.}
 
 \item{...}{Accepted only for arguments of earlier versions, so that old
-code keeps running. \code{plot} and \code{noptimsteps}, which never
-changed a result, are ignored in silence. \code{iter}, \code{tol},
-\code{init}, \code{carefulfit} and \code{stochastic} configured the Stan
-joint-MAP path removed in 0.2.0 (the optimiser's own controls are
-\code{irtControl(maxIter)} and \code{irtControl(tol)}), and \code{laplaceItemIter}
-and \code{ebayesFromFixed} had no effect; these are ignored with a
-warning. Any other argument is an error.}
+code keeps running. \code{plot} and \code{noptimsteps} change no result
+and are ignored in silence. \code{iter}, \code{tol}, \code{init},
+\code{carefulfit}, \code{stochastic}, \code{laplaceItemIter} and
+\code{ebayesFromFixed} are ignored with a warning (the optimiser's own
+controls are \code{irtControl(maxIter)} and \code{irtControl(tol)}).
+An argument whose setting is now part of \code{irtControl()},
+\code{irtPriors()} or \code{normalise} is an error that names where it
+is, and so is any other argument.}
 }
 \value{
 An object of class \code{bigIRT_fit}, the same under either
@@ -342,7 +337,7 @@ objective -- the penalised Laplace (or refined) marginal, or the joint
 log posterior for \code{"map"} -- and \code{grad} and \code{layout} its
 gradient by parameter block. Use \code{logLik()} for a likelihood.}
 \item{\code{laplaceStatus}}{Convergence and its diagnosis, for either
-estimator (the name is historical): \code{converged} and \code{reason},
+estimator, despite the name: \code{converged} and \code{reason},
 the convergence certificate, run-off items, and iteration-limit,
 person-mode-failure, numerical-failure, frozen-effect,
 approximate-gradient and covariance-retention flags. \code{estimator} and
@@ -362,10 +357,7 @@ The frozen-effect flag, \code{beta_frozen}, is TRUE only when
 were held out of the optimised parameter vector (an all-zero
 \code{abilityBetaMap} does this). Both estimators otherwise estimate them, so it reads
 FALSE on any fit that has person predictors; a fit with none reports FALSE
-too, because there is nothing that could be frozen. (Before this was
-corrected the flag was set from the presence of person predictors alone,
-so it was TRUE for precisely the fits that estimate the coefficients, and
-\code{print()} wrongly announced that the effects had been held fixed.)
+too, because there is nothing that could be frozen.
 
 \strong{Row ordering.} \code{fitIRT} sorts the data by person before
 fitting, so most row-level objects are in that internal order. The two

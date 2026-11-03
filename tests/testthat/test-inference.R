@@ -8,8 +8,8 @@
 ## that a change to either construction has to be deliberate.
 ##
 ## The person-mode tolerance is the trap here. Perturbing one item parameter
-## barely moves the modes, so at a fitting tolerance (1e-6 now, 1e-4 before)
-## the mode solve returns immediately and the difference quotient measures
+## barely moves the modes, so at a fitting tolerance (1e-6) the mode solve
+## returns immediately and the difference quotient measures
 ## frozen-mode curvature instead -- a larger, different quantity that looks
 ## plausible.
 
@@ -182,11 +182,11 @@ test_that("the fit records its gradient block structure", {
 })
 
 test_that("small aggregating blocks are preconditioned, not left to dominate", {
-  ## Regression test for the full-scale failure. A mean hyperparameter is
-  ## informed by every item, so its gradient outgrows an item parameter as
-  ## the item count rises. At 16,064 items A_mean alone held 78 per cent of
-  ## the gradient norm while the fit reported convergence; after scaling it
-  ## held 0.003 per cent and the same fit ran faster.
+  ## A mean hyperparameter is informed by every item, so its gradient
+  ## outgrows an item parameter's as the item count rises. Unscaled, at 16,064
+  ## items A_mean alone holds 78 per cent of the gradient norm while the fit
+  ## reports convergence; scaled, it holds 0.003 per cent and the same fit
+  ## runs faster.
   set.seed(6)
   s <- simIRT(Nsubs = 2500, Nitems = 800, Nscales = 1, NitemsAnswered = 30,
     AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
@@ -227,9 +227,10 @@ test_that("the parameter scaling is a reparameterisation, not a model change", {
 })
 
 test_that("the C++ person row terms match the R reference exactly", {
-  ## This was a third of every objective evaluation on fits with person
-  ## covariates. The port has to agree to machine precision, not merely
-  ## closely, because it feeds the adjoint gradient the whole fit depends on.
+  ## In R these terms cost a third of every objective evaluation on fits with
+  ## person covariates. The C++ version has to agree to machine precision,
+  ## not merely closely, because it feeds the adjoint gradient the whole fit
+  ## depends on.
   set.seed(31)
   s <- simIRT(Nsubs = 1200, Nitems = 40, Nscales = 2, NitemsAnswered = c(12L, 12L),
     AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
@@ -257,9 +258,9 @@ test_that("the C++ person row terms match the R reference exactly", {
 
 test_that("the kernel's row-effective values match the R construction", {
   ## The block kernel derives the effective discrimination, difficulty,
-  ## asymptotes and linear predictor while evaluating the likelihood, and now
-  ## hands them back instead of letting R rebuild the same four quantities --
-  ## which was a quarter of every objective evaluation on covariate fits.
+  ## asymptotes and linear predictor while evaluating the likelihood, and
+  ## hands them back rather than have R rebuild the same four quantities,
+  ## which would cost a quarter of every objective evaluation on covariate fits.
   ## Two implementations of the same formulas can drift, so this pins them
   ## together on a design that exercises every branch: four parameters, two
   ## dimensions, a person covariate and an estimated latent correlation.
@@ -312,11 +313,10 @@ test_that("row-effective values are not materialised when nothing needs them", {
 })
 
 test_that("item-specific covariate rows index their own coefficient", {
-  ## `ifelse` is vectorised over its condition, so the scalar test here used
-  ## to collapse the index vector to its first element and recycle it: every
-  ## response pointed at one item's coefficient. That coefficient then
-  ## absorbed every item's gradient and the fit died with a non-finite
-  ## difficulty, so item-specific item covariates did not work at all.
+  ## `ifelse` is vectorised over its condition, so a scalar test would
+  ## collapse the index vector to its first element and recycle it: every
+  ## response would point at one item's coefficient, which then absorbs every
+  ## item's gradient until the fit dies with a non-finite difficulty.
   ## The predictor has to vary within item, or each coefficient is confounded
   ## with that item's own difficulty and nothing is identified.
   set.seed(12)
@@ -349,7 +349,7 @@ test_that("item-specific covariate rows index their own coefficient", {
 test_that("a shared item covariate does not dominate the gradient", {
   ## With itemSpecificBetas = FALSE -- the default -- there is one coefficient
   ## per predictor and its gradient sums over every response, against an item
-  ## parameter's own responses alone. Unscaled it held 92 per cent of the
+  ## parameter's own responses alone. Unscaled it holds 92 per cent of the
   ## gradient norm on a 2,000-item fit.
   set.seed(6)
   s <- simIRT(Nsubs = 2500, Nitems = 600, Nscales = 1, NitemsAnswered = 30,
@@ -375,8 +375,7 @@ test_that("a shared item covariate does not dominate the gradient", {
 })
 
 test_that("every small aggregating block is preconditioned", {
-  ## One list, so a block added later is not quietly left out; the covariate
-  ## and mean blocks were each found the hard way, one at a time.
+  ## One list, so a block added later is not quietly left out.
   sdat <- list(Nsubs = 5000, Nitems = 2000, Nobs = 100000, Nscales = 1,
     NpersonPreds = 0L, fixedAbilityMean = 1L, itemSpecificBetas = 0L,
     BitemPreds = "z", itemPreds = NULL)
@@ -394,9 +393,9 @@ test_that("empirical Bayes still ends with a full-tolerance polished pass", {
   ## `ebayesCoarse` times the requested one, because its only job is to feed
   ## the hyperparameter step. The pass after the last update is the one whose
   ## estimates are returned, and it runs at the requested tolerance with the
-  ## Newton polish. Settling early used to break out of the loop before it,
-  ## returning a fit optimised a hundred times too loosely and unpolished,
-  ## which left it just the wrong side of the gradient tolerance.
+  ## Newton polish. Settling early must not break out of the loop before it:
+  ## that would return a fit optimised a hundred times too loosely and
+  ## unpolished, just the wrong side of the gradient tolerance.
   ##
   ## The polish belongs to the mize path; the Fisher-shaped optimiser has no
   ## polish and stops on the predicted gain instead, so the same property is
@@ -425,10 +424,11 @@ test_that("empirical Bayes still ends with a full-tolerance polished pass", {
 })
 
 test_that("the Newton polish also cleans the mean hyperparameters", {
-  ## The polish stepped item blocks only, so once those were at zero the mean
-  ## hyperparameters held whatever was left -- 41 per cent of the remaining
-  ## gradient on an empirical-Bayes fit. Each enters through the item prior
-  ## alone, so its curvature is exact and costs no data pass.
+  ## A polish that stepped the item blocks only would leave the mean
+  ## hyperparameters holding whatever is left once those are at zero -- 41
+  ## per cent of the remaining gradient on an empirical-Bayes fit. Each enters
+  ## through the item prior alone, so its curvature is exact and costs no
+  ## data pass.
   f <- fit_small()
   d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   stp <- bigIRT_laplace_newton_step(d$eval, d$sdat, d$context, d$layout)
@@ -444,9 +444,9 @@ test_that("the latent correlation is recovered rather than saturating", {
   ## gradient outgrows an item parameter's exactly as the covariate and mean
   ## blocks do -- and it is bounded, rho = tanh(par), so an oversized step
   ## does not merely overshoot but lands in the flat tail where the gradient
-  ## is numerically zero and the fit cannot return. Unscaled it produced
-  ## exactly 1.000 for any generating value from about .6 up, while still
-  ## reporting convergence.
+  ## is numerically zero and the fit cannot return. Unscaled it comes out at
+  ## exactly 1.000 for any generating value from about .6 up, while the fit
+  ## reports convergence.
   for(rho in c(0.3, 0.6, 0.9)){
     set.seed(77)
     R <- matrix(c(1, rho, rho, 1), 2, 2)
@@ -467,9 +467,8 @@ test_that("the latent correlation is recovered rather than saturating", {
 })
 
 test_that("every small aggregating block is in the preconditioner", {
-  ## Four blocks of this shape were found one at a time, the correlation last
-  ## and only after it had produced a wrong published-facing number. This
-  ## asserts the whole set, so a fifth is not missed the same way.
+  ## Every block of this shape -- one parameter informed by many items or
+  ## persons -- asserted as a set, so one added later is not left out.
   sdat <- list(Nsubs = 5000, Nitems = 2000, Nobs = 100000, Nscales = 2,
     NpersonPreds = 1L, fixedAbilityMean = 0L, itemSpecificBetas = 0L,
     BitemPreds = "z", itemPreds = NULL, personPreds = matrix(rnorm(100000), ncol = 1))

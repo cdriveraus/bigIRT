@@ -32,9 +32,9 @@ supported \code{normbase} values ('Ability' or 'B').}
 
 \item{robust}{If TRUE, the location and scale come from the median and the
 interquartile range, the latter converted to a standard deviation
-(divided by 1.349, its value for a normal distribution). Until October
-2026 the interquartile range itself was set to \code{normaliseScale},
-which left a normal latent variable with standard deviation .74.}
+(divided by 1.349, its value for a normal distribution), so that a
+normal latent variable ends with standard deviation
+\code{normaliseScale}.}
 
 \item{AbilitySD, AbilityMean}{Optional latent standard deviation and mean of
 the solution, used in place of the spread and centre of \code{Ability}

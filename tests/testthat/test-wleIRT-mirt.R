@@ -2,11 +2,10 @@ skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
 ## The design has to be able to support a weighted likelihood estimate at all.
-## An earlier version of this test used six items across two scales, which is
-## three per scale: the gradient has no interior root for most people there,
-## and the test passed only because a failed bracket used to return the
-## midpoint of the search interval. That is a finite number but not an
-## estimate, so the assertion below was satisfied by a fabricated value.
+## With three items per scale the gradient has no interior root for most
+## people, and a failed bracket that returned, say, the midpoint of the
+## search interval would satisfy the assertion below with a finite number
+## that is not an estimate.
 test_that("wleIRT returns scale-specific finite estimates for MIRT fits", {
   set.seed(404)
   sim <- simIRT(

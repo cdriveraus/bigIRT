@@ -33,9 +33,8 @@ extractMIRTpars <- function(object, score_method = "EAP"){
     colnames(ability) <- factor_names
 
     ## The upper asymptote is taken from the simulation, like every other
-    ## parameter. It used to be set to 1 for every item on both paths, so 4PL
-    ## curve recovery was scored against curves the data did not come from
-    ## (test-compare-truth.R).
+    ## parameter, so 4PL curve recovery is scored against the curves the data
+    ## came from (test-compare-truth.R).
     if(!is.null(object$primaryScale)){
       A <- as.matrix(object$A)
       B <- as.numeric(object$B)
@@ -64,13 +63,13 @@ extractMIRTpars <- function(object, score_method = "EAP"){
       ##   legacy        generates logistic(a (theta - b)), so B is a
       ##                 difficulty and the intercept is a*b.
       ##
-      ## Passing the difficulty through unconverted compared a difficulty
-      ## against fitIRT's intercept, which inflated difficulty RMSE by about
-      ## a factor of two and a half. It is invisible in mean bias, grows with
-      ## |b|, and does not shrink with N, so it reads as a calibration
-      ## failure rather than a units error. Verified against the simulator's
-      ## own probabilities: dat$p matches logistic(A*(Ability - B)) to 2e-09
-      ## in legacy mode and logistic(A*Ability - B) to 2e-09 under mirt.
+      ## Passing the difficulty through unconverted would compare a
+      ## difficulty against fitIRT's intercept. That error is invisible in
+      ## mean bias, grows with |b|, and does not shrink with N, so it reads as
+      ## a calibration failure rather than a units error. The simulator's own
+      ## probabilities confirm the two conventions: dat$p matches
+      ## logistic(A*(Ability - B)) to 2e-09 in legacy mode and
+      ## logistic(A*Ability - B) to 2e-09 under mirt.
       for(k in seq_len(K)){
         rows <- idx:(idx + nitems_per_scale - 1L)
         A[rows, k] <- A_in[, k]
@@ -136,9 +135,9 @@ bigIRT_comparison_state_normalised <- function(state, referenceA = NULL,
   normaliseScale = 1, normaliseMean = 0){
   ## Each model is standardised by its latent distribution (latent_sd,
   ## latent_mean from extractMIRTpars), not by the spread of its point
-  ## estimates, which are shrunk: that flattened a fit's loadings by about a
-  ## fifth at ten responses per person while the simulated truth, standardised
-  ## by its true abilities, was left alone.
+  ## estimates, which are shrunk: those would flatten a fit's loadings by
+  ## about a fifth at ten responses per person while the simulated truth,
+  ## standardised by its true abilities, is left alone.
   norm <- normaliseMIRT(
     B = state$B,
     Ability = state$Ability,
@@ -291,12 +290,13 @@ bigIRT_comparison_attach_reference <- function(dt, id_cols, ref_name){
 #' reference does -- the same fixed latent distribution, a confirmatory
 #' loading pattern -- the `"raw"` form is already on the reference's metric and
 #' is the one to compare. The `"normalized"` form standardises each model by
-#' the spread of its own ability estimates, which for a fitted model are point
-#' estimates shrunk toward the prior mean: it flattens the fitted loadings by
-#' roughly the square root of the reliability (about a fifth at ten responses
-#' per person) while the reference, standardised by its true abilities, is
-#' left alone, and so favours models with steeper loadings. Use it only when
-#' the metrics genuinely differ, and treat its curve RMSE accordingly.
+#' its latent distribution (`latent_sd` and `latent_mean` from
+#' [extractMIRTpars()]) and a simulation by its true abilities. A fit that
+#' kept no posterior precision has no latent moments and is standardised by
+#' the spread of its point estimates, which are shrunk toward the prior mean:
+#' that flattens its loadings by roughly the square root of the reliability
+#' (about a fifth at ten responses per person). Use the normalized form only
+#' when the metrics genuinely differ.
 #'
 #' @param models A named or unnamed list containing up to one `simIRT` object
 #'   and any number of fitted `bigIRT` and/or `mirt` models.
@@ -309,7 +309,7 @@ bigIRT_comparison_attach_reference <- function(dt, id_cols, ref_name){
 #'   item and form. Default is 50.
 #'
 #' @return A list with elements `itempars`, `personpars`, `loading_matrix`,
-#'   `ability_corr_matrix`, `raw`, `normalized`, and `reference_model`.
+#'   `ability_corr_matrix` and `reference_model`.
 #'   Each table is in long format with a `source` column, a source-specific
 #'   `value` column, and a `referenceVal` column holding the aligned value from
 #'   the reference model.

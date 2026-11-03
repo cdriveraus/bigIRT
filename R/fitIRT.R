@@ -107,21 +107,7 @@ bigIRT_resolve_signed_loadings <- function(signedLoadings, fixed, itemScale,
   m
 }
 
-## fitIRT's `...` holds only arguments earlier versions took. Anything else in
-## it is an error: an argument dropped in silence once turned a stale install
-## into 1,500 fits that ignored the very argument they were varying, and
-## looked entirely healthy.
-##
-## Of the old ones, `plot` drew the Stan optimiser's trace and `noptimsteps`
-## did nothing since the alternating Laplace backend was withdrawn, so neither
-## changes a result and both pass in silence: a great deal of existing code,
-## the paper's included, passes `plot = FALSE`. The Stan optimiser's own
-## controls did change results, on the path that is gone, so ignoring them is
-## said out loud; so is `laplaceItemIter`, which earlier versions already
-## warned about, and `ebayesFromFixed`, which never took effect.
-## The warning a fit ends with when it stopped short, or NULL. A numerical
-## failure used to fall through to "person-mode failures" whether or not any
-## person mode had failed.
+## The warning a fit ends with when it stopped short, or NULL.
 bigIRT_fit_stop_message <- function(status, backend){
   failed_modes <- isTRUE(status$person_mode_failures > 0L)
   if(!(isTRUE(status$iteration_limit) || failed_modes ||
@@ -196,17 +182,25 @@ bigIRT_fit_status_warnings <- function(status, sdat, backend){
   invisible(NULL)
 }
 
+## fitIRT's `...` takes only arguments of earlier versions. Anything else in
+## it is an error: an argument dropped in silence lets a stale install run
+## fits that ignore the very argument they vary, and look entirely healthy.
+##
+## `plot` and `noptimsteps` change no result and pass in silence (much
+## existing code passes `plot = FALSE`). The controls of the Stan path, and
+## `laplaceItemIter` and `ebayesFromFixed`, are ignored with a warning, since
+## code that passes them expects an effect it does not get.
 bigIRT_check_dots <- function(dots){
   if(!length(dots)) return(invisible())
   nm <- names(dots)
   if(is.null(nm) || any(!nzchar(nm)))
     stop("fitIRT() was given an unnamed argument it has no place for; ",
       "name every argument after `dat`.", call. = FALSE)
-  ## The tuning and prior arguments moved into irtControl() and irtPriors()
-  ## in November 2026, with no aliases kept: say where each one went.
+  ## Arguments that are now irtControl(), irtPriors() or `normalise` fields
+  ## have no aliases: say where each one is.
   moved <- intersect(nm, names(bigIRT_moved_args))
   if(length(moved))
-    stop("fitIRT() arguments moved (November 2026): ",
+    stop("fitIRT() arguments moved: ",
       paste(sprintf("%s -> %s", moved, bigIRT_moved_args[moved]), collapse = "; "),
       ". See ?irtControl and ?irtPriors.", call. = FALSE)
   silent <- c("plot", "noptimsteps")
@@ -342,13 +336,14 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   the identity as a start, estimated or not as `estimateAbilityCorr`
 #'   says. A matrix supplied is held fixed unless `estimateAbilityCorr = TRUE`.
 #' @param ... Accepted only for arguments of earlier versions, so that old
-#'   code keeps running. \code{plot} and \code{noptimsteps}, which never
-#'   changed a result, are ignored in silence. \code{iter}, \code{tol},
-#'   \code{init}, \code{carefulfit} and \code{stochastic} configured the Stan
-#'   joint-MAP path removed in 0.2.0 (the optimiser's own controls are
-#'   \code{irtControl(maxIter)} and \code{irtControl(tol)}), and \code{laplaceItemIter}
-#'   and \code{ebayesFromFixed} had no effect; these are ignored with a
-#'   warning. Any other argument is an error.
+#'   code keeps running. \code{plot} and \code{noptimsteps} change no result
+#'   and are ignored in silence. \code{iter}, \code{tol}, \code{init},
+#'   \code{carefulfit}, \code{stochastic}, \code{laplaceItemIter} and
+#'   \code{ebayesFromFixed} are ignored with a warning (the optimiser's own
+#'   controls are \code{irtControl(maxIter)} and \code{irtControl(tol)}).
+#'   An argument whose setting is now part of \code{irtControl()},
+#'   \code{irtPriors()} or \code{normalise} is an error that names where it
+#'   is, and so is any other argument.
 #' @param cores Integer. Threads for the native kernels. Default \code{NULL}:
 #'   six, or the number of CPUs this process may use if that is fewer. A
 #'   number is never taken above that count (on Linux the affinity mask, as
@@ -357,11 +352,10 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   fit and each empirical-Bayes round; 2 adds a line per objective
 #'   evaluation and the optimiser's timing summary. Default is 0.
 #' @param ebayes Logical. Whether to use empirical Bayes estimation: the
-#'   priors are adapted from a first-pass estimate. Default FALSE since 0.1.9
-#'   (TRUE before). On simulated 3PL and 4PL data, empirical-Bayes priors
-#'   narrowed toward the first pass left item intervals covering .004 to .84
-#'   of the time against a nominal .95, where the fixed default priors were
-#'   conservative.
+#'   priors are adapted from a first-pass estimate. Default FALSE: on
+#'   simulated 3PL and 4PL data, empirical-Bayes priors narrowed toward the
+#'   first pass leave item intervals covering .004 to .84 of the time against
+#'   a nominal .95, where the fixed default priors are conservative.
 #' @param estMeans Character vector. Which means to estimate, from 'ability',
 #'   'A', 'B', 'C', 'D'. Default is \code{c('A','B','C','D')}: the item means
 #'   are estimated and the ability mean is held at \code{irtPriors(abilityMean)}, which
@@ -391,18 +385,17 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   every one of those blocks.
 #'
 #'   The Laplace curvature at the person mode is the \emph{observed} Hessian,
-#'   the actual second derivative of the log posterior. Fisher information
-#'   was used until September 2026 and was selectable for a while after; it
-#'   is neither now. Two reasons. Laplace approximates one integrand, so it
+#'   the actual second derivative of the log posterior, not Fisher
+#'   information, for two reasons. Laplace approximates one integrand, so it
 #'   needs that integrand's curvature rather than an average over responses
 #'   the person did not give. And the mode adjoint applies the implicit
 #'   function theorem, which needs the inverse of the actual Hessian: with
-#'   Fisher in that role the item gradient missed the true total derivative
-#'   by 1e-3 to 4e-2 for the 3PL and 4PL, at one, two and three dimensions.
-#'   The 2PL is exact either way, because the logit link is canonical and the
-#'   two curvatures are then the same number -- which is why it went unnoticed
-#'   for so long. Fisher information is still used for the Newton step, where
-#'   its guaranteed positive definiteness is what makes the mode solve robust.
+#'   Fisher in that role the item gradient would miss the true total
+#'   derivative by 1e-3 to 4e-2 for the 3PL and 4PL, at one, two and three
+#'   dimensions. For the 2PL the choice makes no difference, because the
+#'   logit link is canonical and the two curvatures are then the same number.
+#'   Fisher information is used for the Newton step, where its guaranteed
+#'   positive definiteness is what makes the mode solve robust.
 #'   Where the data's own contribution to the curvature is not positive
 #'   semidefinite, it is clipped to the nearest matrix that is, rather than
 #'   swapped for Fisher: swapping is discontinuous in the item parameters and
@@ -428,10 +421,6 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   averaged 2.3 to 3.8). Compare it with other fits only after linking or
 #'   normalising (\code{normalise}, \code{\link{normaliseIRT}}). And it
 #'   cannot estimate the latent correlation; see \code{estimateAbilityCorr}.
-#'   This replaces, in 0.2.0, a Stan implementation of the same estimator
-#'   that optimised every ability and item parameter jointly by L-BFGS; on the
-#'   same data the two agree to the optimiser's tolerance, and the joint
-#'   posterior at this implementation's solution was the higher.
 #'
 #'   Predictor columns are response-row aligned and can vary within a person
 #'   or item, under either estimator; the likelihood retains their exact row
@@ -458,9 +447,9 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   error: as a parameter of the joint posterior the correlation runs to the
 #'   boundary (the prior's normalising constant grows without bound as a
 #'   correlation goes to one, while the likelihood need not fall), and set by
-#'   EM from the person posteriors it was measured biased towards zero (.39 to
-#'   .50 for a true .6), because the joint mode's latent scale is not the
-#'   prior's. Ignored for unidimensional fits. It forces
+#'   EM from the person posteriors it is biased towards zero (.39 to .50 for
+#'   a true .6 on simulated data), because the joint mode's latent scale is
+#'   not the prior's. Ignored for unidimensional fits. It forces
 #'   \code{irtControl(keepCovariance)}, because the
 #'   person posterior covariances are required: modes are shrunk towards zero
 #'   by the prior, so their cross-product alone understates the correlation.
@@ -469,7 +458,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   held fixed. This prior-level correlation is the quantity to report: the
 #'   correlation among fitted ability point estimates is biased, downwards
 #'   under an independent prior and upwards under a correlated one.
-#'   Default is \code{"auto"} (\code{FALSE} until October 2026).
+#'   Default is \code{"auto"}.
 #' @param abilityBetaMap Optional: which person-predictor coefficients are
 #'   estimated, as a matrix with the scales as row names and the person
 #'   predictors as column names. 0 holds an entry at zero, and entries with
@@ -504,13 +493,13 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   list with its argument names). Only the settings given change.
 #' @param dropPerfectScores Logical. Whether to drop subjects and items whose
 #'   training responses are all correct or all wrong before estimation.
-#'   Default is FALSE (TRUE until October 2026). Neither estimator needs it:
-#'   the ability prior keeps such a person's ability finite, and the item
-#'   priors keep such an item's parameters finite. Dropping them is not
-#'   harmless. All-correct and all-wrong students are exactly the responses
-#'   that speak against a free asymptote, and with them dropped the score test
-#'   of an upper asymptote rejected 15 per cent of true nulls on a simulated
-#'   adaptive bank (5 with them kept). With \code{priors = FALSE} an item with
+#'   Default is FALSE. Neither estimator needs it: the ability prior keeps
+#'   such a person's ability finite, and the item priors keep such an item's
+#'   parameters finite. Dropping them is not harmless. All-correct and
+#'   all-wrong students are exactly the responses that speak against a free
+#'   asymptote, and with them dropped the score test of an upper asymptote
+#'   rejects 15 per cent of true nulls on a simulated adaptive bank (5 with
+#'   them kept). With \code{priors = FALSE} an item with
 #'   all-same responses has no finite estimate, and the fit reports it as
 #'   diverged; drop such items, or keep the priors.
 #' @param trainingRows Integer vector. Rows of data to use for estimation of
@@ -541,7 +530,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'     log posterior for \code{"map"} -- and \code{grad} and \code{layout} its
 #'     gradient by parameter block. Use \code{logLik()} for a likelihood.}
 #'   \item{\code{laplaceStatus}}{Convergence and its diagnosis, for either
-#'     estimator (the name is historical): \code{converged} and \code{reason},
+#'     estimator, despite the name: \code{converged} and \code{reason},
 #'     the convergence certificate, run-off items, and iteration-limit,
 #'     person-mode-failure, numerical-failure, frozen-effect,
 #'     approximate-gradient and covariance-retention flags. \code{estimator} and
@@ -561,10 +550,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   were held out of the optimised parameter vector (an all-zero
 #'   \code{abilityBetaMap} does this). Both estimators otherwise estimate them, so it reads
 #'   FALSE on any fit that has person predictors; a fit with none reports FALSE
-#'   too, because there is nothing that could be frozen. (Before this was
-#'   corrected the flag was set from the presence of person predictors alone,
-#'   so it was TRUE for precisely the fits that estimate the coefficients, and
-#'   \code{print()} wrongly announced that the effects had been held fixed.)
+#'   too, because there is nothing that could be frozen.
 #'
 #'   \strong{Row ordering.} \code{fitIRT} sorts the data by person before
 #'   fitting, so most row-level objects are in that internal order. The two
@@ -634,14 +620,15 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   bigIRT_check_dots(list(...))
   bigIRT_check_options()
   cores <- bigIRT_cores(cores)
-  ## "Absent" is NULL; the body below still tests these with is.na().
+  ## "Absent" is NULL in the signature; the body below tests these with
+  ## is.na().
   if(is.null(personDat)) personDat <- NA
   if(is.null(itemDat)) itemDat <- NA
   if(is.null(loadings)) loadings <- NA
   if(is.null(loadingsFixed)) loadingsFixed <- NA
   if(is.null(trainingRows)) trainingRows <- seq_len(nrow(dat))
   ## The grouped arguments (R/control.R), unpacked into the names the rest of
-  ## this function has always used.
+  ## this function uses.
   ctl <- bigIRT_complete(control, irtControl, "control")
   laplaceOptimizer <- ctl$optimizer; laplaceOuterIter <- ctl$maxIter
   laplaceTol <- ctl$tol; laplaceGradTol <- ctl$gradTol; laplaceTolScale <- ctl$tolScale
@@ -691,13 +678,9 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## point only; the optimiser resets the count before its final evaluation.
   ## The gradient takes the clip's own derivative (bigirt_clip_inverses), so
   ## the count is a diagnostic, not a warning. bigIRT_laplace_clip_counts()
-  ## still has running totals.
+  ## keeps running totals.
   bigIRT_laplace_clip_counts(reset = TRUE)
   marginalApprox <- match.arg(marginalApprox)
-  ## Two estimators. (The aliases "none", for "map", and "laplace_fast" and
-  ## "laplace_direct", for "laplace", were removed in November 2026: the last
-  ## two named two Laplace implementations, of which the alternating one was
-  ## withdrawn after it proved slower for the same answer.)
   estimator <- marginalApprox
   signedAsked <- !is.null(signedLoadings) && !isFALSE(signedLoadings) &&
     (is.character(signedLoadings) || isTRUE(any(as.logical(signedLoadings))))
@@ -783,8 +766,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     estimateAbilityCorr <- FALSE
   }
   estimateAbilityCorr <- isTRUE(estimateAbilityCorr)
-  ## The joint mode cannot estimate it; see the note at the end of
-  ## R/mapBackend.R for what was tried and how each attempt failed.
+  ## The joint mode cannot estimate it; the note at the end of R/mapBackend.R
+  ## says why.
   if(estimateAbilityCorr && isMAP)
     stop("estimateAbilityCorr = TRUE needs marginalApprox = \"laplace\". Joint MAP sets the ",
       "latent scale from the priors rather than the data -- its loadings come out inflated and ",
@@ -812,17 +795,16 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     if(isMAP) "Joint MAP" else "Laplace", sdat$Nsubs, sdat$Nitems, sdat$Nscales, laplaceOuterIter
   ))
   t_direct <- wall_time_sec()
-  ## Quadrature refinement of the final pass; see laplaceRefine.
+  ## Quadrature refinement of the final pass; see irtControl(refine).
   free_asymptotes <- (sdat$Nitems - sdat$NfixedC) > 0 || (sdat$Nitems - sdat$NfixedD) > 0
   ## "auto": with free asymptotes, quadrature at every dimension (the
   ## anchored-ANOVA rule beyond three); without, nothing at one dimension,
   ## quadrature at two and three, second-order Laplace beyond. Not
-  ## quasi-Monte Carlo: at 256 points in nine dimensions a
-  ## refinement held on fixed points was measured running away (693
-  ## evaluations, correlations 100 SE off) -- the optimiser finds parameters
-  ## a few points favour -- and 1,024 points still sat up to 1.6 SE from
-  ## 4,096. The second-order correction is deterministic and cannot be
-  ## exploited that way.
+  ## quasi-Monte Carlo: at 256 points in nine dimensions a refinement held on
+  ## fixed points runs away (693 evaluations, correlations 100 SE off) -- the
+  ## optimiser finds parameters a few points favour -- and 1,024 points sit
+  ## up to 1.6 SE from 4,096. The second-order correction is deterministic
+  ## and cannot be exploited that way.
   ## Measured against 9^K product-rule optima (dev/optim/mdim_lowk.R,
   ## mdim_refine.R), in standard errors of the loadings:
   ##   2PL  K = 1: Laplace 0.03 off -- nothing to refine.
@@ -831,27 +813,27 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ##        at about Laplace's own cost.
   ##   3PL  K = 1: Laplace +0.5; K = 2 and 3: -1.1 to -1.4 on average, up
   ##        to 4. The product rule with 7 (K = 2) or 5 (K = 3) nodes a
-  ##        dimension is within 0.1; second-order Laplace diverged on one of
+  ##        dimension is within 0.1; second-order Laplace diverges on one of
   ##        two such fits, its correction unbounded where the 3PL curvature
   ##        is not positive.
   ##   3PL  K = 5 and 9: Laplace -1.1 to -1.6 on average, up to 7 (loadings
   ##        16% low at K = 9). Second-order Laplace and fixed QMC points
-  ##        were exploited (49 and 145 SE off); the anchored-ANOVA expansion
+  ##        are exploited (49 and 145 SE off); the anchored-ANOVA expansion
   ##        in low-dimensional quadrature rules (bigIRT_anova_rule,
-  ##        dev/optim/pairs_fit.R) was not: at K = 9 within 0.5 SE, at 10
+  ##        dev/optim/pairs_fit.R) is not: at K = 9 within 0.5 SE, at 10
   ##        times Laplace's time and a twelfth of the reference's.
   ##   4PL  K = 5: Laplace up to 13 SE off; the same rule within 2.
-  ## The 2PL figures above had every person answer many items. With two or
+  ## The 2PL figures above have every person answer many items. With two or
   ## three responses per person and dimension (the paper's Study 2, K = 3,
-  ## priors on) second-order Laplace sat off the quadrature optimum in every
-  ## fit -- primary loadings RMSE .283 against .235, all of 40 replications
-  ## -- and at 1,350 persons 2 to 4 per cent of fits certified a spurious
+  ## priors on) second-order Laplace sits off the quadrature optimum in every
+  ## fit -- primary loadings RMSE .283 against .235, all of 20 replications
+  ## -- and at 1,350 persons 2 to 4 per cent of fits certify a spurious
   ## optimum with one item at a discrimination of 4 to 10, where quadrature
-  ## put it at 1.6 and an EM fit at under 2; plain Laplace did the same. So
-  ## up to K = 3, where product rules are cheap (four to five times the
-  ## default's former cost there), the 2PL is finished by quadrature as well.
-  ## Beyond three the anchored-ANOVA rule costs about four times
-  ## second-order Laplace at K = 9, which stays the default there.
+  ## puts it at 1.6 and an EM fit at under 2; plain Laplace does the same. So
+  ## up to K = 3, where product rules are cheap (four to five times the cost
+  ## of second-order Laplace there), the 2PL is finished by quadrature as
+  ## well. Beyond three the anchored-ANOVA rule costs about four times
+  ## second-order Laplace at K = 9, which is the default there.
   ##
   ## The same choice gives the marginal likelihood reported for a joint-MAP
   ## fit (below), which has no marginal of its own to refine.
@@ -891,8 +873,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## the time is. The certificate belongs to the final pass. Every
   ## empirical-Bayes round is refined too, at its coarse tolerance: the
   ## hyperparameter update reads the item estimates, and Laplace-biased ones
-  ## bias it (on a 2,000-item 3PL, Laplace-only rounds took the guessing SD to
-  ## 1.83 on one dataset, refined rounds to 0.46). irtControl(ebayesRefine
+  ## bias it (on one 2,000-item 3PL dataset, Laplace-only rounds take the
+  ## guessing SD to 1.83, refined rounds to 0.46). irtControl(ebayesRefine
   ## = FALSE) refines the final pass only.
   fit_pass <- function(state, sdat, final){
     pp <- bigIRT_laplace_prior_mats(sdat, jitter = laplaceJitter)$precision_array
@@ -925,19 +907,18 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   directSec <- wall_time_sec() - t_direct
   state <- directFit$state
   sdat$AbilityCorr <- if(!is.null(state$AbilityCorr)) state$AbilityCorr else sdat$AbilityCorr
-  ## The pass's prior precision was built from the correlation it started
+  ## The pass's prior precision is built from the correlation it started
   ## from. With the correlation estimated, the stored one must be the
   ## estimate's: fit$internals$priorPrecision is what the score tests and
-  ## heldoutPersonLogLik read first, and with the starting (identity) correlation
-  ## the ability score test for a group gap read 33.9 against a likelihood
-  ## ratio of 18.8 (18.7 with the estimate).
+  ## heldoutPersonLogLik read first, and with the starting (identity)
+  ## correlation they would use person posteriors under the wrong prior.
   if(estimateAbilityCorr) priorPrecision <- bigIRT_laplace_prior_mats(sdat, jitter = laplaceJitter)$precision_array
   finalPosterior <- directFit$eval$posterior
   state$AbilityBase <- finalPosterior$theta_mode
 
   ## A joint-MAP fit has no marginal likelihood of its own, but the model it
   ## estimates does: the same one the Laplace estimator fits. Its value at the
-  ## MAP estimates, by the approximation laplaceRefine would use, is what
+  ## MAP estimates, by the approximation irtControl(refine) would use, is what
   ## logLik() and the information criteria report, so that fits by either
   ## estimator are compared on one scale. The MAP estimates are not the ones
   ## that maximise it, which is the honest comparison to make.
@@ -991,9 +972,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     item_labels = bigIRT_index_labels(itemIndex), scale_labels = bigIRT_index_labels(scaleIndex))
   direct_terminate <- fit$laplaceStatus$optimizer_terminate
   ## Everything the verdict depends on is known here, so it is decided here,
-  ## once, and only then reported. (It used to be revised some 400 lines
-  ## later, after the certificate's warning had gone out under the earlier
-  ## reason.)
+  ## once, and only then reported.
   fit$laplaceStatus <- bigIRT_fit_status_finalise(fit$laplaceStatus,
     posterior_converged = fit$personPosterior$converged,
     logLik = fit$optim$logLik, covariance_retained = !is.null(fit$personPosterior$covariance))
@@ -1059,8 +1038,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## The call, with any large argument value -- the data, or a previous fit
   ## passed as startFrom -- replaced by a placeholder. Called through
   ## do.call(), as improveModel() calls it, match.call() holds the values
-  ## themselves: a Mindsteps fit carried its 20-million-row data and the whole
-  ## previous fit, 33 GB where the fit is 9.
+  ## themselves: a Mindsteps fit would carry its 20-million-row data and the
+  ## whole previous fit, 33 GB where the fit is 9.
   fit$call <- bigIRT_lean_call(match.call())
   fit$backend <- estimator
   class(fit) <- c("bigIRT_fit", "list")

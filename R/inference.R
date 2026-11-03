@@ -3,11 +3,9 @@
 ## PSIS-LOO.
 ##
 ## The pieces here all come off one object. The Laplace objective's curvature in
-## the item block is the observed information, and the empirical-Bayes M-step
-## was already building it per item and discarding it. Exposing it gives item
-## standard errors, an effective parameter count for penalised fits, and a
-## scale-free convergence measure, none of which the package could report
-## before.
+## the item block is the observed information, which the empirical-Bayes M-step
+## also builds per item. It gives item standard errors, an effective parameter
+## count for penalised fits, and a scale-free convergence measure.
 
 ## Rebuild the direct-Laplace evaluation context from a fitted object and
 ## evaluate once at the fitted parameters. Inputs: a fit carrying internals.
@@ -78,13 +76,11 @@ bigIRT_row_ability <- function(state, sdat, row_context, thetaBase, row_effectiv
 ## Which free parameter each item holds in each per-item block.
 ##
 ## A per-item block describes one parameter type with one parameter per item.
-## Every construction built on these blocks used to require that type free on
-## EVERY item and paired item j with free index j -- right only then, because
-## free parameters are stored in item order and an anchored item has none. So
-## one difficulty anchored through itemDat removed the B block everywhere, and
-## every free difficulty lost its standard error. The pairing is read here
-## from the fixed flags and the free-index maps instead (cf. the grouping in
-## bigIRT_laplace_hyper_pieces).
+## Free parameters are stored in item order and an anchored item has none, so
+## item j holds free index j only while no item has that type fixed. The
+## pairing is therefore read from the fixed flags and the free-index maps (cf.
+## the grouping in bigIRT_laplace_hyper_pieces), and one difficulty anchored
+## through itemDat leaves every other item's difficulty in the B block.
 ##
 ## Returns a P x Nitems integer matrix, one row per block in B, A, C, D order:
 ## item j's position in that block's free vector (state$Bpars, ...; its
@@ -179,10 +175,10 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
 
   ## Discrimination enters through the loading, and `A_ref` carries one
   ## parameter index per (row, latent dimension). Reading only its first column
-  ## -- which is all the empirical-Bayes path ever needed, because it dropped
-  ## this block entirely beyond one dimension -- leaves every item loading on a
-  ## later dimension with no likelihood information at all, so its standard
-  ## error collapses to the prior. Sum over the dimensions instead:
+  ## (enough for the empirical-Bayes path, which drops this block beyond one
+  ## dimension) would leave every item loading on a later dimension with no
+  ## likelihood information, and its standard error at the prior. So sum over
+  ## the dimensions:
   ##   d eta_r / d invspA_q = sigmoid(invspA_q) * sum_k [A_ref[r,k]==q] *
   ##                          (loading_rk / A_q) * theta_ik,
   ## where the loading-to-A ratio carries any fixed pattern multiplying A_q, and
@@ -228,16 +224,13 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
   V <- V[active]; est <- est[active]; P <- length(active)
 
   ## All P(P+1)/2 pairs gathered by item in one pass, rather than a rowsum over
-  ## every response for each pair. Gathered by ITEM: this used to read B_ref,
-  ## the free-difficulty index, which is the item only while every difficulty
-  ## is free. With anchored difficulties and free loadings the A block is still
-  ## active, and the anchored items' rows carried index 0, which stopped the
-  ## accumulator -- and every caller that caught the error (the Newton polish,
-  ## the marginal covariate errors, summary, checkConvergence) silently went
-  ## without. A parameter an item has fixed is not estimated, so its V is
-  ## zeroed on that item's rows and its entries are NA, as in
-  ## bigIRT_laplace_hyper_pieces: each item's block is over its free
-  ## parameters, and the item's other parameters sit at their fixed values.
+  ## every response for each pair. Gathered by ITEM, not by B_ref: the
+  ## free-difficulty index is the item only while every difficulty is free,
+  ## and an anchored item's rows carry index 0 there. A parameter an item has
+  ## fixed is not estimated, so its V is zeroed on that item's rows and its
+  ## entries are NA, as in bigIRT_laplace_hyper_pieces: each item's block is
+  ## over its free parameters, and the item's other parameters sit at their
+  ## fixed values.
   item <- as.integer(context$items)
   for(b in active){
     off <- is.na(free_pos[b, item])
@@ -307,10 +300,10 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
 #' @param cores Integer. Cores for the objective evaluations.
 #' @param method Character. `"exact"` takes each item's block of the full
 #'   inverse of the exact Hessian of the fitted objective -- the refined
-#'   marginal when `laplaceRefine` ran -- so every standard error allows for
-#'   the other items and the shared parameters being estimated too; it is read
-#'   from the fit's convergence certificate when that kept it (see
-#'   `laplaceCertify` in [fitIRT()]), which costs nothing and needs no
+#'   marginal when `refine` in [irtControl()] ran -- so every standard error
+#'   allows for the other items and the shared parameters being estimated too;
+#'   it is read from the fit's convergence certificate when that kept it (see
+#'   `certify` in [irtControl()]), which costs nothing and needs no
 #'   internals, and computed otherwise. `"auto"` takes `"exact"` when the
 #'   certificate kept it, and otherwise times one evaluation and takes
 #'   `"hessian"` when it fits `time_budget`. `"hessian"` differences the
@@ -355,7 +348,7 @@ itemInformation <- function(fit, cores = 1L, method = c("auto", "exact", "profil
   ## Information and standard errors are computed in the optimiser's metric,
   ## from the fit's state. normalise = TRUE moves the reported parameters onto
   ## another metric afterwards, so the errors would describe parameters the
-  ## fit no longer reports (they came back unchanged while the loadings moved).
+  ## fit no longer reports.
   if(isTRUE(fit$normalised))
     stop("Standard errors are not available for a fit with normalise = TRUE: they would ",
       "describe the unnormalised parameters. Refit with normalise = FALSE, and normalise ",
@@ -534,9 +527,10 @@ bigIRT_covariate_vcov <- function(fit, eps = 1e-4, cores = 1L, person_tol = 1e-8
     ii <- try(bigIRT_item_information(fit, cores = cores, method = "profile"), silent = TRUE)
     if(!inherits(ii, "try-error")){
       P <- length(ii$active); ni <- ii$n_items
-      ## Over each item's free parameters, found through its free position:
-      ## with an anchored difficulty the free ones used to be left out of the
-      ## correction, which matters wherever a covariate is not centred.
+      ## Over each item's free parameters, found through its free position, so
+      ## an item with an anchored difficulty still enters the correction
+      ## through its free ones; that matters wherever a covariate is not
+      ## centred.
       fp <- bigIRT_item_free_pos(d$sdat, ii$active)
       for(j in seq_len(ni)){
         f <- !is.na(fp[, j])
@@ -571,9 +565,9 @@ bigIRT_covariate_vcov <- function(fit, eps = 1e-4, cores = 1L, person_tol = 1e-8
 
 ## The item covariance as one matrix over every free item parameter, rows and
 ## columns named param[item], block diagonal across items (that is all the
-## per-item blocks describe) and so sparse. vcov(what = "item") used to return
-## itemInformation()'s P x P x Nitems array, which nothing that calls vcov()
-## expects, and which has NA wherever an item has a parameter fixed.
+## per-item blocks describe) and so sparse. Callers of vcov() expect one
+## matrix, not itemInformation()'s P x P x Nitems array, which also has NA
+## wherever an item has a parameter fixed.
 bigIRT_item_vcov <- function(fit, ii){
   V <- ii$covariance; free <- ii$free
   lab <- as.character(fit$itemPars[[1]])
@@ -769,8 +763,8 @@ print.bigIRT_convergence <- function(x, ...){
 #' parameters, with the item prior density removed and the ability prior's
 #' normalising constants restored. For a joint-MAP fit (`marginalApprox =
 #' "map"`), the marginal likelihood of the same model evaluated at the MAP
-#' estimates, by the approximation `laplaceRefine` selects, so that fits by
-#' either estimator are compared on one scale.
+#' estimates, by the approximation `refine` in [irtControl()] selects, so that
+#' fits by either estimator are compared on one scale.
 #'
 #' @param object A fitted object from [fitIRT()].
 #' @param effective Logical. Report effective rather than nominal degrees of
@@ -1008,10 +1002,10 @@ looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
   keep_person <- if(is.null(persons)) seq_len(sdat$Nsubs) else
     sort(sample.int(sdat$Nsubs, min(as.integer(persons), sdat$Nsubs)))
   sel <- ids %in% keep_person
-  ## `sdat` (fit$prepared) carries the training flag as `trainingLogical`; it
-  ## has no `trainingRows` field at all, so reading that name here used to be
-  ## a silent no-op and every held-out response was scored as if it had been
-  ## part of the training likelihood.
+  ## `sdat` (fit$prepared) carries the training flag as `trainingLogical`. It
+  ## has no `trainingRows` field, so filtering on that name would silently
+  ## keep every held-out response, scored as if part of the training
+  ## likelihood.
   sel <- sel & (as.integer(sdat$trainingLogical) == 1L)
   rows <- which(sel)
   S <- as.integer(draws)

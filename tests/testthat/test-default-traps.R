@@ -1,12 +1,12 @@
-## Defaults that caught a user following the paper's own example.
+## Defaults on the path a user following the paper's own example takes.
 ##
-## dropPerfectScores (TRUE by default until October 2026) decided whom to drop
-## from the means of ALL rows, held-out ones included, so a held-out response
-## changed which persons and items were fitted. It is now off by default and
-## kept persons with all-correct or all-wrong responses; the dropping logic is
-## tested with it asked for explicitly. And a Laplace fit with ebayes = FALSE --
-## which the paper recommends -- reported no person SDs unless the posterior
-## covariance was kept, although every fit keeps the per-person precision.
+## dropPerfectScores decides whom to drop from the training rows alone, so a
+## held-out response cannot change which persons and items are fitted. It is
+## off by default, keeping persons with all-correct or all-wrong responses;
+## the dropping logic is tested with it asked for explicitly. And a Laplace
+## fit with ebayes = FALSE -- which the paper recommends -- reports person SDs
+## from the per-person precision every fit keeps, without the posterior
+## covariance.
 
 skip_on_cran()
 set.seed(5)
@@ -35,7 +35,7 @@ test_that("dropPerfectScores decides from the training rows only", {
 })
 
 ## Persons with every response correct or wrong are kept by default, with
-## finite abilities: the ability prior bounds them, and dropping them biased
+## finite abilities: the ability prior bounds them, and dropping them biases
 ## the asymptote score tests (R/modify.R).
 test_that("fitIRT keeps all-correct and all-wrong persons by default", {
   d <- data.table::as.data.table(sim$dat)

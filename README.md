@@ -77,7 +77,7 @@ train <- sample(nrow(dat), 0.9 * nrow(dat))   # hold a tenth back
 
 tm <- system.time(
   fit <- fitIRT(dat, pl = 2,
-    marginalApprox = "laplace",   # the default since 0.1.9
+    marginalApprox = "laplace",   # the default
     trainingRows = train,
     keepInternals = TRUE,         # keep what standard errors need
     control = irtControl(diagnostics = TRUE),  # keep the optimiser trace
@@ -206,7 +206,7 @@ between the two.
 | `itemSpecificBetas` | `FALSE` (default) for one coefficient per predictor, `TRUE` for one per item |
 | `loadings` | Item x scale matrix. Fixed values, `NA` to estimate |
 | `estimateAbilityCorr` | Estimate the latent correlation between scales |
-| `ebayes` | `TRUE` estimates the prior hyperparameters from the data. Default `FALSE` since 0.1.9: on 3PL/4PL data it ruined interval coverage |
+| `ebayes` | `TRUE` estimates the prior hyperparameters from the data. Default `FALSE`: on 3PL/4PL data it ruins interval coverage |
 | `dropPerfectScores` | Drops people and items all right or all wrong in the training rows before fitting |
 | `keepInternals` | Needed by `itemInformation()` and the tidiers |
 | `priors` | `TRUE`, `FALSE`, or `irtPriors(...)` to change some of the priors |

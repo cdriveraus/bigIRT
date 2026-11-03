@@ -1,15 +1,15 @@
 ## The Laplace gradient where the data curvature is partially clipped.
 ##
 ## A person's curvature W is clipped to positive semidefinite when it is not,
-## and with only some eigenvalues negative (K >= 2) log|P0 + clip(W)| still
-## depends on the item parameters through the rest. Until November 2026 the
-## gradient zeroed that person's whole log-determinant contribution, which is
-## exact only when every eigenvalue is clipped. 3PL respondents who guess
-## right on items far beyond them produce the partial case readily; on the
-## design below the item gradient then missed central differences by 3e-4 and
-## the correlation gradient by 55 per cent. The clip's own derivative
-## (bigirt_clip_inverses, src/laplace_backend.cpp) brings every block back to
-## the 1e-7 of an unclipped fit.
+## and with only some eigenvalues negative (K >= 2) log|P0 + clip(W)|
+## depends on the item parameters through the unclipped rest. Treating that
+## person's log-determinant as flat is exact only when every eigenvalue is
+## clipped; the gradient takes the clip's own derivative instead
+## (bigirt_clip_inverses, src/laplace_backend.cpp), and must match central
+## differences in every block to the 1e-7 of an unclipped fit. 3PL
+## respondents who guess right on items far beyond them produce the partial
+## case readily; on the design below, a flat log-determinant would miss the
+## correlation gradient by about half.
 skip_on_cran()
 
 ## Two-dimensional 3PL (or 4PL) data in which persons 1-40 answer every

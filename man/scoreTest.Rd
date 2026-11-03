@@ -83,8 +83,8 @@ otherwise. When the flagged set would leave fewer, the items with the
 least evidence of DIF (largest p) are kept as anchors instead -- a
 rank-based constant anchor (Woods, 2009; Kopf, Zeileis & Strobl, 2015)
 -- and a warning of class \code{bigIRT_anchor_floor} says so. Purification
-that flags nearly every item had nothing left to anchor on, and stopped
-with an error. It usually means the covariate's effect is not uniform
+that flags nearly every item would otherwise have nothing left to anchor
+on. It usually means the covariate's effect is not uniform
 over the items for a reason the model lacks, such as a dimension on
 which the groups differ more: in one dimension, a group difference
 specific to a subdomain makes that subdomain's items look easier and the

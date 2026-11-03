@@ -1,12 +1,12 @@
 ## Empirical Bayes with a prior centre held fixed (estMeans leaving it out).
 ##
 ## The prior is centred on the fixed value, so the SD empirical Bayes fits must
-## be the items' spread about that value. The hyperparameter objective used the
-## spread about the estimates' own mean whatever the centre, and the fit then
-## applied that SD about the fixed centre: with the loading centre placed at a
-## raw .542 + 2 (a = 2.6) against items generated at a = 1, a tight SD of about
-## .45 pulled the loadings to a mean of 1.94-2.15. Measured with the objective
-## corrected: SD 1.86-2.03, loadings 1.03-1.13 (three seeds).
+## be the items' spread about that value. The spread about the estimates' own
+## mean, applied about the fixed centre, would be too tight: with the loading
+## centre placed at a raw .542 + 2 (a = 2.6) against items generated at a = 1,
+## it is about .45 and pulls the loadings to a mean of 1.94-2.15. Measured
+## about the centre the SD is 1.86-2.03 and the loadings 1.03-1.13 (three
+## seeds).
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
@@ -18,7 +18,7 @@ test_that("a fixed prior centre's SD is the spread about that centre", {
     estMeans = character(0), dropPerfectScores = FALSE, priors = irtPriors(Amean = 2.5)))
   m <- merge(s$itemPars, f$itemPars, by = "Item", suffixes = c(".true", ".fit"))
   raw <- log(expm1(m$A.fit))
-  ## The centre stayed where it was put, and the SD covers the distance to it.
+  ## The centre stays where it was put, and the SD covers the distance to it.
   expect_equal(as.numeric(f$prepared$invspAMeandat), 2.5)
   expect_gt(f$prepared$invspASD, abs(mean(raw) - 2.5))
   ## So the loadings are not dragged to the misplaced centre.
@@ -26,7 +26,7 @@ test_that("a fixed prior centre's SD is the spread about that centre", {
 })
 
 test_that("an estimated centre is still profiled out as the estimates' mean", {
-  ## The unchanged case: with the centre estimated the objective measures the
+  ## The other case: with the centre estimated the objective measures the
   ## spread about the estimates' mean, and the update moves the centre there.
   set.seed(2)
   s <- simIRT(Nsubs = 400, Nitems = 40, Nscales = 1, AMean = 1, ASD = .2, BMean = .5, BSD = 1,

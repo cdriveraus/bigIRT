@@ -1,6 +1,6 @@
-## Small post-estimation defects (November 2026): vcov's shape, IRTcurve's
-## return when plotting, glanceIRT's information criteria, and the RNG state
-## after a seeded call.
+## Small post-estimation properties: vcov's shape, IRTcurve's return when
+## plotting, glanceIRT's information criteria, and the RNG state after a
+## seeded call.
 
 test_that("vcov(what = 'item') is a named matrix over the free item parameters", {
   skip_on_cran()
