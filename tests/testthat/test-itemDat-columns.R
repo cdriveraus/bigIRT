@@ -29,7 +29,7 @@ test_that("itemDat with only B fixes B and leaves A free", {
 })
 
 test_that("the closing warning names the failure that happened", {
-  msg <- bigIRT:::bigIRT_fit_stop_message
+  msg <- bigIRT_fit_stop_message
   expect_null(msg(list(converged = TRUE), "Laplace"))
   expect_equal(msg(list(numerical_failure = TRUE, person_mode_failures = 0L), "Laplace"),
     "Laplace stopped with a non-finite objective or gradient.")

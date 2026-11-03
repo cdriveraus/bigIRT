@@ -1,4 +1,3 @@
-library(bigIRT)
 
 ## `laplaceStatus$beta_frozen` used to be set from `sdat$NpersonPreds > 0`, so
 ## it read TRUE for every fit that had person predictors at all -- exactly the
@@ -27,7 +26,7 @@ test_that("a fit that moves Abilitybeta off its start does not report frozen eff
   ## The premise of the test, asserted rather than assumed: the Laplace path
   ## starts every ability coefficient at exactly zero, so a coefficient that
   ## ends up far from zero can only have got there by being estimated.
-  start <- bigIRT:::bigIRT_laplace_initial_state(fit$internals$sdat)$Abilitybeta
+  start <- bigIRT_laplace_initial_state(fit$internals$sdat)$Abilitybeta
   expect_true(all(start == 0))
 
   beta <- drop(fit$pars$Abilitybeta)
@@ -44,11 +43,11 @@ test_that("beta_frozen tracks the free layout, not the presence of predictors", 
   none <- list(ability_beta = integer())
 
   ## predictors exist and their coefficients are free -> nothing is frozen
-  expect_false(bigIRT:::bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), free))
+  expect_false(bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), free))
   ## predictors exist but were kept out of the optimised vector -> frozen
-  expect_true(bigIRT:::bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), none))
-  expect_true(bigIRT:::bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), NULL))
+  expect_true(bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), none))
+  expect_true(bigIRT_laplace_beta_frozen(list(NpersonPreds = 2L), NULL))
   ## no predictors -> there is nothing that could be frozen
-  expect_false(bigIRT:::bigIRT_laplace_beta_frozen(list(NpersonPreds = 0L), none))
-  expect_false(bigIRT:::bigIRT_laplace_beta_frozen(list(NpersonPreds = 0L), free))
+  expect_false(bigIRT_laplace_beta_frozen(list(NpersonPreds = 0L), none))
+  expect_false(bigIRT_laplace_beta_frozen(list(NpersonPreds = 0L), free))
 })

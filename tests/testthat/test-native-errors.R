@@ -5,7 +5,7 @@
 
 test_that("the correlation gradient kernel raises an R error on bad input", {
   K <- 2L; N <- 5L
-  expect_error(.Call(bigIRT:::`_bigIRT_laplace_corr_grad_cpp_impl`,
+  expect_error(.Call(`_bigIRT_laplace_corr_grad_cpp_impl`,
     matrix(0, N, K),               # theta_mode
     array(0, c(K, K, N - 1L)),     # covariance: one person short
     array(0, c(K, K, N - 1L)),     # its mode-adjoint counterpart
@@ -17,7 +17,7 @@ test_that("the correlation gradient kernel raises an R error on bad input", {
 
 test_that("personCovarianceMatrices' kernel raises an R error on bad input", {
   ## Two persons, but a prior precision for one: the first check fires.
-  expect_error(.Call(bigIRT:::`_bigIRT_person_covariance_cpp_impl`,
+  expect_error(.Call(`_bigIRT_person_covariance_cpp_impl`,
     1:2, matrix(0, 2, 2), c(0, 0), c(0, 0), c(1, 1),
     c(1L, 2L, 3L), c(0L, 1L), c(1, 1), array(0, c(2, 2, 1)), 1e-6, 4L, FALSE),
     "prior_precision must have dimensions")
@@ -34,7 +34,7 @@ test_that("personCovarianceMatrices' kernel raises an R error on bad input", {
 test_that("an error inside the nested person step surfaces from direct_block_fg", {
   N <- 2L; K <- 1L
   call_fg <- function(prior_rows){
-    bigIRT:::bigIRT_laplace_direct_block_fg_cpp_impl(
+    bigIRT_laplace_direct_block_fg_cpp_impl(
       id = 1:N, score = c(1L, 0L), theta_init = matrix(0, N, K),
       person_pred = matrix(0, N, 0), fixed_ability = matrix(0L, N, K),
       fixed_ability_value = matrix(0, N, K),

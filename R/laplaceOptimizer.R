@@ -388,12 +388,11 @@ bigIRT_laplace_corr_curvature <- function(ev, sdat, paramization, h = 1e-6, h2 =
     as.numeric(Sig(pp) - Sig(pm)) / (2 * h)
   }, numeric(K * K))
   J <- matrix(J, nrow = K * K)
-  Wv <- matrix(0, N, K * K)
-  for(i in seq_len(N)){
-    H <- Hp[, , i]; D <- H - P0
-    W <- D - D %*% solve(H, D)
-    Wv[i, ] <- as.numeric((W + t(W)) / 2)
-  }
+  ## Per person, W = D - D H^-1 D, D = H - P0, symmetrised: native, since an
+  ## R loop of solve() over persons was 3.4 s of a 60,000-person
+  ## three-dimensional fit at 16 threads, on every metric build.
+  storage.mode(Hp) <- "double"
+  Wv <- .Call(`_bigIRT_corr_curvature_w_cpp_impl`, Hp, P0)
   C <- crossprod(Wv)
   ## C[(a,c),(b,d)] = sum_i W[a,c] W[b,d]; the Kronecker sum wants (a,b),(c,d).
   ix <- as.matrix(expand.grid(a = seq_len(K), b = seq_len(K), c = seq_len(K), d = seq_len(K)))
@@ -616,15 +615,16 @@ bigIRT_prior_curvature_cached <- function(sdat, layout, n, N, P0, context){
 bigIRT_fisher_kernel_call <- function(entry, ev, sdat, context, layout, ps, prior_diag){
   n <- length(ev$approx_grad); K <- as.integer(sdat$Nscales)
   rc <- context$row_context; st <- ev$state; rows <- context$train_rows
-  person_pred <- rc$person_pred; ab <- st$Abilitybeta
-  if(!length(person_pred) || ncol(person_pred) == 0L){
-    person_pred <- matrix(0, length(rows), 1L); ab <- matrix(0, K, 1L)
+  person_pred <- rc$person_pred_kernel %||% rc$person_pred; ab <- st$Abilitybeta
+  if(ncol(rc$person_pred) == 0L){
+    if(ncol(person_pred) == 0L) person_pred <- matrix(0, length(rows), 1L)
+    ab <- matrix(0, K, 1L)
   }
   item_par <- integer(n); item_par[c(layout$B, layout$A, layout$C, layout$D)] <- 1L
   iv <- function(x) as.integer(if(is.null(x)) integer(0) else x)
   nr <- length(rows)
   a <- list(
-    as.integer(sdat$id[rows]), as.integer(rc$items), as.matrix(ev$posterior$theta_mode),
+    rc$ids_int %||% as.integer(sdat$id[rows]), as.integer(rc$items), as.matrix(ev$posterior$theta_mode),
     as.matrix(person_pred), bigirt_int_matrix(rc$fixed_ability, nr, K), as.matrix(rc$fixed_ability_value),
     bigirt_int_matrix(rc$A_ref, nr, K), as.matrix(rc$fixed_A_value), as.matrix(rc$A_pred),
     as.integer(rc$A_signed %||% bigIRT_laplace_signed_A(sdat)),
@@ -637,11 +637,12 @@ bigIRT_fisher_kernel_call <- function(entry, ev, sdat, context, layout, ps, prio
     iv(layout$A), iv(layout$B), iv(layout$C), iv(layout$D),
     iv(layout$A_beta), iv(layout$B_beta), iv(layout$C_beta), iv(layout$D_beta),
     iv(bigIRT_beta_index_full(layout, sdat)), iv(layout$ability_mean), item_par, as.numeric(ps),
-    as.numeric(prior_diag), as.integer(context$grain_size %||% 64L))
+    as.numeric(prior_diag), as.integer(context$grain_size %||% 64L),
+    as.integer(rc$person_row_order %||% integer(0)), as.integer(rc$person_row_start %||% integer(0)))
   ## Literal .Call()s: configure regenerates the native registration by
   ## scanning the R code for them, so the routine must be named at the call.
-  if(identical(entry, "dense")) .Call(`_bigIRT_fisher_dense_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]])
-  else .Call(`_bigIRT_fisher_blocks_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]])
+  if(identical(entry, "dense")) .Call(`_bigIRT_fisher_dense_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]], a[[44]], a[[45]])
+  else .Call(`_bigIRT_fisher_blocks_cpp_impl`, a[[1]], a[[2]], a[[3]], a[[4]], a[[5]], a[[6]], a[[7]], a[[8]], a[[9]], a[[10]], a[[11]], a[[12]], a[[13]], a[[14]], a[[15]], a[[16]], a[[17]], a[[18]], a[[19]], a[[20]], a[[21]], a[[22]], a[[23]], a[[24]], a[[25]], a[[26]], a[[27]], a[[28]], a[[29]], a[[30]], a[[31]], a[[32]], a[[33]], a[[34]], a[[35]], a[[36]], a[[37]], a[[38]], a[[39]], a[[40]], a[[41]], a[[42]], a[[43]], a[[44]], a[[45]])
 }
 
 ## Dense metric, assembled in C++: the full F with its item-item coupling, in

@@ -16,8 +16,8 @@ gh_rule <- function(n){
 }
 ## Exact pieces of a 1-D fit: row parameters, scores, prior.
 exact_setup <- function(f, rows = NULL){
-  st <- bigIRT:::bigIRT_score_setup(f, rows = rows)
-  re <- bigIRT:::bigIRT_laplace_row_effective(st$state, st$sdat, thetaBase = matrix(0, st$N, 1),
+  st <- bigIRT_score_setup(f, rows = rows)
+  re <- bigIRT_laplace_row_effective(st$state, st$sdat, thetaBase = matrix(0, st$N, 1),
     rows = st$rc$rows, context = st$rc)
   list(st = st, a = re$loadings[, 1], b = re$b_row, c = re$c_row, d = re$d_row,
     y = st$sdat$score[st$rc$rows], pid = st$rc$ids, itm = st$rc$items,
@@ -58,7 +58,7 @@ test_that("group-variance scores match finite differences of the exact marginal 
       control = irtControl(refine = "agq", certify = FALSE)))
     ex <- exact_setup(f)
     S <- 1:4; soi <- integer(7); soi[S] <- 1L
-    vc <- bigIRT:::bigIRT_modify_vc_scores(f, soi, nodes = 41L)[, 1]
+    vc <- bigIRT_modify_vc_scores(f, soi, nodes = 41L)[, 1]
     eps <- 1e-6
     fd <- vapply(1:30, function(i) (logp(ex, i, G1, G2, eps, S) - logp(ex, i, G1)) / eps, 0)
     expect_lt(max(abs(vc[1:30] - fd)), 1e-4)
@@ -83,7 +83,7 @@ test_that("asymptote scores are exact from the leave-one-out probability", {
     expect_lt(max(abs(s_an[1:30] - fd)), 1e-4)
   }
   ## And the test: items with a fixed asymptote get one-sided tests.
-  at <- bigIRT:::bigIRT_modify_asymptotes(f, sc, minN = 10L)
+  at <- bigIRT_modify_asymptotes(f, sc, minN = 10L)
   expect_identical(sort(unique(at$side)), c("lower", "upper"))
   expect_true(all(at$p >= 0 & at$p <= 1))
 })
@@ -101,15 +101,15 @@ test_that("upper-asymptote tests use the fitted lower asymptote, and work with e
     control = irtControl(refine = "agq", certify = FALSE)))
   ex <- exact_setup(f)
   sc <- scoreContributions(f, nodes = 41L)
-  at <- bigIRT:::bigIRT_modify_asymptotes(f, sc, sides = "upper", minN = 10L)
+  at <- bigIRT_modify_asymptotes(f, sc, sides = "upper", minN = 10L)
   R <- sc$rows; j <- 3L; u <- which(R$item == j)
   e2 <- 1e-6
   s_fd <- vapply(R$person[u], function(i) (logp(ex, i, G1, j0 = j, dd = e2) - logp(ex, i, G1)) / e2, 0)
   expect_gt(f$itemPars$C[j], .03)
   S <- as.matrix(R[u, names(sc$slots), with = FALSE])
   Sa <- cbind(S[, which(sc$item_free[j, ]), drop = FALSE], s_fd)
-  info <- bigIRT:::bigIRT_score_expected_info(Sa, R$y[u], R$ppred[u])
-  pc <- bigIRT:::bigIRT_score_lm_pieces(matrix(1, length(u), 1), matrix(1, length(u), 1), Sa, info,
+  info <- bigIRT_score_expected_info(Sa, R$y[u], R$ppred[u])
+  pc <- bigIRT_score_lm_pieces(matrix(1, length(u), 1), matrix(1, length(u), 1), Sa, info,
     ncol(Sa), seq_len(ncol(Sa) - 1L))
   expect_equal(at[item == sc$item_labels[j], z], pc$Ustar / sqrt(as.numeric(pc$V)), tolerance = 1e-3)
   ## Every item fixed.
@@ -117,7 +117,7 @@ test_that("upper-asymptote tests use the fitted lower asymptote, and work with e
   f0 <- suppressWarnings(fitIRT(d, pl = 2,
     itemDat = data.frame(Item = ip$Item, A = ip$A, B = ip$B, C = 0), cores = 1, verbose = 0,
     normalise = FALSE, control = irtControl(certify = FALSE, refine = "agq")))
-  a0 <- bigIRT:::bigIRT_modify_asymptotes(f0, scoreContributions(f0), minN = 10L)
+  a0 <- bigIRT_modify_asymptotes(f0, scoreContributions(f0), minN = 10L)
   expect_identical(nrow(a0), 14L)
   expect_true(all(a0$identified > .999))
 })
@@ -134,9 +134,9 @@ test_that("item-shape scores match finite differences of the exact marginal", {
     f <- suppressWarnings(fitIRT(d, pl = pl, cores = 1, verbose = 0, normalise = FALSE,
       control = irtControl(refine = "agq", certify = FALSE)))
     ex <- exact_setup(f); st <- ex$st
-    rule <- bigIRT:::bigIRT_score_rule(f, 1L, 41L)
-    slots <- bigIRT:::bigIRT_score_free_slots(st$sdat)
-    aq <- do.call(bigIRT:::bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
+    rule <- bigIRT_score_rule(f, 1L, 41L)
+    slots <- bigIRT_score_free_slots(st$sdat)
+    aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
       precision = st$posterior$precision, rule = rule, row_out = 1L, slot_out = as.integer(slots), shape_out = 1L)))
     g0 <- aq$row_scores[, length(slots) + 1L]
     he2 <- aq$shape[, 2] - g0; he3 <- aq$shape[, 3] - 3 * aq$shape[, 1]
@@ -160,7 +160,7 @@ test_that("the item-shape screen finds a bent item", {
   d <- data.frame(id = ii, Item = jj, Scale = 1, score = stats::rbinom(N * J, 1, stats::plogis(eta)))
   f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
     control = irtControl(refine = "agq", certify = FALSE)))
-  sh <- bigIRT:::bigIRT_modify_shape(f)
+  sh <- bigIRT_modify_shape(f)
   expect_equal(nrow(sh), J)
   expect_lt(sh[item == "1", p], 1e-10)
   expect_gt(sh[item == "1", dP], .1)
@@ -173,7 +173,7 @@ test_that("the residual-covariance product M v matches M built by integration", 
   f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, normalise = FALSE,
     control = irtControl(refine = "agq", certify = FALSE)))
   ex <- exact_setup(f); st <- ex$st
-  rule <- bigIRT:::bigIRT_score_rule(f, 1L, 41L)
+  rule <- bigIRT_score_rule(f, 1L, 41L)
   G1 <- gh_rule(80); J <- 7
   M <- matrix(0, J, J)
   for(i in sort(unique(ex$pid))){
@@ -189,13 +189,13 @@ test_that("the residual-covariance product M v matches M built by integration", 
     M[ex$itm[r], ex$itm[r]] <- M[ex$itm[r], ex$itm[r]] + crossprod(gq * w, gq) + diag(colSums(hq * w), length(r))
   }
   set.seed(1); V <- matrix(stats::rnorm(J * 2), J, 2)
-  mv <- bigIRT:::bigIRT_modify_mv(st, rule, V, rep(1, J))
+  mv <- bigIRT_modify_mv(st, rule, V, rep(1, J))
   expect_lt(max(abs(mv - M %*% V)), 1e-6)
   ## One direction's product is the group-variance score of a set: 1'M1/2.
   one <- matrix(as.numeric(1:J %in% c(1, 3, 4)), J, 1)
   soi <- integer(J); soi[c(1, 3, 4)] <- 1L
-  expect_equal(sum(one * bigIRT:::bigIRT_modify_mv(st, rule, one, rep(1, J))) / 2,
-    sum(bigIRT:::bigIRT_modify_vc_scores(f, soi, nodes = 41L)), tolerance = 1e-8)
+  expect_equal(sum(one * bigIRT_modify_mv(st, rule, one, rep(1, J))) / 2,
+    sum(bigIRT_modify_vc_scores(f, soi, nodes = 41L)), tolerance = 1e-8)
 })
 
 ## The one-step size of a group dimension must not shrink when persons give
@@ -233,9 +233,9 @@ test_that("overlapping item sets are each tested whole", {
   f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
     control = irtControl(refine = "agq", certify = FALSE)))
   sc <- scoreContributions(f)
-  both <- bigIRT:::bigIRT_modify_groups(f, sc, list(A = as.character(1:4), B = as.character(3:6)))
-  a <- bigIRT:::bigIRT_modify_groups(f, sc, list(A = as.character(1:4)))
-  b <- bigIRT:::bigIRT_modify_groups(f, sc, list(B = as.character(3:6)))
+  both <- bigIRT_modify_groups(f, sc, list(A = as.character(1:4), B = as.character(3:6)))
+  a <- bigIRT_modify_groups(f, sc, list(A = as.character(1:4)))
+  b <- bigIRT_modify_groups(f, sc, list(B = as.character(3:6)))
   expect_equal(both$z, c(a$z, b$z), tolerance = 1e-10)
 })
 
@@ -371,7 +371,7 @@ test_that("named item sets take precedence over overlapping exploratory sets", {
   gr[, p_fdr := p]
   sets <- list(`topic=T` = as.character(11:15), `eigen1+` = as.character(12:14),
     `eigen2+` = as.character(21:24), `topic=A` = as.character(1:10))
-  k <- bigIRT:::bigIRT_modify_pick_groups(gr, sets, used = character(), slots = 2L, alpha = .05, minGroupSD = .3)
+  k <- bigIRT_modify_pick_groups(gr, sets, used = character(), slots = 2L, alpha = .05, minGroupSD = .3)
   expect_identical(vapply(k, `[[`, "", "name"), c("topic=T", "eigen2+"))
 })
 
@@ -437,12 +437,12 @@ test_that("DIF along one covariate from two rounds is one term over both rounds'
       list(covariate = "z", parameter = "B", kind = "linear", items = "3")),
     lower = character(), upper = character(), pooled = character(), groups = list(), partition = character())
   base <- list(score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L, fitArgs = list())
-  a <- bigIRT:::bigIRT_modify_build(d, spec, base)
+  a <- bigIRT_modify_build(d, spec, base)
   expect_identical(a$BitemPreds, ".dif_B_z_1")
   col <- a$dat[[".dif_B_z_1"]]
   expect_true(all(col[a$dat$Item %in% 1:3] != 0 | a$dat$z[a$dat$Item %in% 1:3] == mean(d$z)))
   expect_true(all(col[a$dat$Item %in% 4:6] == 0))
-  m <- bigIRT:::bigIRT_modify_merge_dif(spec$dif)
+  m <- bigIRT_modify_merge_dif(spec$dif)
   expect_length(m, 1L)
   expect_setequal(m[[1]]$items, c("1", "2", "3"))
 })
@@ -541,7 +541,7 @@ test_that("exploratory sets are tested on the half of the persons not used to fi
 test_that("the checkpoint does not store a failed step", {
   ck <- file.path(tempdir(), "improve_ck_fail")
   unlink(ck, recursive = TRUE)
-  step <- bigIRT:::bigIRT_modify_checkpoint(ck, list(a = 1))
+  step <- bigIRT_modify_checkpoint(ck, list(a = 1))
   n <- 0L
   bad <- function(){ n <<- n + 1L; list(gain = NA_real_, error = "fit failed") }
   good <- function(){ n <<- n + 1L; list(gain = 2) }

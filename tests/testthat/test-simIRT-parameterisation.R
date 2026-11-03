@@ -134,7 +134,7 @@ test_that("the self-check actually fires when the object is inconsistent", {
   s <- simIRT(Nsubs = 150, Nitems = 12, Nscales = 1, NitemsAnswered = 8L,
               logitCMean = -20, logitCSD = 0)
   s$dat$B <- s$dat$B + 0.5
-  expect_warning(bigIRT:::bigIRT_sim_selfcheck(s, intercept = FALSE),
+  expect_warning(bigIRT_sim_selfcheck(s, intercept = FALSE),
                  "do not reproduce the generating probabilities")
 })
 

@@ -26,7 +26,7 @@ test_that("personPreds2PL", {
   #sparsity
   dat$dat[,random:=sample(1:length(unique(Item))),by=id]
   dat$dat=dat$dat[random <=itemsAnswered,]
-  dat$dat <- bigIRT:::dropPerfectScores(data.table(dat$dat),tol.=.01)
+  dat$dat <- dropPerfectScores(data.table(dat$dat),tol.=.01)
   dat$Ability=dat$Ability[dat$dat[!duplicated(id),id]]
 
   predBetaStd <- predBeta * apply(dat$dat[,c('V1','V2')],2,sd) / sd(dat$Ability)
@@ -45,8 +45,8 @@ test_that("personPreds2PL", {
     priors = irtPriors(betaSD = 100),
     normalise = F,ebayes = T,control = irtControl(tol = 1e-2, ebayesMultiplier = 2))
 
-  parsfit<-bigIRT:::normaliseIRT(B = fit$itemPars$B,Ability = fit$personPars$X1,A = fit$itemPars$A)
-  parstrue<-bigIRT:::normaliseIRT(B = dat$B,Ability = dat$Ability,A = dat$A)
+  parsfit<-normaliseIRT(B = fit$itemPars$B,Ability = fit$personPars$X1,A = fit$itemPars$A)
+  parstrue<-normaliseIRT(B = dat$B,Ability = dat$Ability,A = dat$A)
 
   # apply(fit$pars$invspAbeta,1,mean)
   # apply(fit$pars$Bbeta,2,mean)

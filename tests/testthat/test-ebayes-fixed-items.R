@@ -103,18 +103,18 @@ eb_fixture <- function(dat, pl, itemDat = NA, ...){
   f <- suppressWarnings(fitIRT(dat, pl = pl, cores = 2, marginalApprox = "laplace",
     itemDat = itemDat, ebayes = FALSE, keepInternals = TRUE, ...))
   sdat <- f$internals$sdat
-  rows <- bigIRT:::bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, row_context = rows)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  rows <- bigIRT_laplace_row_context(sdat, rows = seq_len(sdat$Nobs))
+  ctx <- bigIRT_laplace_item_context(sdat, row_context = rows)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   post <- d$eval$posterior
   list(f = f, sdat = sdat, rows = rows, ctx = ctx, post = post,
        theta = post$theta_mode, st = d$state,
-       eff = function(st) bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = sdat,
+       eff = function(st) bigIRT_laplace_row_effective(state = st, sdat = sdat,
          thetaBase = post$theta_mode, rows = rows$rows, context = rows))
 }
 
 run_moment <- function(fx, st = fx$st, multiplier = 1, min_sd = 0.05)
-  bigIRT:::bigIRT_laplace_eb_update(state = st, sdat = fx$sdat, context = fx$ctx,
+  bigIRT_laplace_eb_update(state = st, sdat = fx$sdat, context = fx$ctx,
     row_effective = fx$eff(st), row_context = fx$rows, thetaBase = fx$theta,
     multiplier = multiplier, min_sd = min_sd)
 
@@ -146,11 +146,11 @@ test_that("the reference computations reproduce the package when nothing is fixe
     expect_gt(ref[[b]][["sd"]], 0.05)
     expect_equal(m$sdat[[sd_name[[b]]]], ref[[b]][["sd"]], tolerance = 1e-10)
   }
-  pc <- bigIRT:::bigIRT_laplace_hyper_pieces(fx$st, fx$sdat, fx$ctx, fx$eff(fx$st),
+  pc <- bigIRT_laplace_hyper_pieces(fx$st, fx$sdat, fx$ctx, fx$eff(fx$st),
                                              fx$rows, fx$post, fx$theta)
   obj <- ref_hyper_objective(fx$sdat, fx$st, fx$theta, fx$post$covariance, pc$active)
   for(lt in list(log(c(1, .3)), log(c(.5, .5)), log(c(2, .1))))
-    expect_equal(bigIRT:::bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
+    expect_equal(bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
 })
 
 fx2 <- eb_fixture(sim2$dat, pl = 2, itemDat = anchors2)
@@ -174,13 +174,13 @@ test_that("moment rule: information is indexed by free parameter when items are 
 })
 
 test_that("Laplace rule: one block per item, over that item's free parameters", {
-  expect_no_warning(pc <- bigIRT:::bigIRT_laplace_hyper_pieces(fx2$st, fx2$sdat, fx2$ctx,
+  expect_no_warning(pc <- bigIRT_laplace_hyper_pieces(fx2$st, fx2$sdat, fx2$ctx,
     fx2$eff(fx2$st), fx2$rows, fx2$post, fx2$theta))
   expect_equal(pc$active, c("B", "A"))
   obj <- ref_hyper_objective(fx2$sdat, fx2$st, fx2$theta, fx2$post$covariance, pc$active)
   for(lt in list(log(c(1, .3)), log(c(.5, .5)), log(c(2, .1)), log(c(.2, 3))))
-    expect_equal(bigIRT:::bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
-  u <- bigIRT:::bigIRT_laplace_hyper_update(fx2$st, fx2$sdat, fx2$ctx, fx2$eff(fx2$st),
+    expect_equal(bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
+  u <- bigIRT_laplace_hyper_update(fx2$st, fx2$sdat, fx2$ctx, fx2$eff(fx2$st),
                                             fx2$rows, fx2$post, fx2$theta)
   o <- stats::optim(log(c(1, .3)), obj, method = "BFGS", control = list(reltol = 1e-14))
   o <- stats::optim(o$par, obj, control = list(reltol = 1e-14, maxit = 5000))
@@ -227,12 +227,12 @@ test_that("both rules, 4PL with each item-parameter type fixed on some items", {
   ## Every block clear of the 0.05 floor there, so a floored value fails.
   expect_true(all(vapply(ref, function(z) z[["sd"]], numeric(1)) > 0.2))
 
-  expect_no_warning(pc <- bigIRT:::bigIRT_laplace_hyper_pieces(fx$st, fx$sdat, fx$ctx, e,
+  expect_no_warning(pc <- bigIRT_laplace_hyper_pieces(fx$st, fx$sdat, fx$ctx, e,
     fx$rows, fx$post, fx$theta))
   expect_equal(pc$active, c("B", "A", "C", "D"))
   obj <- ref_hyper_objective(fx$sdat, fx$st, fx$theta, fx$post$covariance, pc$active)
   for(lt in list(log(c(1, .3, .5, .5)), log(c(.5, 1, .2, 2)), log(c(2, .1, 1, .1))))
-    expect_equal(bigIRT:::bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
+    expect_equal(bigIRT_laplace_hyper_objective(lt, pc), obj(lt), tolerance = 1e-8)
 })
 
 test_that("fitIRT empirical Bayes: anchoring items at their generating values keeps the prior", {

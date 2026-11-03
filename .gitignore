@@ -10,3 +10,7 @@ src/*.rds
 tests/testthat/Rplots.pdf
 *.Rcheck/
 00LOCK-*/
+
+# Rendered output of dev/ documents: rebuild from the source, do not track
+dev/*.html
+tests/testthat/_problems/

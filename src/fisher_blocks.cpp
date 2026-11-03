@@ -64,10 +64,7 @@ struct FbData {
   int K = 1, P = 0;
 
   inline double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double s = 0.0;
-    for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
-    return s;
+    return bigirt_beta_term(pred, beta, o, brow);
   }
   inline void push(FbRow& row, const BigIRTView<int>& lay, int ix0, double val) const {
     if (ix0 < 0 || ix0 >= lay.size()) return;
@@ -164,7 +161,7 @@ struct FbWorker : public RcppParallel::Worker {
   const std::vector<int>& owner;   // block of each parameter, -1 in G
   const std::vector<int>& bpos;    // position within its block (or within G)
   const std::vector<int>& bdim;    // size of each block
-  const std::vector<long>& bofs;   // offset of each block in `blocks`
+  const std::vector<std::ptrdiff_t>& bofs;   // offset of each block in `blocks`
   const MatrixXd& P0;
   const std::vector<int>& amean;   // 0-based global indices of the ability mean, K or empty
   const int nG;
@@ -174,7 +171,7 @@ struct FbWorker : public RcppParallel::Worker {
 
   FbWorker(const FbData& D, const BigIRTObsIndex& obs_by_subj,
            const std::vector<int>& owner, const std::vector<int>& bpos, const std::vector<int>& bdim,
-           const std::vector<long>& bofs, long total, const MatrixXd& P0,
+           const std::vector<std::ptrdiff_t>& bofs, std::ptrdiff_t total, const MatrixXd& P0,
            const std::vector<int>& amean, int nG)
     : D(D), obs_by_subj(obs_by_subj), owner(owner), bpos(bpos), bdim(bdim), bofs(bofs),
       P0(P0), amean(amean), nG(nG), blocks(static_cast<std::size_t>(total), 0.0),
@@ -212,7 +209,7 @@ struct FbWorker : public RcppParallel::Worker {
               if (owner[py] < 0) FGG(gx, bpos[py]) += vx * r.v[y].second;
             }
           } else {
-            const long base = bofs[bx]; const int dim = bdim[bx];
+            const std::ptrdiff_t base = bofs[bx]; const int dim = bdim[bx];
             for (std::size_t y = 0; y < r.v.size(); ++y) {
               const int py = r.v[y].first;
               if (owner[py] == bx) blocks[static_cast<std::size_t>(base + bpos[px] + dim * bpos[py])] += vx * r.v[y].second;
@@ -225,7 +222,7 @@ struct FbWorker : public RcppParallel::Worker {
         }
       }
       for (std::size_t ui = 0; ui < u_item.size(); ++ui) {
-        const int bx = u_item[ui]; const int dim = bdim[bx]; const long base = bofs[bx];
+        const int bx = u_item[ui]; const int dim = bdim[bx]; const std::ptrdiff_t base = bofs[bx];
         const MatrixXd sub = u_mat[ui].transpose() * llt.solve(u_mat[ui]);
         for (int j = 0; j < dim; ++j) for (int i = 0; i < dim; ++i)
           blocks[static_cast<std::size_t>(base + i + dim * j)] -= sub(i, j);
@@ -325,7 +322,7 @@ static SEXP fb_impl(const bool dense,
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
   Rcpp::IntegerVector item_par(item_parSEXP);
@@ -359,7 +356,7 @@ static SEXP fb_impl(const bool dense,
   for (int k = 0; k < lay_amean.size(); ++k) amean.push_back(lay_amean[k] - 1);
 
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, N)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, N, person_row_orderSEXP, person_row_startSEXP, "Fisher information");
 
   if (dense) {
     MatrixXd P0d(K, K);
@@ -393,9 +390,9 @@ static SEXP fb_impl(const bool dense,
   // reaches gets a block of its own. Everything else is shared (G), the
   // ability mean always among it.
   std::vector<int> owner(static_cast<std::size_t>(n), -1), bpos(static_cast<std::size_t>(n), -1), bdim;
-  std::vector<long> bofs;
+  std::vector<std::ptrdiff_t> bofs;
   std::vector<int> item_block;
-  int nG = 0; long total = 0;
+  int nG = 0; std::ptrdiff_t total = 0;
   {
     int maxitem = 0;
     for (int o = 0; o < Nobs; ++o) maxitem = std::max(maxitem, D.items[o]);
@@ -416,7 +413,7 @@ static SEXP fb_impl(const bool dense,
     }
   }
   bofs.resize(bdim.size());
-  for (std::size_t b = 0; b < bdim.size(); ++b) { bofs[b] = total; total += static_cast<long>(bdim[b]) * bdim[b]; }
+  for (std::size_t b = 0; b < bdim.size(); ++b) { bofs[b] = total; total += static_cast<std::ptrdiff_t>(bdim[b]) * bdim[b]; }
 
   MatrixXd P0(K, K);
   for (int r = 0; r < K; ++r) for (int c = 0; c < K; ++c) P0(r, c) = P0r(r, c);
@@ -494,9 +491,9 @@ extern "C" SEXP _bigIRT_fisher_blocks_cpp_impl(
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
-  return fb_impl(false, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP);
+  return fb_impl(false, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP, person_row_orderSEXP, person_row_startSEXP);
   END_RCPP
 }
 
@@ -514,8 +511,8 @@ extern "C" SEXP _bigIRT_fisher_dense_cpp_impl(
     SEXP P0SEXP, SEXP lay_ASEXP, SEXP lay_BSEXP, SEXP lay_CSEXP, SEXP lay_DSEXP,
     SEXP lay_AbSEXP, SEXP lay_BbSEXP, SEXP lay_CbSEXP, SEXP lay_DbSEXP,
     SEXP lay_abilSEXP, SEXP lay_ameanSEXP, SEXP item_parSEXP, SEXP psSEXP, SEXP prior_diagSEXP,
-    SEXP grainSEXP) {
+    SEXP grainSEXP, SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
-  return fb_impl(true, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP);
+  return fb_impl(true, idSEXP, itemsSEXP, theta_modeSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, P0SEXP, lay_ASEXP, lay_BSEXP, lay_CSEXP, lay_DSEXP, lay_AbSEXP, lay_BbSEXP, lay_CbSEXP, lay_DbSEXP, lay_abilSEXP, lay_ameanSEXP, item_parSEXP, psSEXP, prior_diagSEXP, grainSEXP, person_row_orderSEXP, person_row_startSEXP);
   END_RCPP
 }

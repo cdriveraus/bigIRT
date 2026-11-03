@@ -37,19 +37,19 @@
 #'   and at 1e-3 the block-diagonal metric ended 1.1e-3 to 1.3e-3 nats short of
 #'   the optimum in 6 of 18 large fits; at 1e-4, none of 18 ended more than
 #'   2e-4 short, for 3 to 5 per cent more time.
-#' @param gradTol Numeric. Tolerance for the item-block gradient,
-#'   measured relative to the objective rather than as a raw norm: the reported
-#'   norm is divided by the same denominator \code{tolScale} selects for
-#'   the objective. An absolute norm grows with both the number of item
-#'   parameters and the number of responses, so an absolute threshold cannot be
-#'   met by a large sparse fit however well converged it is. Both the raw and
-#'   the scaled value are returned in \code{laplaceStatus}. Formerly a
-#'   gradient-norm tolerance for the item-step
-#'   Laplace surrogate. Default is 1e-4.
-#' @param tolScale Character. What the scaled gradient norm compared
-#'   against \code{gradTol} is measured against on the Laplace path
-#'   (\code{tol} itself is the separate, unscaled predicted-gain
-#'   criterion under \code{optimizer = "fisher"}).
+#' @param gradTol Numeric. A reporting threshold, not a stopping rule: the
+#'   optimiser never reads it. Where the certificate gives no verdict
+#'   (\code{certify = FALSE}, or skipped over its budget), a fit counts as
+#'   converged when its item-block gradient norm, divided by the denominator
+#'   \code{tolScale} selects, is below this, or when the optimiser's
+#'   predicted gain is below \code{tol}. An absolute norm grows with the
+#'   number of item parameters and of responses, which is why it is scaled.
+#'   The raw and the scaled norm are in \code{laplaceStatus} either way.
+#'   Default is 1e-4.
+#' @param tolScale Character. What the gradient norm compared against
+#'   \code{gradTol} is divided by; like \code{gradTol}, it labels a fit and
+#'   does not steer it (\code{tol} is the optimiser's own, unscaled
+#'   predicted-gain criterion under \code{optimizer = "fisher"}).
 #'   \code{\"relative\"} (the default, and the historical behaviour) divides
 #'   the raw gradient norm by the size of the objective. Because the
 #'   objective grows with the number of responses, the same nominal
@@ -82,7 +82,8 @@
 #'   at 40,000 -- above the optimiser's own stopping tolerance
 #'   (\code{tol}). At 1e-6 it is about 1e-5 and 1e-4, for 3 to 5 per
 #'   cent more time per fit. Default is 1e-6 (1e-4 before September 2026).
-#' @param certify Logical, character or numeric. How to certify
+#' @param certify \code{TRUE}, \code{FALSE}, \code{"fast"} or
+#'   \code{"exact"}. How to certify
 #'   convergence on the Laplace path, on the curvature of the objective the
 #'   fit ended on (Laplace, or the refined marginal). The optimiser's own
 #'   stopping rule is a limited-memory estimate of the same quantity and
@@ -134,8 +135,7 @@
 #'   small fit and is out of reach for large ones. Ask for it to have the
 #'   fitted objective's own curvature, with the coupling between items kept,
 #'   when a small fit's standard errors or an unrefined fit's verdict are what
-#'   will be reported. A number is the exact route with a budget in seconds,
-#'   skipped with a message when one timed evaluation projects past it.
+#'   will be reported; \code{certifyBudget} caps its time.
 #'   \code{FALSE} turns the certificate off: \code{converged} is then the
 #'   optimiser's own verdict and the default standard errors the closed-form
 #'   profile ones. Default \code{TRUE}.
@@ -320,6 +320,10 @@
 #' @param certifyEscalate Numeric. Seconds within which a fast-route
 #'   \code{"notmaximum"} verdict from negative curvature is re-tested by the
 #'   exact route (see \code{certify}); 0 never re-tests. Default 60.
+#' @param certifyBudget Numeric. Seconds the exact route (\code{certify =
+#'   "exact"}) may take: it is skipped, with a message, when one timed
+#'   evaluation projects past it, and the optimiser's verdict stands.
+#'   (Formerly a number given as \code{certify} itself.) Default \code{Inf}.
 #' @return A list of class `bigIRT_control` holding the settings given.
 #' @seealso [irtPriors()], [fitIRT()]
 #' @examples
@@ -341,7 +345,7 @@ irtControl <- function(optimizer = c("fisher", "mize"), maxIter = 500L, tol = 1e
                        agqNodes3 = 3L, agqInflate = 1.15, laplace2Floor = 0,
                        runawaySlope = 20, runawayProbeItems = 10L,
                        saturationFloor = 1e-3, certifyDenseMax = 2000L,
-                       certifyEscalate = 60){
+                       certifyEscalate = 60, certifyBudget = Inf){
   bigIRT_given_args(match.call(), environment(), "bigIRT_control")
 }
 

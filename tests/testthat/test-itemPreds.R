@@ -1,6 +1,5 @@
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
-cores=2
 
 test_that("itemPreds1PL", {
   set.seed(1)
@@ -25,12 +24,12 @@ test_that("itemPreds1PL", {
   BpredBetaStd <- predBeta * apply(dat$dat[,c('V1','V2','V3')],2,sd) / sd(dat$B)
   ApredBetaStd <- predBeta * apply(dat$dat[,c('V1','V2','V3')],2,sd) / sd(dat$A)
 
-  # dat$dat <- bigIRT:::dropPerfectScores(dat$dat)
+  # dat$dat <- dropPerfectScores(dat$dat)
 
   persondat <- dat$dat[!duplicated(id),]
   setnames(persondat,'Ability','1')
 
-  fit <- fitIRT(dat$dat,cores=cores,pl=2,verbose=10,
+  fit <- fitIRT(dat$dat,cores = 2L,pl=2,verbose=10,
     BitemPreds = c('V1','V2','V3'),
     AitemPreds = c('V1','V2','V3'),
     # personPreds = c('V1','V2','V3'),
@@ -91,7 +90,7 @@ test_that("itemPreds2PL", {
   persondat <- dat$dat[!duplicated(id),]
   setnames(persondat,'Ability','1')
 
-  fit <- fitIRT(dat$dat, cores=cores, pl=2, verbose=1, priors = irtPriors(betaSD = 10),
+  fit <- fitIRT(dat$dat, cores = 2L, pl=2, verbose=1, priors = irtPriors(betaSD = 10),
     AitemPreds = c('V1','V2','V3'), BitemPreds = c('V1','V2','V3'), personDat = persondat,
     normalise = F, ebayes = T, itemSpecificBetas = F,
     control = irtControl(ebayesMultiplier = 2))
@@ -138,15 +137,15 @@ test_that("itemPreds3PL", {
   persondat <- dat$dat[!duplicated(id),]
   setnames(persondat,'Ability','1')
 
-  fit <- fitIRT(dat$dat, cores=cores, pl=3, verbose=1, priors = irtPriors(betaSD = 10),
+  fit <- fitIRT(dat$dat, cores = 2L, pl=3, verbose=1, priors = irtPriors(betaSD = 10),
     CitemPreds = c('V1','V2','V3'), BitemPreds = c('V1','V2','V3'), personDat = persondat,
     normalise = F, ebayes = F, itemSpecificBetas = F,
     control = irtControl(ebayesMultiplier = 2))
 
   # np=normaliseIRT(A = fit$itemPars$A,B= fit$itemPars$B,Ability = fit$personPars$X1,normbase = 'Ability')
   #
-  # bigIRT:::IRTcurve(a = fit$itemPars$A[1],b = fit$itemPars$B[1],c = fit$itemPars$C[1],theta = sort(fit$personPars$X1))
-  # bigIRT:::IRTcurve(a = np$A[1],b = np$B[1],c = fit$itemPars$C[1],theta = sort(np$Ability))
+  # IRTcurve(a = fit$itemPars$A[1],b = fit$itemPars$B[1],c = fit$itemPars$C[1],theta = sort(fit$personPars$X1))
+  # IRTcurve(a = np$A[1],b = np$B[1],c = fit$itemPars$C[1],theta = sort(np$Ability))
   #
 
   fit$pars$C

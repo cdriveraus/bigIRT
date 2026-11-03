@@ -13,24 +13,19 @@ l2_evaluator <- function(dat, pl, fit_args = list(), ecorr = FALSE) {
     ebayes = FALSE, dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
     verbose = 0, keepInternals = TRUE, control = irtControl(maxIter = 2, refine = "none")), fit_args)))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = ecorr)
-  ilay <- lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
-  ctx$direct_layout <- lay
-  ctx$estimateAbilityCorr <- ecorr
-  ctx$corr_paramization <- "normalized_chol"
-  st$laplaceCorrParam <- "normalized_chol"
-  par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  built <- bigIRT_laplace_context(sdat, st, estimateAbilityCorr = ecorr,
+    corr_paramization = "normalized_chol")
+  ctx <- built$context; st <- built$state; lay <- built$layout
+  par <- bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   set.seed(98); par <- par + stats::rnorm(length(par), 0, 0.15)
   ## The optional curvature floor (irtControl(laplace2Floor)), as the
   ## context carries it.
   floor <- new.env(); floor$value <- 0
   ev <- function(v, l2 = TRUE) {
     cx <- ctx; cx$laplace2 <- l2; cx$laplace2_floor <- floor$value
-    bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
+    bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
       prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6, max_attempts = 8L,
       max_iter = 4000L, tol = 1e-12, keep_covariance = TRUE, context = cx)
   }
@@ -73,7 +68,7 @@ test_that("the second-order correction is the formula it claims", {
   e0 <- d$ev(d$par, l2 = FALSE); e1 <- d$ev(d$par, l2 = TRUE)
   d$set_floor(0)
   K <- 2L; sdat <- d$sdat
-  re <- bigIRT:::bigIRT_laplace_row_effective(state = e0$state, sdat = sdat,
+  re <- bigIRT_laplace_row_effective(state = e0$state, sdat = sdat,
     thetaBase = e0$posterior$theta_mode, rows = d$ctx$train_rows, context = d$ctx$row_context)
   ids <- as.integer(d$ctx$row_context$ids); y <- sdat$score[d$ctx$train_rows]
   lo <- matrix(as.numeric(re$loadings), ncol = K); eta <- as.numeric(re$eta_row)
@@ -151,9 +146,9 @@ test_that("the correction moves each person towards the exact integral", {
   sim <- simIRT(Nsubs = 80, Nitems = 15, Nscales = 1, NitemsAnswered = 15,
     AMean = 1.5, ASD = .3, BMean = 0, BSD = 1, logitCMean = -1, logitCSD = .3)
   d <- l2_evaluator(sim$dat, pl = 3)
-  ex <- { cx <- d$ctx; cx$agq <- bigIRT:::bigIRT_agq_rules(1L, nodes = 41L)
-    bigIRT:::bigIRT_laplace_direct_objective(par = d$par, state = d$ev(d$par)$state,
-      sdat = d$sdat, prior_precision = bigIRT:::bigIRT_laplace_prior_mats(d$sdat, jitter = 1e-6)$precision_array,
+  ex <- { cx <- d$ctx; cx$agq <- bigIRT_agq_rules(1L, nodes = 41L)
+    bigIRT_laplace_direct_objective(par = d$par, state = d$ev(d$par)$state,
+      sdat = d$sdat, prior_precision = bigIRT_laplace_prior_mats(d$sdat, jitter = 1e-6)$precision_array,
       theta_init = d$ev(d$par)$posterior$theta_mode, keep_covariance = TRUE, context = cx, tol = 1e-12,
       max_iter = 4000L) }
   lap <- d$ev(d$par, l2 = FALSE)$value; l2v <- d$ev(d$par, l2 = TRUE)$value

@@ -48,7 +48,9 @@ time of the response).}
 
 \item{form}{\code{"linear"}, \code{"spline"} (natural cubic spline with \code{df} degrees
 of freedom), \code{"factor"}, or \code{"fluctuation"}. Default: \code{"factor"} for a
-factor, character or logical covariate, \code{"linear"} otherwise.}
+factor, character or logical covariate or a numeric one with at most
+four distinct values, as model building treats them; \code{"linear"}
+otherwise.}
 
 \item{by}{\code{"item"} for one test per item, \code{"all"} for one coefficient
 shared by every item, or a vector naming a group for each item (in the

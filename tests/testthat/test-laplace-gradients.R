@@ -26,20 +26,20 @@ direct_evaluator <- function(sim, sdat_args = list(), ecorr = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
     keepInternals = TRUE, control = irtControl(maxIter = 2)), sdat_args))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6,
     corr_paramization = paramization)
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = ecorr)
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  lay <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = ecorr)
   ilay <- lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
+  ctx <- bigIRT_laplace_item_context(sdat, layout = ilay)
+  ctx$grain_size <- bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
   ctx$direct_layout <- lay
   ctx$estimateAbilityCorr <- ecorr
   ctx$corr_paramization <- paramization
   st$laplaceCorrParam <- state_paramization
   list(layout = lay,
-       par = bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
-       eval = function(v) bigIRT:::bigIRT_laplace_direct_objective(par = v,
+       par = bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
+       eval = function(v) bigIRT_laplace_direct_objective(par = v,
          state = st, sdat = sdat, prior_precision = pp,
          theta_init = st$AbilityBase, jitter = 1e-6, max_attempts = 8L,
          max_iter = 4000L, tol = 1e-13, keep_covariance = TRUE, context = ctx))
@@ -185,15 +185,12 @@ test_that("person-side gradients are right where the data curvature is clipped",
   f <- suppressWarnings(fitIRT(d, pl = 3, cores = 1, verbose = 0, personPreds = "x",
     keepInternals = TRUE, control = irtControl(maxIter = 2, certify = FALSE, refine = "none")))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat,
-    layout = lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))])
-  ctx$grain_size <- 16L; ctx$direct_layout <- lay; ctx$corr_paramization <- "normalized_chol"
-  st$laplaceCorrParam <- "normalized_chol"
-  d0 <- list(layout = lay, par = bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
-    eval = function(v) bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  built <- bigIRT_laplace_context(sdat, st, corr_paramization = "normalized_chol")
+  ctx <- built$context; st <- built$state; lay <- built$layout
+  d0 <- list(layout = lay, par = bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
+    eval = function(v) bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
       prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6, max_iter = 4000L,
       tol = 1e-13, keep_covariance = TRUE, context = ctx))
   d0$par[lay$C] <- d0$par[lay$C] + 3
@@ -214,20 +211,20 @@ direct_evaluator_pl <- function(sim, pl) {
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
     keepInternals = TRUE, control = irtControl(maxIter = 2))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6,
     corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  lay <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
   ilay <- lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
+  ctx <- bigIRT_laplace_item_context(sdat, layout = ilay)
+  ctx$grain_size <- bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
   ctx$direct_layout <- lay
   ctx$estimateAbilityCorr <- FALSE
   ctx$corr_paramization <- "normalized_chol"
   st$laplaceCorrParam <- "normalized_chol"
   list(layout = lay,
-       par = bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
-       eval = function(v) bigIRT:::bigIRT_laplace_direct_objective(par = v,
+       par = bigIRT_laplace_pack_direct_state(st, sdat, layout = lay),
+       eval = function(v) bigIRT_laplace_direct_objective(par = v,
          state = st, sdat = sdat, prior_precision = pp,
          theta_init = st$AbilityBase, jitter = 1e-6, max_attempts = 8L,
          max_iter = 4000L, tol = 1e-13, keep_covariance = TRUE, context = ctx))
@@ -281,19 +278,19 @@ test_that("the gradient is right with some abilities fixed (personDat)", {
       dropPerfectScores = FALSE, keepInternals = TRUE,
       control = irtControl(maxIter = 2, certify = FALSE, refine = "none")), args)))
     sdat <- f$internals$sdat
-    st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
-    pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-    lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-    ctx <- bigIRT:::bigIRT_laplace_item_context(sdat,
+    st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6, corr_paramization = "normalized_chol")
+    pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+    lay <- bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
+    ctx <- bigIRT_laplace_item_context(sdat,
       layout = lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))])
     ctx$grain_size <- 16L; ctx$direct_layout <- lay; ctx$corr_paramization <- "normalized_chol"
     st$laplaceCorrParam <- "normalized_chol"
     set.seed(1)
-    par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
+    par <- bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
     par <- par + stats::rnorm(length(par), 0, .2)
     make <- function(l2) function(v){
       cx <- ctx; cx$laplace2 <- l2
-      bigIRT:::bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
+      bigIRT_laplace_direct_objective(par = v, state = st, sdat = sdat,
         prior_precision = pp, theta_init = st$AbilityBase, jitter = 1e-6, max_iter = 4000L,
         tol = 1e-13, keep_covariance = TRUE, context = cx)
     }

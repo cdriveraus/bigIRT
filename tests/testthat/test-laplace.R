@@ -1,4 +1,3 @@
-library(bigIRT)
 
 make_correlated_mirt_sim <- function(AbilityCorr, ...){
   # simIRT() returns data on its generated metric; normalisation belongs to
@@ -58,7 +57,7 @@ test_that("laplace uses correctly expanded joint covariate rows", {
     personPreds = "person_x", dropPerfectScores = FALSE, normalise = FALSE, priors = TRUE,
     ebayes = FALSE, verbose = 0, control = irtControl(maxIter = 12))
   fit_one <- do.call(fitIRT, c(fit_args, list(cores = 1L)))
-  context <- bigIRT:::bigIRT_laplace_row_context(fit_one$prepared)
+  context <- bigIRT_laplace_row_context(fit_one$prepared)
   item_groups <- split(seq_along(context$items), context$items)
   person_groups <- split(seq_along(context$ids), context$ids)
   expect_true(all(vapply(item_groups, function(ii)
@@ -86,16 +85,11 @@ test_that("laplace gradient differentiates through resolved person modes", {
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
     estimateAbilityCorr = FALSE, verbose = 0, control = irtControl(maxIter = 2))
   sdat <- fit$prepared
-  state <- bigIRT:::bigIRT_laplace_initial_state(sdat)
-  layout <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = FALSE)
-  item_layout <- layout[setdiff(names(layout), c("corr", "ability_mean", "ability_beta"))]
-  context <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = item_layout)
-  context$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1)
-  context$direct_layout <- layout
-  context$estimateAbilityCorr <- FALSE
-  context$corr_paramization <- "normalized_chol"
-  precision <- bigIRT:::bigIRT_laplace_prior_mats(sdat)$precision_array
-  evaluate <- function(par) bigIRT:::bigIRT_laplace_direct_objective(
+  state <- bigIRT_laplace_initial_state(sdat)
+  built <- bigIRT_laplace_context(sdat, state, corr_paramization = "normalized_chol")
+  context <- built$context; state <- built$state; layout <- built$layout
+  precision <- bigIRT_laplace_prior_mats(sdat)$precision_array
+  evaluate <- function(par) bigIRT_laplace_direct_objective(
     par, state, sdat, precision, theta_init = state$AbilityBase,
     max_iter = 100, tol = 1e-9, keep_covariance = FALSE, context = context)
   par <- fit$optim$par

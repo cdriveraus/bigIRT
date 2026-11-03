@@ -19,13 +19,13 @@ test_that("the build shares effects on a partition, has none on a group dimensio
   spec <- list(personPreds = c("g", "x1", "x2"), abil = list(), impact = character(), dif = list(),
     lower = character(), upper = character(), pooled = character(), groups = list(), partition = "sub",
     bydim = character())
-  m <- bigIRT:::bigIRT_modify_build(d, spec, base)$abilityBetaMap
+  m <- bigIRT_modify_build(d, spec, base)$abilityBetaMap
   expect_identical(dimnames(m), list(c("a", "b", "c"), c("g", "x1", "x2")))
   expect_true(all(apply(m, 2, function(v) length(unique(v))) == 1L))
   expect_setequal(as.integer(m), 1:3)
   ## x, freed by dimension, is carried by x1 and x2 (abilityTerms).
   spec$bydim <- "x"
-  m <- bigIRT:::bigIRT_modify_build(d, spec, base)$abilityBetaMap
+  m <- bigIRT_modify_build(d, spec, base)$abilityBetaMap
   expect_length(unique(m[, "g"]), 1L)
   expect_length(unique(c(m[, "x1"], m[, "x2"])), 6L)
   expect_setequal(as.integer(m), 1:7)
@@ -33,19 +33,19 @@ test_that("the build shares effects on a partition, has none on a group dimensio
   ## dimension unless freed.
   spec$partition <- character(); spec$bydim <- character()
   spec$groups <- list(list(name = "sub=a", items = c("1", "2")))
-  m <- bigIRT:::bigIRT_modify_build(d, spec, base)$abilityBetaMap
+  m <- bigIRT_modify_build(d, spec, base)$abilityBetaMap
   expect_identical(rownames(m), c("1", ".g1"))
   expect_true(all(m["1", ] > 0L)); expect_true(all(m[".g1", ] == 0L))
   spec$bydim <- "g"
-  m <- bigIRT:::bigIRT_modify_build(d, spec, base)$abilityBetaMap
+  m <- bigIRT_modify_build(d, spec, base)$abilityBetaMap
   expect_gt(m[".g1", "g"], 0L); expect_false(m[".g1", "g"] == m["1", "g"])
   expect_true(all(m[".g1", c("x1", "x2")] == 0L))
   ## Without commonEffects, no map: every dimension's effects free.
   base$commonEffects <- FALSE
-  expect_null(bigIRT:::bigIRT_modify_build(d, spec, base)$abilityBetaMap)
+  expect_null(bigIRT_modify_build(d, spec, base)$abilityBetaMap)
   ## A covariate's terms: by name, its own added terms, and not another
   ## covariate's whose name begins the same way.
-  expect_identical(bigIRT:::bigIRT_modify_cov_terms("g",
+  expect_identical(bigIRT_modify_cov_terms("g",
     c("g", ".imp_g_1", ".imp_g_x_1", ".abil_g_2", ".abil_gx_1"), list()), c("g", ".imp_g_1", ".abil_g_2"))
 })
 
@@ -81,12 +81,12 @@ test_that("the screen of an effect by dimension agrees with the likelihood ratio
     normalise = FALSE, estimateAbilityCorr = TRUE, abilityBetaMap = map, cores = 2,
     keepInternals = TRUE, control = irtControl(refine = "agq")))
   ft <- fit(tied); ff <- fit(NULL)
-  bt <- bigIRT:::bigIRT_modify_bydim_tests(scoreContributions(ft), list(g = "g"))
+  bt <- bigIRT_modify_bydim_tests(scoreContributions(ft), list(g = "g"))
   expect_identical(bt$df, 2L)
   lr <- 2 * (as.numeric(logLik(ff)) - as.numeric(logLik(ft)))
   expect_gt(lr, 50)
   expect_lt(abs(bt$LM / lr - 1), .1)
-  expect_null(bigIRT:::bigIRT_modify_bydim_tests(scoreContributions(ff), list(g = "g")))
+  expect_null(bigIRT_modify_bydim_tests(scoreContributions(ff), list(g = "g")))
 })
 
 run_sub <- function(d) suppressWarnings(suppressMessages(improveModel(d, pl = 2, personPreds = "g",

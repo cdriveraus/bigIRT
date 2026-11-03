@@ -19,17 +19,17 @@ skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
 fd_info_check <- function(fit, h = 1e-6){
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(fit, keep_covariance = TRUE)
+  d <- bigIRT_direct_eval_from_fit(fit, keep_covariance = TRUE)
   th <- d$eval$posterior$theta_mode
   rowp <- function(state){
-    re <- bigIRT:::bigIRT_laplace_row_effective(state = state, sdat = d$sdat,
+    re <- bigIRT_laplace_row_effective(state = state, sdat = d$sdat,
       thetaBase = th, rows = d$context$train_rows, context = d$context$row_context)
     g <- stats::plogis(as.numeric(re$eta_row))
     list(p = as.numeric(re$c_row) + (as.numeric(re$d_row) - as.numeric(re$c_row)) * g, re = re)
   }
   base <- rowp(d$state)
   re <- base$re
-  bl <- bigIRT:::bigIRT_item_info_blocks(state = d$state, sdat = d$sdat,
+  bl <- bigIRT_item_info_blocks(state = d$state, sdat = d$sdat,
     context = d$context, row_effective = re, posterior = d$eval$posterior, thetaBase = th)
   ## The weights the construction uses: 1/r less the part the person's own
   ## uncertainty absorbs.

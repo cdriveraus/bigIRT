@@ -58,11 +58,11 @@ test_that("the ability-beta gradient matches central differences of the objectiv
   d[, zt := t_dev * zb]      # a second within-varying predictor
   f <- fit_within(d, c("t_dev", "zb", "zt"), keepInternals = TRUE)
 
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
   idx <- dd$layout$ability_beta
   expect_gt(length(idx), 0L)
   obj <- function(par)
-    bigIRT:::bigIRT_laplace_direct_objective(par = par, state = dd$state,
+    bigIRT_laplace_direct_objective(par = par, state = dd$state,
       sdat = dd$sdat, prior_precision = f$internals$priorPrecision,
       theta_init = dd$eval$posterior$theta_mode, keep_covariance = TRUE,
       context = dd$context, tol = 1e-10, max_iter = 400L)
@@ -89,26 +89,26 @@ test_that("the native within-person kernel agrees with the R reference", {
   skip_on_cran()
   d <- sim_within(seed = 9, N = 400, J = 100, per = 30, beta_w = 0.4, beta_b = 0.3)
   f <- fit_within(d, c("t_dev", "zb"), keepInternals = TRUE)
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
-  ev <- bigIRT:::bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
+  ev <- bigIRT_laplace_direct_objective(par = dd$par, state = dd$state,
     sdat = dd$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = dd$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = dd$context, tol = 1e-8, max_iter = 200L)
   rc <- dd$context$row_context
-  re <- bigIRT:::bigIRT_laplace_row_effective(dd$state, dd$sdat,
+  re <- bigIRT_laplace_row_effective(dd$state, dd$sdat,
     thetaBase = ev$posterior$theta_mode, rows = dd$context$train_rows, context = rc)
-  vi <- which(bigIRT:::bigIRT_laplace_person_pred_within_varying(rc))
+  vi <- which(bigIRT_laplace_person_pred_within_varying(rc))
   expect_gt(length(vi), 0L)
 
-  pt <- bigIRT:::bigIRT_laplace_person_row_terms(dd$sdat, ev$posterior, re, rc)
-  cpp <- bigIRT:::bigIRT_laplace_ability_beta_rows(dd$sdat, ev$posterior, re, rc,
+  pt <- bigIRT_laplace_person_row_terms(dd$sdat, ev$posterior, re, rc)
+  cpp <- bigIRT_laplace_ability_beta_rows(dd$sdat, ev$posterior, re, rc,
            gacc = pt$slope, vary_idx = vi, impl = "cpp")
-  rref <- bigIRT:::bigIRT_laplace_ability_beta_rows(dd$sdat, ev$posterior, re, rc,
+  rref <- bigIRT_laplace_ability_beta_rows(dd$sdat, ev$posterior, re, rc,
             gacc = pt$slope, vary_idx = vi, impl = "R")
   expect_equal(cpp, rref, tolerance = 1e-8)
 
   ## and the grouped single-sweep kernel against the same
-  fu <- bigIRT:::bigIRT_laplace_person_beta_fused(dd$sdat, ev$posterior, re, rc, vi)
+  fu <- bigIRT_laplace_person_beta_fused(dd$sdat, ev$posterior, re, rc, vi)
   expect_false(is.null(fu))
   expect_equal(fu$score, pt$score, tolerance = 1e-10)
   expect_equal(fu$slope, pt$slope, tolerance = 1e-10)
@@ -119,12 +119,12 @@ test_that("the within-varying check is cached and correct", {
   skip_on_cran()
   d <- sim_within(seed = 21, N = 200, J = 60, per = 20, beta_w = 0.4)
   f <- fit_within(d, c("t_dev", "zb"), keepInternals = TRUE)
-  dd <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
+  dd <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE, cores = 1L)
   rc <- dd$context$row_context
   expect_false(is.null(rc$person_pred_varies))
   expect_equal(unname(rc$person_pred_varies), c(TRUE, FALSE))
   ## the cached answer must match one derived from scratch
-  expect_equal(unname(bigIRT:::bigIRT_laplace_person_pred_varies(rc$person_pred, rc$ids)),
+  expect_equal(unname(bigIRT_laplace_person_pred_varies(rc$person_pred, rc$ids)),
                c(TRUE, FALSE))
 })
 
@@ -136,7 +136,7 @@ test_that("group means match a row-at-a-time accumulation", {
   ref <- matrix(0, N, P)
   for(i in seq_len(n)) ref[id[i], ] <- ref[id[i], ] + X[i, , drop = FALSE]
   ref <- ref / pmax(tabulate(id, nbins = N), 1)
-  expect_equal(bigIRT:::bigIRT_laplace_group_means(X, id, N, P), ref)
+  expect_equal(bigIRT_laplace_group_means(X, id, N, P), ref)
   ## groups with no rows stay at zero rather than becoming NaN
-  expect_true(all(bigIRT:::bigIRT_laplace_group_means(X, id, N + 5L, P)[(N + 1L):(N + 5L), ] == 0))
+  expect_true(all(bigIRT_laplace_group_means(X, id, N + 5L, P)[(N + 1L):(N + 5L), ] == 0))
 })

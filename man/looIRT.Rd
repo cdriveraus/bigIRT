@@ -2,7 +2,7 @@
 % Please edit documentation in R/inference.R
 \name{looIRT}
 \alias{looIRT}
-\title{Approximate leave-one-out cross-validation}
+\title{Approximate leave-one-out cross-validation, per person}
 \usage{
 looIRT(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L)
 }
@@ -31,4 +31,10 @@ matters, and held-out cross-validation is the better tool when it is large.
 }
 \seealso{
 \code{\link[=heldoutMetrics]{heldoutMetrics()}}
+
+Other held-out evaluation:
+\code{\link[=heldoutGain]{heldoutGain()}},
+\code{\link[=heldoutLogLik]{heldoutLogLik()}},
+\code{\link[=heldoutMetrics]{heldoutMetrics()}}
 }
+\concept{held-out evaluation}

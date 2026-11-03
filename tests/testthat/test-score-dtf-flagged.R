@@ -4,7 +4,7 @@
 ## purification had actually used.
 
 test_that("DTF counts the items purification did not keep as anchors", {
-  f <- bigIRT:::bigIRT_score_dtf_flagged
+  f <- bigIRT_score_dtf_flagged
   tests <- data.table::data.table(covariate = "z", item = c("a", "b", "c", "d"),
     p_fdr = c(.001, .02, .08, .5))
   expect_equal(f(tests, "z", .05), c("a", "b"))

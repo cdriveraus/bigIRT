@@ -394,8 +394,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
           a <- bigIRT_modify_build(dat, s, base)
           Filter(function(v){
             z <- a$dat[[v]]
-            B <- bigIRT_modify_basis(z, if(is.character(z) || is.factor(z) || is.logical(z) ||
-              length(unique(stats::na.omit(z))) <= 4L) "factor" else "linear", NULL)
+            B <- bigIRT_modify_basis(z, if(bigIRT_is_categorical(z)) "factor" else "linear")
             length(bigIRT_modify_unspanned(a$dat, a$personPreds, B)) > 0L
           }, cand)
         }

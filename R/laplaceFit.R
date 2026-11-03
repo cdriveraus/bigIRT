@@ -634,5 +634,8 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
     history[[length(history)]][["optimizerTerminate"]] <- if(!is.null(fit$terminate$what)) as.character(fit$terminate$what) else NA_character_
     history[[length(history)]][["optimizerTerminateValue"]] <- if(!is.null(fit$terminate$val)) fit$terminate$val else NA_real_
   }
-  list(state = final$state, optim = fit, eval = final, history = history)
+  ## The row context goes back too: it is data, not estimates, and the
+  ## empirical-Bayes rounds and the output need the same one.
+  list(state = final$state, optim = fit, eval = final, history = history,
+    row_context = obj$context$row_context)
 }

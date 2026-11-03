@@ -109,9 +109,7 @@ struct L2Data {
   int K = 1, P = 0;
   double kappa = 0;     // curvature floor, as a share of the Fisher information (off)
   double beta_term(int o, const BigIRTView<double>& pred, const BigIRTView<double>& beta, int brow) const {
-    if (brow <= 0 || pred.nc == 0 || beta.nr == 0) return 0.0;
-    double s = 0; for (int j = 0; j < pred.nc; ++j) s += pred(o, j) * beta(brow - 1, j);
-    return s;
+    return bigirt_beta_term(pred, beta, o, brow);
   }
 };
 
@@ -246,8 +244,7 @@ struct L2Worker : public RcppParallel::Worker {
       {
         Eigen::SelfAdjointEigenSolver<MatrixXd> es(Dw);
         if (es.eigenvalues().minCoeff() < 0) {
-          VectorXd lam = es.eigenvalues().cwiseMax(0.0);
-          Dw = es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+          Dw = bigirt_psd_from_eigen(es);
           clipped = true; ++skipped;
         }
       }
@@ -258,8 +255,7 @@ struct L2Worker : public RcppParallel::Worker {
       MatrixXd St = S;
       {
         Eigen::SelfAdjointEigenSolver<MatrixXd> es(Dt);
-        if (es.eigenvalues().minCoeff() < 0)
-          Dt = es.eigenvectors() * es.eigenvalues().cwiseMax(0.0).asDiagonal() * es.eigenvectors().transpose();
+        if (es.eigenvalues().minCoeff() < 0) Dt = bigirt_psd_from_eigen(es);
         Eigen::LLT<MatrixXd> lt(P0a + Dt);
         if (lt.info() == Eigen::Success) St = lt.solve(MatrixXd::Identity(d, d));
       }
@@ -381,7 +377,8 @@ extern "C" SEXP _bigIRT_laplace2_fg_cpp_impl(
     SEXP D_refSEXP, SEXP D_fixed_valueSEXP, SEXP D_predSEXP,
     SEXP AbilitybetaSEXP, SEXP invspAparsSEXP, SEXP invspAbetaSEXP, SEXP BparsSEXP, SEXP BbetaSEXP,
     SEXP logitCparsSEXP, SEXP logitCbetaSEXP, SEXP logitDparsSEXP, SEXP logitDbetaSEXP,
-    SEXP prior_meanSEXP, SEXP prior_precisionSEXP, SEXP free_maskSEXP, SEXP kappaSEXP, SEXP grainSEXP) {
+    SEXP prior_meanSEXP, SEXP prior_precisionSEXP, SEXP free_maskSEXP, SEXP kappaSEXP, SEXP grainSEXP,
+    SEXP person_row_orderSEXP, SEXP person_row_startSEXP) {
   BEGIN_RCPP
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::NumericMatrix theta_mode(theta_modeSEXP);
@@ -406,7 +403,7 @@ extern "C" SEXP _bigIRT_laplace2_fg_cpp_impl(
   D.K = K;
   D.P = (D.person_pred.nc > 0 && D.Abilitybeta.nc == D.person_pred.nc) ? D.person_pred.nc : 0;
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, N)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, N, person_row_orderSEXP, person_row_startSEXP, "Second-order Laplace");
   D.kappa = Rcpp::as<double>(kappaSEXP);
   L2Worker w(D, obs_by_subj);
   RcppParallel::parallelReduce(static_cast<std::size_t>(0), static_cast<std::size_t>(N), w,

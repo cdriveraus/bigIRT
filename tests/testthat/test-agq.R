@@ -22,21 +22,16 @@ agq_evaluator <- function(sim, pl, fit_args = list(), ecorr = FALSE) {
     marginalApprox = "laplace", verbose = 0, keepInternals = TRUE,
     control = irtControl(maxIter = 2)), fit_args)))
   sdat <- f$internals$sdat
-  st <- bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
+  st <- bigIRT_laplace_initial_state(sdat, eps = 1e-6,
     corr_paramization = "normalized_chol")
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  lay <- bigIRT:::bigIRT_laplace_direct_layout(sdat, estimateAbilityCorr = ecorr)
-  ilay <- lay[setdiff(names(lay), c("corr", "ability_mean", "ability_beta"))]
-  ctx <- bigIRT:::bigIRT_laplace_item_context(sdat, layout = ilay)
-  ctx$grain_size <- bigIRT:::bigIRT_laplace_subject_grain(sdat$Nsubs, 1L)
-  ctx$direct_layout <- lay
-  ctx$estimateAbilityCorr <- ecorr
-  ctx$corr_paramization <- "normalized_chol"
-  st$laplaceCorrParam <- "normalized_chol"
-  par <- bigIRT:::bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  built <- bigIRT_laplace_context(sdat, st, estimateAbilityCorr = ecorr,
+    corr_paramization = "normalized_chol")
+  ctx <- built$context; st <- built$state; lay <- built$layout
+  par <- bigIRT_laplace_pack_direct_state(st, sdat, layout = lay)
   ## Away from the start, so no gradient block is trivially zero.
   set.seed(99); par <- par + stats::rnorm(length(par), 0, 0.15)
-  ev <- function(v, context) bigIRT:::bigIRT_laplace_direct_objective(par = v,
+  ev <- function(v, context) bigIRT_laplace_direct_objective(par = v,
     state = st, sdat = sdat, prior_precision = pp, theta_init = st$AbilityBase,
     jitter = 1e-6, max_attempts = 8L, max_iter = 4000L, tol = 1e-12,
     keep_covariance = TRUE, context = context)
@@ -47,7 +42,7 @@ agq_evaluator <- function(sim, pl, fit_args = list(), ecorr = FALSE) {
 ## Laplace posterior sits at d$par.
 fixed_agq <- function(d, Q) {
   lap <- d$ev(d$par, d$ctx)
-  ctx <- d$ctx; ctx$agq <- bigIRT:::bigIRT_agq_rules(d$sdat$Nscales, nodes = Q)
+  ctx <- d$ctx; ctx$agq <- bigIRT_agq_rules(d$sdat$Nscales, nodes = Q)
   ctx$agq_centre <- lap$posterior
   function(v) d$ev(v, ctx)
 }
@@ -63,7 +58,7 @@ slot_relerr <- function(f, par, slots, h = 1e-5) {
 
 test_that("the Gauss-Hermite rule integrates polynomials of degree 2Q - 1 exactly", {
   for(Q in c(3L, 5L, 9L)) {
-    r <- bigIRT:::bigIRT_gh_rule(Q)
+    r <- bigIRT_gh_rule(Q)
     w <- exp(r$log_weights)
     mom <- vapply(0:(2 * Q - 1), function(k) sum(w * r$nodes^k), numeric(1))
     ## E[z^k] for a standard normal: 0 for odd k, (k - 1)!! for even k.
@@ -79,7 +74,7 @@ test_that("quadrature with one node is the Laplace value", {
     AMean = 1, ASD = .3, BMean = 0, BSD = 1, logitCMean = -1.5, logitCSD = .3)
   d <- agq_evaluator(sim, pl = 3)
   lap <- d$ev(d$par, d$ctx)
-  ctx <- d$ctx; ctx$agq <- bigIRT:::bigIRT_agq_rules(d$sdat$Nscales, nodes = 1L)
+  ctx <- d$ctx; ctx$agq <- bigIRT_agq_rules(d$sdat$Nscales, nodes = 1L)
   one <- d$ev(d$par, ctx)
   expect_lt(abs(one$value - lap$value), 1e-8 * abs(lap$value))
 })
@@ -136,9 +131,9 @@ test_that("quadrature converges to the integral and moves off the Laplace value"
     AMean = 1.5, ASD = .3, BMean = 0, BSD = 1, logitCMean = -1, logitCSD = .3)
   d <- agq_evaluator(sim, pl = 3)
   lap <- d$ev(d$par, d$ctx)
-  q41 <- { ctx <- d$ctx; ctx$agq <- bigIRT:::bigIRT_agq_rules(1L, nodes = 41L); d$ev(d$par, ctx) }
+  q41 <- { ctx <- d$ctx; ctx$agq <- bigIRT_agq_rules(1L, nodes = 41L); d$ev(d$par, ctx) }
   st <- lap$state; sdat <- d$sdat
-  re <- bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = sdat,
+  re <- bigIRT_laplace_row_effective(state = st, sdat = sdat,
     thetaBase = lap$posterior$theta_mode, rows = d$ctx$train_rows, context = d$ctx$row_context)
   lo <- re$loadings[, 1]; int <- re$eta_row - lo * re$row_ability[, 1]
   ids <- as.integer(d$ctx$row_context$ids); y <- sdat$score[d$ctx$train_rows]
@@ -171,7 +166,7 @@ pair_sim <- function(seed, Np = 200) {
 test_that("the pairwise rule is the signed combination of its groups", {
   d <- agq_evaluator(pair_sim(5105), pl = 3)
   lap <- d$ev(d$par, d$ctx)
-  pr <- bigIRT:::bigIRT_agq_rules(4L, nodes = 3L, pairs = TRUE, nodes3 = 0L)
+  pr <- bigIRT_agq_rules(4L, nodes = 3L, pairs = TRUE, nodes3 = 0L)
   expect_equal(sum(pr$coefs[[4]]), 1)
   ## Nodes shared between groups are stored once: 1 + 4 * 2 + 6 * 4 of 67.
   expect_equal(nrow(pr$Z[[4]]), 33L)
@@ -206,7 +201,7 @@ test_that("the three-way correction has the anchored-ANOVA coefficients", {
   ## order-3 expansion: -(d - 3) on planes, C(d - 2, 2) on lines,
   ## -C(d - 1, 3) on the origin, 1 on the cubes.
   for(d in 4:6) {
-    r <- bigIRT:::bigIRT_anova_rule(d, 3L, 3L)
+    r <- bigIRT_anova_rule(d, 3L, 3L)
     tsz <- vapply(split(r$members[, 1], r$members[, 2]), function(n)
       sum(colSums(abs(r$Z[n, , drop = FALSE])) > 0), 1)
     cf <- tapply(r$coefs, tsz, unique)
@@ -215,8 +210,8 @@ test_that("the three-way correction has the anchored-ANOVA coefficients", {
     expect_equal(sum(r$coefs), 1)
   }
   ## At different node counts: the coarse three-way correction sums to zero.
-  r <- bigIRT:::bigIRT_anova_rule(5L, 7L, 3L)
-  r0 <- bigIRT:::bigIRT_anova_rule(5L, 7L, 0L)
+  r <- bigIRT_anova_rule(5L, 7L, 3L)
+  r0 <- bigIRT_anova_rule(5L, 7L, 0L)
   expect_equal(sum(r$coefs), 1); expect_equal(sum(r0$coefs), 1)
   expect_gt(length(r$coefs), length(r0$coefs))
 })
@@ -227,7 +222,7 @@ test_that("pairwise-rule gradients match finite differences (3PL, K = 4, correla
   expect_gt(length(L$corr), 0L)
   d$par[L$corr] <- 0.3
   lap <- d$ev(d$par, d$ctx)
-  ctx <- d$ctx; ctx$agq <- bigIRT:::bigIRT_agq_rules(4L, nodes = 3L, pairs = TRUE)
+  ctx <- d$ctx; ctx$agq <- bigIRT_agq_rules(4L, nodes = 3L, pairs = TRUE)
   ctx$agq_centre <- lap$posterior
   f <- function(v) d$ev(v, ctx)
   for(b in c("A", "B", "C", "C_mean"))
@@ -250,6 +245,6 @@ test_that("auto refines a four-dimensional 3PL by the pairwise rule, reproducibl
   expect_gte(st$refine$agq_end, st$refine$agq_start)
   ## The standard-error path rebuilds the rule from what the fit stored; it
   ## must land on the fit's own objective.
-  de <- bigIRT:::bigIRT_direct_eval_from_fit(f)
+  de <- bigIRT_direct_eval_from_fit(f)
   expect_lt(abs(de$eval$value - st$refine$agq_end), 1e-4 * abs(st$refine$agq_end))
 })

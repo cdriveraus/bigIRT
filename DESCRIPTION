@@ -19,7 +19,7 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Depends: 
-    R (>= 3.5.0),
+    R (>= 3.6.0),
     data.table
 Imports: 
     Matrix,

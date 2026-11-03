@@ -17,13 +17,11 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
   if(is.null(rule)) rule <- bigIRT_score_rule(fit, st$K, nodes)
   G <- max(0L, as.integer(set_of_item))
   if(G < 1L) return(matrix(0, st$N, 0))
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(
-    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision, rule = rule,
-    vc_group = as.integer(set_of_item)[st$rc$items], vc_n = G)))
+  aq <- bigIRT_score_agq(st, rule, vc_group = as.integer(set_of_item)[st$rc$items], vc_n = G)
   aq$vc_scores
 }
 
-#' Held-out marginal log-likelihood
+#' Held-out marginal log-likelihood, per held-out person
 #'
 #' The marginal log-likelihood of the persons a fit held out entirely (none
 #' of their responses in `trainingRows`), each over all of their responses,
@@ -36,8 +34,10 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
 #' @param fit A fit from [fitIRT()] with whole persons held out of
 #'   `trainingRows`.
 #' @param cores,nodes As for [scoreContributions()].
-#' @return A list: `loglik`, `persons`, `responses`; `NULL` when no person
+#' @return A list: `loglik`, `persons`, `responses`, and `by_person` (each
+#'   held-out person's log-likelihood, named by id); `NULL` when no person
 #'   was held out entirely.
+#' @family held-out evaluation
 #' @export
 heldoutLogLik <- function(fit, cores = 1L, nodes = NULL){
   sdat <- fit$prepared
@@ -86,8 +86,7 @@ bigIRT_modify_marginal <- function(fit, rows, cores = 1L, nodes = NULL){
   ho <- rows
   st <- bigIRT_score_setup(fit, cores = cores, rows = ho)
   rule <- bigIRT_score_rule(fit, st$K, nodes)
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(
-    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision, rule = rule)))
+  aq <- bigIRT_score_agq(st, rule)
   ids <- sort(unique(st$rc$ids))
   K <- st$K; P0a <- st$prior_prec
   P0_at <- function(i) if(length(dim(P0a)) == 3L) matrix(P0a[, , i], K, K) else matrix(P0a, K, K)
@@ -128,6 +127,50 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
   gm <- bigIRT_modify_gain(small$tr$h, large$tr$h, clusters = clusters)
   large_wins <- isTRUE(gm$gain >= minGain && gm$z >= minZ)
   list(cand = if(cand_small) !large_wins else large_wins, gain = gm$gain, z = gm$z)
+}
+
+#' Refit a model-building specification
+#'
+#' The [fitIRT()] arguments for a specification from [improveModel()], or one
+#' changed from it: its DIF, impact and ability terms built into columns of
+#' the data, freed asymptotes, group dimensions and the ability regression's
+#' coefficient sharing. Fit it with `do.call(fitIRT, specArgs(...))`.
+#'
+#' A specification does not say on its own whether a covariate's effect is
+#' shared across dimensions; `base$commonEffects` does. Take `base` from the
+#' same run (`improveModel()$base`, saved in a build's checkpoint): a `base`
+#' put together by hand without it refits the same specification with every
+#' effect free on every dimension, a different model, without complaint.
+#'
+#' @param data The data given to [improveModel()].
+#' @param spec A specification: `improveModel()$spec`, or a changed copy.
+#' @param base The run's settings, `improveModel()$base`.
+#' @return A list of arguments for [fitIRT()], `dat` among them.
+#' @seealso [heldoutGain()] to compare two such fits on held-out persons.
+#' @export
+specArgs <- function(data, spec, base){
+  if(is.null(base$id) || is.null(base$item) || is.null(base$pl))
+    stop("`base` must be improveModel()$base.", call. = FALSE)
+  bigIRT_modify_build(data, spec, base)
+}
+
+#' Held-out gain of one model over another
+#'
+#' The difference between two fits' held-out marginal log-likelihoods
+#' ([heldoutLogLik()]), over the persons both held out, with its z statistic:
+#' the gate [improveModel()] applies to every change.
+#'
+#' @param a,b Results of [heldoutLogLik()] for the two fits; the gain is
+#'   `b` over `a`.
+#' @param clusters Optional cluster label per person, named by person id, for
+#'   a cluster-robust (CR1) standard error, as `improveModel(gateCluster = )`.
+#' @return A list: `gain` (nats, summed over persons) and `z`.
+#' @family held-out evaluation
+#' @export
+heldoutGain <- function(a, b, clusters = NULL){
+  if(is.null(a$by_person) || is.null(b$by_person))
+    stop("`a` and `b` must be results of heldoutLogLik().", call. = FALSE)
+  bigIRT_modify_gain(a, b, clusters = clusters)
 }
 
 ## With `clusters` (cluster labels named by person), the standard error is
@@ -226,9 +269,8 @@ bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L, repea
   sdat <- st$sdat; K <- st$K
   slots <- bigIRT_score_free_slots(sdat)
   rule <- bigIRT_score_rule(fit, K, nodes)
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
-    precision = st$posterior$precision, rule = rule, row_out = 1L, slot_out = as.integer(slots),
-    row_hold = if(any(st$hold == 1L)) st$hold else integer(0), shape_out = 1L)))
+  aq <- bigIRT_score_agq(st, rule, row_out = 1L, slot_out = as.integer(slots),
+    row_hold = if(any(st$hold == 1L)) st$hold else integer(0), shape_out = 1L)
   rc <- st$rc
   ns <- length(slots)
   sm <- aq$row_scores; sh <- aq$shape
@@ -265,8 +307,8 @@ bigIRT_modify_shape <- function(fit, cores = 1L, nodes = NULL, minN = 50L, repea
     f <- match(j, first)
     eta0 <- anorm[f] * tg - re$b_row[f]
     cc <- re$c_row[f]; dd <- re$d_row[f]
-    P0 <- cc + (dd - cc) * stats::plogis(eta0)
-    P1 <- cc + (dd - cc) * stats::plogis(eta0 + gam[1] * (tg^2 - 1) + gam[2] * (tg^3 - 3 * tg))
+    P0 <- bigIRT_icc(eta0, cc, dd)
+    P1 <- bigIRT_icc(eta0 + gam[1] * (tg^2 - 1) + gam[2] * (tg^3 - 3 * tg), cc, dd)
     out[[ix]] <- data.table::data.table(item = item_labels[j], n = length(u), LM = LM, df = pv$rank,
       p = stats::pchisq(LM, pv$rank, lower.tail = FALSE), gamma2 = gam[1], gamma3 = gam[2],
       dP = max(abs(P1 - P0)))
@@ -301,15 +343,14 @@ bigIRT_modify_build <- function(dat, spec, base){
   it <- as.character(d[[base$item]])
   pp <- spec$personPreds
   for(a in spec$abil){
-    B <- bigIRT_modify_basis(d[[a$covariate]], a$kind, d[[base$id]])
+    B <- bigIRT_modify_basis(d[[a$covariate]], a$kind)
     nm <- paste0(".abil_", make.names(a$covariate), "_", seq_len(ncol(B)))
     for(k in seq_len(ncol(B))) data.table::set(d, j = nm[k], value = B[, k])
     pp <- c(pp, nm)
   }
   for(v in spec$impact){
     z <- d[[v]]
-    B <- bigIRT_modify_basis(z, if(is.character(z) || is.factor(z) || is.logical(z) ||
-      length(unique(stats::na.omit(z))) <= 4L) "factor" else "linear", NULL)
+    B <- bigIRT_modify_basis(z, if(bigIRT_is_categorical(z)) "factor" else "linear")
     keep <- bigIRT_modify_unspanned(d, pp, B)
     nm <- paste0(".imp_", make.names(v), "_", seq_len(ncol(B)))
     for(k in keep) data.table::set(d, j = nm[k], value = B[, k])
@@ -317,7 +358,7 @@ bigIRT_modify_build <- function(dat, spec, base){
   }
   Bp <- character(); Ap <- character()
   for(t in bigIRT_modify_merge_dif(spec$dif)){
-    B <- bigIRT_modify_basis(d[[t$covariate]], t$kind, NULL)
+    B <- bigIRT_modify_basis(d[[t$covariate]], t$kind)
     mask <- it %in% t$items
     nm <- paste0(".dif_", t$parameter, "_", make.names(t$covariate), "_", seq_len(ncol(B)))
     for(k in seq_len(ncol(B))) data.table::set(d, j = nm[k], value = B[, k] * mask)
@@ -466,19 +507,20 @@ bigIRT_modify_unspanned <- function(d, pp, B, max_rows = 2e5L, tol = 1e-7){
   keep
 }
 
-## A covariate's basis: indicators for a factor or few values, else a centred
-## natural spline (3 df) for ability terms or the centred value for DIF terms
-## (kind "linear"). With `id`, person-level: the basis of each person's value.
-bigIRT_modify_basis <- function(z, kind, id = NULL){
-  if(kind == "factor"){
-    f <- factor(z)
-    B <- vapply(levels(f)[-1L], function(l) as.numeric(f == l), numeric(length(f)))
-    return(matrix(B, nrow = length(f)))
+## A covariate's basis over the response rows (R/basis.R): indicators for a
+## factor or few values (0 columns with a single level), else a natural
+## spline (3 df) for ability terms or the value for DIF terms (kind
+## "linear"), centred over the rows. (A documented `id` argument, "the basis
+## of each person's value", was never read; a person-level covariate's rows
+## all carry its value, so the basis is that, weighted by responses.)
+bigIRT_modify_basis <- function(z, kind){
+  if(kind == "factor")
+    return(unname(bigIRT_covariate_basis(z, "factor")) %||% matrix(0, length(z), 0L))
+  if(kind == "linear"){
+    z <- as.numeric(z)
+    return(matrix(z - mean(z, na.rm = TRUE), ncol = 1L))
   }
-  z <- as.numeric(z)
-  if(kind == "linear") return(matrix(z - mean(z, na.rm = TRUE), ncol = 1L))
-  B <- splines::ns(z, df = 3)
-  B <- matrix(as.numeric(B), nrow = length(z))
+  B <- unname(bigIRT_covariate_basis(z, "spline", df = 3L)); attr(B, "at") <- NULL
   sweep(B, 2, colMeans(B))
 }
 
@@ -581,8 +623,7 @@ bigIRT_modify_mv <- function(st, rule, V, scl, rowmask = NULL){
   ## A row with weight zero contributes nothing, and neither does any row of
   ## a person whose rows all have weight zero: M from those persons only.
   if(!is.null(rowmask)) Vr <- Vr * rowmask
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(theta_mode = st$posterior$theta_mode,
-    precision = st$posterior$precision, rule = rule, mv_v = Vr)))
+  aq <- bigIRT_score_agq(st, rule, mv_v = Vr)
   out <- matrix(0, nrow(V), ncol(V))
   sm <- rowsum(aq$mv, st$rc$items, reorder = TRUE)
   out[as.integer(rownames(sm)), ] <- sm
@@ -629,7 +670,7 @@ bigIRT_modify_simulate <- function(st){
   Lc <- chol(solve(P0))
   th <- st$args$prior_mean + matrix(stats::rnorm(N * K), N, K) %*% Lc
   re <- bigIRT_laplace_row_effective(st$state, st$sdat, thetaBase = th, rows = st$rc$rows, context = st$rc)
-  p <- re$c_row + (re$d_row - re$c_row) * stats::plogis(re$eta_row)
+  p <- bigIRT_icc(re$eta_row, re$c_row, re$d_row)
   as.integer(stats::runif(length(p)) < p)
 }
 
@@ -743,8 +784,7 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   pv <- function(v){
     x <- dat[, list(z = get(v)[1]), by = c(idn)]
     out <- data.frame(id = as.character(x[[idn]])); names(out) <- sc$id_name
-    out[[v]] <- if(is.character(x$z) || is.factor(x$z) || is.logical(x$z) ||
-      length(unique(stats::na.omit(x$z))) <= 4L) factor(x$z) else x$z
+    out[[v]] <- if(bigIRT_is_categorical(x$z)) factor(x$z) else x$z
     out
   }
   fdr <- function(x, col = "p") if(!is.null(x) && nrow(x)) x[, p_fdr := stats::p.adjust(get(col), "BH")] else x
@@ -774,13 +814,10 @@ modificationTests <- function(fit, dat, personCovariates = character(), response
   dl <- list()
   for(v in difCovariates) for(par in dif){
     ## A response covariate with few values is a factor, as a person
-    ## covariate is (pv): read as continuous, a 0/1 indicator that is rarely
-    ## 1 got an effect contrast of zero (on Mindsteps, repeated attempts: 434
-    ## items significant, none passing the effect floor).
+    ## covariate is (pv; bigIRT_is_categorical).
     cv <- if(v %in% personCovariates) pv(v) else {
       z <- dat[[v]]
-      o <- data.frame(z = if(is.character(z) || is.factor(z) || is.logical(z) ||
-        length(unique(stats::na.omit(z))) <= 4L) factor(z) else z)
+      o <- data.frame(z = if(bigIRT_is_categorical(z)) factor(z) else z)
       names(o) <- v; o
     }
     r <- screen(scoreTest(fit, cv, parameters = par, purify = purify, effects = TRUE, cores = cores,

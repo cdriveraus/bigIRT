@@ -18,8 +18,8 @@ test_that("wl is the observed curvature, and w is Fisher information", {
   for (i in 1:200) {
     eta <- rnorm(1, 0, 3); cc <- runif(1, 0, 0.45); dd <- runif(1, 0.6, 1)
     p <- cc + (dd - cc) * sig(eta)
-    r1 <- bigIRT:::bigIRT_laplace_row_terms_debug(1, eta, cc, dd)
-    r0 <- bigIRT:::bigIRT_laplace_row_terms_debug(0, eta, cc, dd)
+    r1 <- bigIRT_laplace_row_terms_debug(1, eta, cc, dd)
+    r0 <- bigIRT_laplace_row_terms_debug(0, eta, cc, dd)
     ## the Laplace curvature is minus the second derivative of the row
     ## log-likelihood, which the struct already carried
     expect_equal(r1$wl, -r1$dgrad_eta_deta, tolerance = 1e-12)
@@ -36,8 +36,8 @@ test_that("the two curvatures coincide for the 2PL and differ for the 3PL", {
   same <- diff3 <- numeric(0)
   for (i in 1:200) {
     y <- rbinom(1, 1, 0.5); eta <- rnorm(1, 0, 3)
-    t2 <- bigIRT:::bigIRT_laplace_row_terms_debug(y, eta, 0, 1)
-    t3 <- bigIRT:::bigIRT_laplace_row_terms_debug(y, eta, 0.25, 1)
+    t2 <- bigIRT_laplace_row_terms_debug(y, eta, 0, 1)
+    t3 <- bigIRT_laplace_row_terms_debug(y, eta, 0.25, 1)
     same <- c(same, abs(t2$wl - t2$w))
     diff3 <- c(diff3, abs(t3$wl - t3$w))
   }
@@ -50,13 +50,13 @@ test_that("the observed curvature derivatives match finite differences", {
   ## required, so nothing older exercises them.
   h <- 1e-5
   wl <- function(y, eta, cc, dd)
-    bigIRT:::bigIRT_laplace_row_terms_debug(y, eta, cc, dd)$wl
+    bigIRT_laplace_row_terms_debug(y, eta, cc, dd)$wl
   set.seed(4)
   e_eta <- e_c <- e_d <- 0
   for (i in 1:300) {
     y <- rbinom(1, 1, 0.5); eta <- rnorm(1, 0, 2.5)
     cc <- runif(1, 0.02, 0.4); dd <- runif(1, 0.65, 0.98)
-    rt <- bigIRT:::bigIRT_laplace_row_terms_debug(y, eta, cc, dd)
+    rt <- bigIRT_laplace_row_terms_debug(y, eta, cc, dd)
     rel <- function(a, b) abs(a - b) / max(1, abs(a))
     e_eta <- max(e_eta, rel(rt$dwl_deta,
       (wl(y, eta + h, cc, dd) - wl(y, eta - h, cc, dd)) / (2 * h)))
@@ -79,7 +79,7 @@ test_that("the curvature is invariant to an exact rewrite of the likelihood", {
   set.seed(5)
   eta <- rnorm(40, 0, 2); cc <- 0.25
   sum_over <- function(field, c_used) sum(vapply(eta, function(e)
-    bigIRT:::bigIRT_laplace_row_terms_debug(0, e, c_used, 1)[[field]], numeric(1)))
+    bigIRT_laplace_row_terms_debug(0, e, c_used, 1)[[field]], numeric(1)))
   expect_equal(sum_over("ll", cc), sum_over("ll", 0) + length(eta) * log(1 - cc),
                tolerance = 1e-10)
   expect_equal(sum_over("wl", cc), sum_over("wl", 0), tolerance = 1e-10)
@@ -139,9 +139,9 @@ test_that("partial curvature clipping stays incidental and is counted", {
   s <- simIRT(Nsubs = 400, Nitems = 60, Nscales = 2, NitemsAnswered = c(12L, 12L),
               AMean = 1, ASD = .3, BMean = 0, BSD = 1,
               logitCMean = -1.4, logitCSD = .25, logitDMean = 2.5, logitDSD = .25)
-  bigIRT:::bigIRT_laplace_clip_counts(reset = TRUE)
+  bigIRT_laplace_clip_counts(reset = TRUE)
   f <- fit_pl(s$dat, 4L)
-  cnt <- bigIRT:::bigIRT_laplace_clip_counts()
+  cnt <- bigIRT_laplace_clip_counts()
   expect_true(is.finite(cnt[["partial"]]))
   expect_lt(cnt[["partial"]], 400L)
   ## and the invariant still holds however much clipping happened.

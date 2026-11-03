@@ -36,13 +36,13 @@ opt_fit <- function(pl = 2, preds = FALSE, seed = 5, ns = 500, ni = 12, K = 1,
 
 test_that("Fisher row derivatives are the derivatives of the row probability", {
   f <- opt_fit(pl = 4, preds = TRUE)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  D <- bigIRT:::bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  D <- bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
   ps <- attr(d$layout, "par_scale")
   rowp <- function(par, theta){
-    st <- bigIRT:::bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
+    st <- bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
       corr_paramization = d$context$corr_paramization)
-    re <- bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = theta,
+    re <- bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = theta,
       rows = d$context$train_rows, context = d$context$row_context)
     g <- stats::plogis(as.numeric(re$eta_row))
     as.numeric(re$c_row) + (as.numeric(re$d_row) - as.numeric(re$c_row)) * g
@@ -81,14 +81,14 @@ test_that("Fisher row derivatives cover item-covariate coefficients, shared and 
     f <- suppressWarnings(fitIRT(s$dat, pl = 3, marginalApprox = "laplace", cores = 1,
       ebayes = FALSE, keepInternals = TRUE, AitemPreds = c("V1", "V2"),
       BitemPreds = c("V1", "V2"), CitemPreds = "V1", itemSpecificBetas = specific))
-    d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-    D <- bigIRT:::bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
+    d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+    D <- bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
     ps <- attr(d$layout, "par_scale")
     th <- d$eval$posterior$theta_mode
     rowp <- function(par){
-      st <- bigIRT:::bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
+      st <- bigIRT_laplace_unpack_direct_state(par, d$state, d$sdat, layout = d$layout,
         corr_paramization = d$context$corr_paramization)
-      re <- bigIRT:::bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = th,
+      re <- bigIRT_laplace_row_effective(state = st, sdat = d$sdat, thetaBase = th,
         rows = d$context$train_rows, context = d$context$row_context)
       g <- stats::plogis(as.numeric(re$eta_row))
       as.numeric(re$c_row) + (as.numeric(re$d_row) - as.numeric(re$c_row)) * g
@@ -110,8 +110,8 @@ test_that("Fisher information agrees with the numerical Hessian up to the log-de
   for(cfg in list(list(pl = 2, preds = TRUE, estMeans = c("A", "B", "C", "D")),
                   list(pl = 2, preds = FALSE, estMeans = c("A", "ability")))){
     f <- opt_fit(pl = cfg$pl, preds = cfg$preds, ns = 800, ni = 10, estMeans = cfg$estMeans)
-    d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-    gr <- function(p) -bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+    d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+    gr <- function(p) -bigIRT_laplace_direct_objective(par = p, state = d$state,
       sdat = d$sdat, prior_precision = f$internals$priorPrecision,
       theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE,
       context = d$context, tol = 1e-10, max_iter = 200L)$approx_grad
@@ -121,8 +121,8 @@ test_that("Fisher information agrees with the numerical Hessian up to the log-de
       H[, j] <- (gr(xp) - gr(xm)) / (2 * h)
     }
     H <- (H + t(H)) / 2
-    Fm <- as.matrix(bigIRT:::bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
-    expect_length(attr(bigIRT:::bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout),
+    Fm <- as.matrix(bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
+    expect_length(attr(bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout),
       "undescribed"), 0L)
     expect_lt(sqrt(sum((Fm - H)^2)) / sqrt(sum(H^2)), 0.1)
     ## Every coupled block, not only the whole: the ability mean and the
@@ -166,8 +166,8 @@ test_that("the Fisher optimiser reaches the mize optimum in fewer evaluations", 
     ## Scored on the same path-free number: each final point evaluated with
     ## the person modes cold-started and solved to 1e-10.
     score <- function(f){
-      d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-      bigIRT:::bigIRT_laplace_direct_objective(par = d$par, state = d$state, sdat = d$sdat,
+      d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+      bigIRT_laplace_direct_objective(par = d$par, state = d$state, sdat = d$sdat,
         prior_precision = f$internals$priorPrecision,
         theta_init = 0 * d$eval$posterior$theta_mode, keep_covariance = TRUE,
         context = d$context, tol = 1e-10, max_iter = 200L)$value
@@ -182,9 +182,9 @@ test_that("the Fisher optimiser reaches the mize optimum in fewer evaluations", 
 
 test_that("the matrix-free Fisher product equals the dense Fisher information", {
   f <- opt_fit(pl = 3, preds = TRUE, ns = 600, ni = 20, na = 8)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  P <- bigIRT:::bigIRT_laplace_fisher_parts(d$eval, d$sdat, d$context, d$layout)
-  Fd <- as.matrix(bigIRT:::bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  P <- bigIRT_laplace_fisher_parts(d$eval, d$sdat, d$context, d$layout)
+  Fd <- as.matrix(bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
   set.seed(2)
   for(k in 1:3){
     v <- rnorm(P$n)
@@ -194,10 +194,10 @@ test_that("the matrix-free Fisher product equals the dense Fisher information", 
 
 test_that("row q is one minus the share each row's own person absorbs, at two dimensions", {
   f <- opt_fit(pl = 2, K = 2, ns = 300, ni = 6, na = 4)
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  D <- bigIRT:::bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  D <- bigIRT_laplace_row_derivatives(d$eval, d$sdat, d$context, d$layout)
   ids <- as.integer(d$context$row_context$ids)
-  q <- bigIRT:::bigIRT_laplace_row_q(D$W, D$N, D$K, D$P0, ids)
+  q <- bigIRT_laplace_row_q(D$W, D$N, D$K, D$P0, ids)
   ## Direct: per person, Ipp_i = W_i'W_i + P0 and q_r = 1 - w_r' Ipp_i^-1 w_r.
   W <- as.matrix(D$W)
   for(i in c(1, 17, 150)){
@@ -218,10 +218,10 @@ test_that("the block-diagonal metric is F's item blocks, shared block and prior 
   for(cfg in list(list(pl = 3, preds = TRUE, est = c("A", "B", "C", "D")),
                   list(pl = 2, preds = FALSE, est = c("A", "ability")))){
     f <- opt_fit(pl = cfg$pl, preds = cfg$preds, ns = 600, ni = 20, na = 8, estMeans = cfg$est)
-    d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-    Fd <- as.matrix(bigIRT:::bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
+    d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+    Fd <- as.matrix(bigIRT_laplace_fisher_info(d$eval, d$sdat, d$context, d$layout))
     n <- nrow(Fd)
-    inv <- bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, -d$eval$approx_grad,
+    inv <- bigIRT_laplace_blockdiag_solver(d$eval, d$par, -d$eval$approx_grad,
       d$sdat, d$context, d$layout, gfun = function(p) stop("no finite differences expected"))
     expect_true(is.function(inv))
     ## Recover Bd from its inverse, column by column.
@@ -236,7 +236,7 @@ test_that("the block-diagonal metric is F's item blocks, shared block and prior 
     same_block[is.na(same_block)] <- FALSE
     same_block[shared, shared] <- TRUE
     ps <- attr(L, "par_scale")
-    Pr <- as.matrix(bigIRT:::bigIRT_laplace_prior_curvature(d$sdat, L, n, as.integer(d$sdat$Nsubs),
+    Pr <- as.matrix(bigIRT_laplace_prior_curvature(d$sdat, L, n, as.integer(d$sdat$Nsubs),
       as.matrix(d$eval$prior_mats$precision))) * outer(ps, ps)
     border <- Pr != 0 & !same_block
     border[shared, shared] <- FALSE
@@ -284,14 +284,14 @@ test_that("the C++ block-diagonal metric equals the R assembly", {
     ebayes = FALSE, keepInternals = TRUE, estimateAbilityCorr = TRUE,
     control = irtControl(maxIter = 5)))
   for(f in list(f1, f2)){
-    d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-    gfun <- function(p) -bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+    d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+    gfun <- function(p) -bigIRT_laplace_direct_objective(par = p, state = d$state,
       sdat = d$sdat, prior_precision = f$internals$priorPrecision,
       theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE, context = d$context,
       tol = 1e-10, max_iter = 200L)$approx_grad
     g0 <- gfun(d$par)
     solve_with <- function(impl){
-      bigIRT:::bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context,
+      bigIRT_laplace_blockdiag_solver(d$eval, d$par, g0, d$sdat, d$context,
         d$layout, gfun = gfun, impl = impl)
     }
     mc <- solve_with("cpp"); mr <- solve_with("R")
@@ -301,8 +301,8 @@ test_that("the C++ block-diagonal metric equals the R assembly", {
     rel <- max(abs(apply(V, 2, mc) - apply(V, 2, mr))) / max(abs(apply(V, 2, mr)))
     expect_lt(rel, 1e-8)
   }
-  expect_gt(length(bigIRT:::bigIRT_direct_eval_from_fit(f1)$layout$B_beta), 20L)
-  expect_gt(length(bigIRT:::bigIRT_direct_eval_from_fit(f2)$layout$corr), 0L)
+  expect_gt(length(bigIRT_direct_eval_from_fit(f1)$layout$B_beta), 20L)
+  expect_gt(length(bigIRT_direct_eval_from_fit(f2)$layout$corr), 0L)
 })
 
 test_that("the C++ dense metric equals the R assembly", {
@@ -314,10 +314,10 @@ test_that("the C++ dense metric equals the R assembly", {
     control = irtControl(maxIter = 5)))
   f1 <- opt_fit(pl = 3, preds = TRUE, ns = 400, ni = 16, na = 10, estMeans = c("A", "ability"))
   for(f in list(f1, f2)){
-    d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+    d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
     gfun <- function(p) stop("no differences expected")
     solve_with <- function(impl){
-      bigIRT:::bigIRT_laplace_fisher_solver(d$eval, d$par, -d$eval$approx_grad, d$sdat,
+      bigIRT_laplace_fisher_solver(d$eval, d$par, -d$eval$approx_grad, d$sdat,
         d$context, d$layout, gfun = gfun, impl = impl)
     }
     mc <- solve_with("cpp"); mr <- solve_with("R")
@@ -340,7 +340,7 @@ test_that("the closed-form correlation information matches its direct definition
   for(par_kind in c("normalized_chol", "cpc")){
     K <- 3L; N <- 40L; sdv <- c(1, 1.5, 0.8)
     cp <- c(0.4, -0.3, 0.2)
-    Sig <- function(p) diag(sdv) %*% bigIRT:::bigIRT_laplace_corr_from_packed(p, K,
+    Sig <- function(p) diag(sdv) %*% bigIRT_laplace_corr_from_packed(p, K,
       paramization = par_kind) %*% diag(sdv)
     S0 <- Sig(cp); P0 <- solve(S0)
     mu <- c(.2, -.1, 0)
@@ -352,7 +352,7 @@ test_that("the closed-form correlation information matches its direct definition
     ev <- list(posterior = list(precision = H, theta_mode = m), prior_mats = list(precision = P0),
       state = list(AbilityCorrPars = cp, AbilityMean = mu))
     sdat <- list(Nscales = K, Nsubs = N, AbilitySD = sdv)
-    cc <- bigIRT:::bigIRT_laplace_corr_curvature(ev, sdat, paramization = par_kind)
+    cc <- bigIRT_laplace_corr_curvature(ev, sdat, paramization = par_kind)
     h <- 1e-5
     dS <- lapply(1:3, function(j){ pp <- cp; pm <- cp; pp[j] <- pp[j] + h; pm[j] <- pm[j] - h
       (Sig(pp) - Sig(pm)) / (2 * h) })
@@ -380,8 +380,8 @@ test_that("forced to the block-diagonal metric, the optimiser still reaches the 
       control = list(metric = "blockdiag"))
     expect_identical(fb$laplaceStatus$optimizer_metric, "blockdiag")
     score <- function(f){
-      d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-      bigIRT:::bigIRT_laplace_direct_objective(par = d$par, state = d$state, sdat = d$sdat,
+      d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+      bigIRT_laplace_direct_objective(par = d$par, state = d$state, sdat = d$sdat,
         prior_precision = f$internals$priorPrecision,
         theta_init = 0 * d$eval$posterior$theta_mode, keep_covariance = TRUE,
         context = d$context, tol = 1e-10, max_iter = 200L)$value
@@ -425,11 +425,11 @@ test_that("an explicit polish under the fisher optimizer is refused, not silentl
 test_that("the L-BFGS search stops when the objective has stopped falling", {
   n <- 0L
   fg <- function(x){ n <<- n + 1L; list(f = 1 - 1e-7 * n, g = rep(.1, 5)) }
-  r <- bigIRT:::bigIRT_laplace_lbfgs(rep(1, 5), fg, minv = function(v) v, maxit = 500L, gain_tol = 1e-3)
+  r <- bigIRT_laplace_lbfgs(rep(1, 5), fg, minv = function(v) v, maxit = 500L, gain_tol = 1e-3)
   expect_identical(r$terminate$what, "noise_floor")
   expect_lt(r$iter, 20L)
   H <- diag(10^seq(0, 4, length.out = 6))
   fq <- function(x) list(f = 0.5 * sum(x * (H %*% x)), g = as.numeric(H %*% x))
-  r2 <- bigIRT:::bigIRT_laplace_lbfgs(rep(3, 6), fq, maxit = 500L, gain_tol = 1e-8)
+  r2 <- bigIRT_laplace_lbfgs(rep(3, 6), fq, maxit = 500L, gain_tol = 1e-8)
   expect_identical(r2$terminate$what, "gain")
 })

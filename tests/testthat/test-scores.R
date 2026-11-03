@@ -20,10 +20,10 @@ score_case <- function(dat, pl, args = list(), nodes = 5L){
   f <- suppressWarnings(do.call(fitIRT, c(list(dat = dat, pl = pl, cores = 1,
     dropPerfectScores = FALSE, verbose = 0,
     control = irtControl(maxIter = 3, certify = FALSE, refine = "none")), args)))
-  st <- bigIRT:::bigIRT_score_setup(f, cores = 1L)
-  rule <- bigIRT:::bigIRT_score_rule(f, st$K, nodes = nodes)
-  slots <- bigIRT:::bigIRT_score_free_slots(st$sdat)
-  run <- function(args, out = 0L) do.call(bigIRT:::bigIRT_agq_fg_cpp_impl, c(args, list(
+  st <- bigIRT_score_setup(f, cores = 1L)
+  rule <- bigIRT_score_rule(f, st$K, nodes = nodes)
+  slots <- bigIRT_score_free_slots(st$sdat)
+  run <- function(args, out = 0L) do.call(bigIRT_agq_fg_cpp_impl, c(args, list(
     theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
     rule = rule, want_person = TRUE, row_out = out, slot_out = as.integer(slots))))
   list(fit = f, st = st, rule = rule, slots = slots, run = run,
@@ -108,7 +108,7 @@ test_that("per-person scores are the derivatives of each person's marginal (1D 4
   ## The ability coefficient: through the likelihood, each row's linear
   ## predictor score times its loading and covariate value.
   R <- cs$sc$rows; rc <- cs$st$rc
-  eff <- bigIRT:::bigIRT_laplace_row_effective(cs$st$state, cs$st$sdat,
+  eff <- bigIRT_laplace_row_effective(cs$st$state, cs$st$sdat,
     thetaBase = cs$st$posterior$theta_mode, rows = rc$rows, context = rc)
   fd <- person_fd(cs, "Abilitybeta", 1L)
   an <- per_person(cs, R$eta * eff$loadings[, 1] * rc$person_pred[, 1])
@@ -207,15 +207,15 @@ test_that("re-estimating the ability side with items held returns the fit's own"
   f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = c("zz", "x"),
     estMeans = c("ability", "A"), cores = 1, verbose = 0,
     control = irtControl(refine = "agq", certify = FALSE, tol = 1e-9)))
-  st <- bigIRT:::bigIRT_score_setup(f)
-  rule <- bigIRT:::bigIRT_score_rule(f, 1L)
+  st <- bigIRT_score_setup(f)
+  rule <- bigIRT_score_rule(f, 1L)
   st0 <- st
   st$args$Abilitybeta <- st$args$Abilitybeta + c(.3, -.2)
   st$args$prior_mean <- st$args$prior_mean + .25
-  st$posterior <- do.call(bigIRT:::bigIRT_laplace_person_step_block_cpp_impl, c(st$args, list(
+  st$posterior <- do.call(bigIRT_laplace_person_step_block_cpp_impl, c(st$args, list(
     theta_init = st$posterior$theta_mode, jitter = 1e-6, max_attempts = 8L, max_iter = 100L,
     tol = 1e-10, keep_covariance = FALSE)))
-  st1 <- bigIRT:::bigIRT_score_refit_ability(st, rule)
+  st1 <- bigIRT_score_refit_ability(st, rule)
   expect_lt(max(abs(st1$args$Abilitybeta - st0$args$Abilitybeta)), 1e-4)
   expect_lt(max(abs(st1$args$prior_mean - st0$args$prior_mean)), 1e-4)
 })
@@ -298,11 +298,11 @@ test_that("held-out rows are scored against the rest, and the rest ignore them (
   st <- cs$st; sd <- st$sdat; h <- 1e-5
   held_items <- c(3L, 8L)
   hold <- as.integer(st$rc$items %in% held_items)
-  post_args <- bigIRT:::bigIRT_score_args_rows(st$args, hold == 0L)
-  post <- do.call(bigIRT:::bigIRT_laplace_person_step_block_cpp_impl, c(post_args, list(
+  post_args <- bigIRT_score_args_rows(st$args, hold == 0L)
+  post <- do.call(bigIRT_laplace_person_step_block_cpp_impl, c(post_args, list(
     theta_init = st$posterior$theta_mode, jitter = 1e-6, max_attempts = 8L, max_iter = 200L,
     tol = 1e-12, keep_covariance = FALSE)))
-  runh <- function(a, out = 2L) do.call(bigIRT:::bigIRT_agq_fg_cpp_impl, c(a, list(
+  runh <- function(a, out = 2L) do.call(bigIRT_agq_fg_cpp_impl, c(a, list(
     theta_mode = post$theta_mode, precision = post$precision, rule = cs$rule, want_person = TRUE,
     row_out = out, slot_out = as.integer(cs$slots), row_hold = hold)))
   r0 <- runh(st$args)
@@ -319,12 +319,12 @@ test_that("held-out rows are scored against the rest, and the rest ignore them (
     expect_lt(relerr(r0$row_scores[rows, cb], (y - pp) / (pp * (1 - pp)) * dp), 1e-6,
       label = sprintf("held item %d slot %s score", j, sl))
     fd_info <- -(ru[rows, cb] - rd[rows, cb]) / (2 * h)
-    expect_lt(relerr(r0$row_info[rows, bigIRT:::bigIRT_score_pack_index(cb, cb)], fd_info), 1e-6,
+    expect_lt(relerr(r0$row_info[rows, bigIRT_score_pack_index(cb, cb)], fd_info), 1e-6,
       label = sprintf("held item %d slot %s information", j, sl))
   }
   ## The rest, against a pass on the remaining rows alone.
   keep <- hold == 0L
-  r1 <- do.call(bigIRT:::bigIRT_agq_fg_cpp_impl, c(post_args, list(
+  r1 <- do.call(bigIRT_agq_fg_cpp_impl, c(post_args, list(
     theta_mode = post$theta_mode, precision = post$precision, rule = cs$rule, want_person = TRUE,
     row_out = 2L, slot_out = as.integer(cs$slots))))
   expect_equal(r0$row_scores[keep, ], r1$row_scores, tolerance = 1e-12)
@@ -356,16 +356,16 @@ test_that("ability re-estimation with a within-person predictor returns the fit'
   d[, agec := age - 10]
   f <- suppressWarnings(fitIRT(d, pl = 2, personPreds = "agec", estMeans = c("ability", "A"),
     cores = 1, verbose = 0, control = irtControl(refine = "agq", certify = FALSE, tol = 1e-9)))
-  st <- bigIRT:::bigIRT_score_setup(f)
-  expect_true(any(bigIRT:::bigIRT_laplace_person_pred_varies(st$args$person_pred, st$args$id)))
-  rule <- bigIRT:::bigIRT_score_rule(f, 1L)
+  st <- bigIRT_score_setup(f)
+  expect_true(any(bigIRT_laplace_person_pred_varies(st$args$person_pred, st$args$id)))
+  rule <- bigIRT_score_rule(f, 1L)
   st0 <- st
   st$args$Abilitybeta <- st$args$Abilitybeta + .2; st$args_post$Abilitybeta <- st$args$Abilitybeta
   st$args$prior_mean <- st$args$prior_mean - .2; st$args_post$prior_mean <- st$args$prior_mean
-  st$posterior <- do.call(bigIRT:::bigIRT_laplace_person_step_block_cpp_impl, c(st$args_post, list(
+  st$posterior <- do.call(bigIRT_laplace_person_step_block_cpp_impl, c(st$args_post, list(
     theta_init = st$posterior$theta_mode, jitter = 1e-6, max_attempts = 8L, max_iter = 100L,
     tol = 1e-10, keep_covariance = FALSE)))
-  st1 <- bigIRT:::bigIRT_score_refit_ability(st, rule, maxit = 200L, tol = 1e-9)
+  st1 <- bigIRT_score_refit_ability(st, rule, maxit = 200L, tol = 1e-9)
   expect_lt(max(abs(st1$args$Abilitybeta - st0$args$Abilitybeta)), 1e-4)
   expect_lt(max(abs(st1$args$prior_mean - st0$args$prior_mean)), 1e-4)
 })
@@ -396,11 +396,11 @@ test_that("post-hoc adjustment for a covariate the ability model lacks", {
   expect_warning(scoreTest(f0, cv, parameters = "B", adjust = "none"), "related to ability")
   ## The group difference implied by the adjusted ability regression, against
   ## a refit with the same basis in the ability model.
-  B <- bigIRT:::bigIRT_score_adjust_basis(cv$z, "person", scoreContributions(f0), 3L, "z")
-  sc <- bigIRT:::bigIRT_score_compute(f0, add_preds = B, adjust_method = "fast")
+  B <- bigIRT_score_adjust_basis(cv$z, "person", scoreContributions(f0), 3L, "z")
+  sc <- bigIRT_score_compute(f0, add_preds = B, adjust_method = "fast")
   ## The fast route (the default) and the full joint re-estimation solve the
   ## same problem here, the fit having no coefficients of its own to hold.
-  sc_full <- bigIRT:::bigIRT_score_compute(f0, add_preds = B, adjust_method = "full")
+  sc_full <- bigIRT_score_compute(f0, add_preds = B, adjust_method = "full")
   expect_identical(c(sc$adjust_method, sc_full$adjust_method), c("fast", "full"))
   expect_lt(sc$refit_iter, sc_full$refit_iter)
   expect_equal(sc$ability_beta, sc_full$ability_beta, tolerance = 1e-4)
@@ -481,11 +481,11 @@ test_that("the adjustment's SD re-estimation converges on thin data", {
   f0 <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, dropPerfectScores = FALSE,
     control = irtControl(refine = "agq", certify = FALSE)))
   sc <- scoreContributions(f0)
-  B <- bigIRT:::bigIRT_score_adjust_basis(z[as.integer(sc$person_labels)], "person", sc, 3L, "z")
-  st <- bigIRT:::bigIRT_score_setup(f0, cores = 1L, add_preds = B)
-  rule <- bigIRT:::bigIRT_score_rule(f0, st$K, NULL)
-  s0 <- bigIRT:::bigIRT_score_refit_ability(st, rule, maxit = 300L, est_sd = TRUE, accelerate = FALSE)
-  s1 <- bigIRT:::bigIRT_score_refit_ability(st, rule, est_sd = TRUE)
+  B <- bigIRT_score_adjust_basis(z[as.integer(sc$person_labels)], "person", sc, 3L, "z")
+  st <- bigIRT_score_setup(f0, cores = 1L, add_preds = B)
+  rule <- bigIRT_score_rule(f0, st$K, NULL)
+  s0 <- bigIRT_score_refit_ability(st, rule, maxit = 300L, est_sd = TRUE, accelerate = FALSE)
+  s1 <- bigIRT_score_refit_ability(st, rule, est_sd = TRUE)
   expect_true(s0$refit_converged); expect_gt(s0$refit_iter, 30L)
   expect_true(s1$refit_converged); expect_lt(s1$refit_iter, 30L)
   expect_equal(s1$ability_sd, s0$ability_sd, tolerance = 1e-5)
@@ -513,12 +513,12 @@ test_that("the adjustment's acceleration is safe far from the optimum", {
     verbose = 0, dropPerfectScores = FALSE,
     control = irtControl(refine = "agq", certify = FALSE)))
   sc <- scoreContributions(f0)
-  cvv <- bigIRT:::bigIRT_score_covariates(sc, data.frame(vt = vt), "auto")
-  B <- bigIRT:::bigIRT_score_adjust_basis(cvv$values$vt, cvv$level, sc, 3L, "vt")
-  st <- bigIRT:::bigIRT_score_setup(f0, cores = 1L, add_preds = B)
-  rule <- bigIRT:::bigIRT_score_rule(f0, st$K, NULL)
-  s0 <- bigIRT:::bigIRT_score_refit_ability(st, rule, maxit = 200L, est_sd = TRUE, accelerate = FALSE)
-  s1 <- bigIRT:::bigIRT_score_refit_ability(st, rule, maxit = 200L, est_sd = TRUE)
+  cvv <- bigIRT_score_covariates(sc, data.frame(vt = vt), "auto")
+  B <- bigIRT_score_adjust_basis(cvv$values$vt, cvv$level, sc, 3L, "vt")
+  st <- bigIRT_score_setup(f0, cores = 1L, add_preds = B)
+  rule <- bigIRT_score_rule(f0, st$K, NULL)
+  s0 <- bigIRT_score_refit_ability(st, rule, maxit = 200L, est_sd = TRUE, accelerate = FALSE)
+  s1 <- bigIRT_score_refit_ability(st, rule, maxit = 200L, est_sd = TRUE)
   expect_true(s0$refit_converged); expect_true(s1$refit_converged)
   expect_lte(s1$refit_iter, s0$refit_iter)
   expect_lt(max(s1$refit_trace[, "sd"]), 2)

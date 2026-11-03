@@ -41,6 +41,10 @@ bigIRT_laplace_row_terms_debug <- function(y, eta, c, d = 1)
 ## 200 MB of copying per evaluation, single-threaded, in front of the parallel
 ## kernel -- which is why the parallel share looked poor while .Call itself was
 ## a steady two thirds of the profile.
+## The same for a double array: as.numeric() drops the dims and so copies a
+## K x K x N precision array on every call, where the kernels take it as is.
+bigirt_dbl <- function(x) if(is.double(x)) x else as.numeric(x)
+
 bigirt_int_matrix <- function(x, nr, nc){
   if(is.integer(x) && is.matrix(x) && nrow(x) == nr && ncol(x) == nc) return(x)
   matrix(as.integer(x), nrow = nr, ncol = nc)
@@ -91,7 +95,8 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
   jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L,
-  want_row_effective = FALSE){
+  want_row_effective = FALSE,
+  person_row_order = integer(0), person_row_start = integer(0)){
   .Call(
     `_bigIRT_laplace_direct_block_fg_cpp_impl`,
     as.integer(id),
@@ -131,7 +136,10 @@ bigIRT_laplace_direct_block_fg_cpp_impl <- function(id, score, theta_init,
     as.numeric(tol),
     as.logical(keep_covariance),
     as.integer(grain_size),
-    as.logical(want_row_effective)[1]
+    as.logical(want_row_effective)[1],
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start)
   )
 }
 
@@ -401,8 +409,14 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
   rows <- as.integer(rows)
   nrows <- length(rows)
   K <- sdat$Nscales
-  ids <- sdat$id[rows]
-  items <- sdat$item[rows]
+  ## Plain vectors, not the prepared data's 1-d arrays: every native wrapper
+  ## coerces with as.integer()/as.numeric(), which is free on a plain vector
+  ## of the right mode but copies one that carries a dim. Kept as arrays,
+  ## eleven response-length vectors were copied on every evaluation, in
+  ## serial ahead of the parallel kernel -- 13 per cent of a 2-million-
+  ## response 3PL fit at 16 threads.
+  ids <- as.vector(sdat$id[rows])
+  items <- as.vector(sdat$item[rows])
   item_offsets <- (items - 1L) * K
 
   ## The person predictors at these rows, taken once (a response-length
@@ -444,11 +458,11 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
     A_ref[, si] <- ref
   }
 
-  B_ref <- sdat$freeBref[items]
+  B_ref <- as.vector(sdat$freeBref[items])
   B_ref[sdat$fixedB[items] == 1L] <- 0L
-  C_ref <- sdat$freeCref[items]
+  C_ref <- as.vector(sdat$freeCref[items])
   C_ref[sdat$fixedClogit[items] == 1L] <- 0L
-  D_ref <- sdat$freeDref[items]
+  D_ref <- as.vector(sdat$freeDref[items])
   D_ref[sdat$fixedDlogit[items] == 1L] <- 0L
 
   list(
@@ -463,15 +477,19 @@ bigIRT_laplace_row_context <- function(sdat, rows = bigIRT_laplace_training_rows
     ## Per free loading, indexed by A_ref: 1 for the identity link.
     A_signed = bigIRT_laplace_signed_A(sdat),
     B_ref = B_ref,
-    B_fixed = sdat$fixedB[items] == 1L,
-    B_fixed_value = sdat$Bdata[items],
+    B_fixed = as.vector(sdat$fixedB[items] == 1L),
+    B_fixed_value = as.numeric(sdat$Bdata[items]),
     C_ref = C_ref,
-    C_fixed = sdat$fixedClogit[items] == 1L,
-    C_fixed_value = sdat$Cdata[items],
+    C_fixed = as.vector(sdat$fixedClogit[items] == 1L),
+    C_fixed_value = as.numeric(sdat$Cdata[items]),
     D_ref = D_ref,
-    D_fixed = sdat$fixedDlogit[items] == 1L,
-    D_fixed_value = sdat$Ddata[items],
+    D_fixed = as.vector(sdat$fixedDlogit[items] == 1L),
+    D_fixed_value = as.numeric(sdat$Ddata[items]),
     person_pred = person_pred,
+    ## What the kernels are handed: the same, or with no person predictors a
+    ## one-column zero matrix (some Eigen paths mishandle zero columns).
+    ## Built here once; it was a response-length allocation per evaluation.
+    person_pred_kernel = if(ncol(person_pred) == 0L) matrix(0, nrow = nrows, ncol = 1L) else person_pred,
     ## Constant for the life of the fit; see the note on the accessor.
     person_pred_varies = person_pred_varies,
     ## The predictors that are constant within person, one row per person:
@@ -755,7 +773,8 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
   D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask,
-  jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L){
+  jitter, max_attempts, max_iter, tol, keep_covariance = FALSE, grain_size = 64L,
+  person_row_order = integer(0), person_row_start = integer(0)){
   .Call(
     `_bigIRT_laplace_person_step_block_cpp_impl`,
     as.integer(id),
@@ -794,7 +813,10 @@ bigIRT_laplace_person_step_block_cpp_impl <- function(id, score, theta_init,
     as.integer(max_iter),
     as.numeric(tol),
     as.logical(keep_covariance),
-    as.integer(grain_size)
+    as.integer(grain_size),
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start)
   )
 }
 
@@ -857,10 +879,10 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
   # Some C++ kernels have brittle handling for 0-column Eigen matrices.
   # When there are no person predictors, replace 0-column predictor inputs
   # with 1-column all-zero matrices (math unchanged).
-  person_pred <- row_context$person_pred
+  person_pred <- row_context$person_pred_kernel %||% row_context$person_pred
   ability_beta <- curState$Abilitybeta
-  if(ncol(person_pred) == 0L){
-    person_pred <- matrix(0, nrow = nrow(person_pred), ncol = 1L)
+  if(ncol(row_context$person_pred) == 0L){
+    if(ncol(person_pred) == 0L) person_pred <- matrix(0, nrow = nrow(person_pred), ncol = 1L)
     ability_beta <- matrix(0, nrow = nrow(ability_beta), ncol = 1L)
   }
 
@@ -891,7 +913,9 @@ bigIRT_laplace_direct_objective <- function(par, state, sdat, prior_precision,
     Bpars = curState$Bpars, Bbeta = curState$Bbeta, logitCpars = curState$logitCpars,
     logitCbeta = curState$logitCbeta, logitDpars = curState$logitDpars, logitDbeta = curState$logitDbeta,
     prior_mean = prior_mean, prior_precision = prior_mats$precision_array,
-    free_mask = 1L - sdat$fixedAbilityLogical)
+    free_mask = 1L - sdat$fixedAbilityLogical,
+    person_row_order = row_context$person_row_order %||% integer(0),
+    person_row_start = row_context$person_row_start %||% integer(0))
   setup_sec <- wall_time_sec() - t_setup0
   t_kernel0 <- wall_time_sec()
   ## Whether the adjoint gradient path runs decides whether the kernel should
@@ -1284,8 +1308,8 @@ bigIRT_laplace_transformed_betas <- function(state, sdat){
 bigIRT_laplace_person_row_terms_cpp_impl <- function(ids, y, eta, c_row, d_row,
   loadings, sigma, N, K){
   .Call(`_bigIRT_laplace_person_row_terms_cpp_impl`, as.integer(ids),
-    as.numeric(y), as.numeric(eta), as.numeric(c_row), as.numeric(d_row),
-    as.matrix(loadings), as.numeric(sigma), as.integer(N), as.integer(K))
+    bigirt_dbl(y), bigirt_dbl(eta), bigirt_dbl(c_row), bigirt_dbl(d_row),
+    as.matrix(loadings), bigirt_dbl(sigma), as.integer(N), as.integer(K))
 }
 
 ## Per-person score and log-determinant-slope terms.
@@ -1307,7 +1331,9 @@ bigIRT_laplace_person_row_terms <- function(sdat, posterior, row_effective,
   if(is.null(dim(lo))) lo <- matrix(lo, ncol = K)
   bigIRT_laplace_person_row_terms_cpp_impl(
     ids = row_context$ids,
-    y = sdat$score[row_context$rows],
+    ## (The context's own double copy: subsetting and converting the scores
+    ## here was a response-length copy on every evaluation.)
+    y = row_context$score %||% sdat$score[row_context$rows],
     eta = row_effective$eta_row,
     c_row = row_effective$c_row,
     d_row = row_effective$d_row,
@@ -1327,7 +1353,7 @@ bigIRT_laplace_row_gradient_pieces <- function(sdat, posterior, row_effective, r
   ids <- as.integer(row_context$ids)
   lo <- row_effective$loadings
   if(is.null(dim(lo))) lo <- matrix(lo, ncol = K)
-  y <- as.numeric(sdat$score[row_context$rows])
+  y <- row_context$score %||% as.numeric(sdat$score[row_context$rows])
 
   eta <- as.numeric(row_effective$eta_row)
   c_row <- as.numeric(row_effective$c_row)
@@ -1594,7 +1620,7 @@ bigIRT_laplace_ability_beta_rows_cpp_impl <- function(ids, y, eta, c_row, d_row,
     loadings, sigma, cg, x, vary_idx, fixed, N, K, sigma_adj = sigma){
   .Call(`_bigIRT_laplace_ability_beta_rows_cpp_impl`, as.integer(ids),
     as.numeric(y), as.numeric(eta), as.numeric(c_row), as.numeric(d_row),
-    loadings, as.numeric(sigma), as.numeric(sigma_adj), cg, x, as.integer(vary_idx), fixed,
+    loadings, bigirt_dbl(sigma), bigirt_dbl(sigma_adj), cg, x, as.integer(vary_idx), fixed,
     as.integer(N), as.integer(K))
 }
 
@@ -1635,9 +1661,12 @@ bigIRT_laplace_person_beta_fused <- function(sdat, posterior, row_effective,
     posterior$covariance, adjoint_covariance, X, vi, fixed, N, K, grain_size)
 }
 
-bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL){
+bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL, row_context = NULL){
   rows <- seq_len(sdat$Nobs)
-  row_context <- bigIRT_laplace_row_context(sdat, rows = rows)
+  ## Every row, held-out ones too; the fit's own context will do when it
+  ## already covers them all, as it does without trainingRows.
+  if(is.null(row_context) || !identical(row_context$rows, rows))
+    row_context <- bigIRT_laplace_row_context(sdat, rows = rows)
   # Final reporting intentionally materializes the response rows in R.  This
   # keeps the long-row predictor contract explicit and avoids an Rcpp return
   # boundary after a native fit.  The likelihood itself remains native.
@@ -1659,12 +1688,14 @@ bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL){
     itemPredsMean = itemPredsMean, personPredsMean = personPredsMean,
     b_row = effective$b_row, c_row = effective$c_row, d_row = effective$d_row,
     eta_row = effective$eta_row, row_loadings = effective$loadings,
-    row_ability = effective$row_ability,
-    pcorrect = cfunc(effective$eta_row) + (dfunc(effective$eta_row) - cfunc(effective$eta_row)) * 0,
-    p = numeric(length(rows))
+    row_ability = effective$row_ability
   )
-  materialized$pcorrect <- effective$c_row + (effective$d_row - effective$c_row) * stats::plogis(effective$eta_row)
-  materialized$p <- ifelse(sdat$score[rows] == 1L, materialized$pcorrect, 1 - materialized$pcorrect)
+  materialized$pcorrect <- bigIRT_icc(effective$eta_row, effective$c_row, effective$d_row)
+  ## The probability of the response given: ifelse() without its
+  ## response-length bookkeeping (scores are 0/1 here, never NA).
+  materialized$p <- 1 - materialized$pcorrect
+  right <- which(as.vector(sdat$score[rows]) == 1L)
+  materialized$p[right] <- materialized$pcorrect[right]
 
   out <- list(
     A = materialized$A,
@@ -1705,9 +1736,8 @@ bigIRT_laplace_constrained_pars <- function(state, sdat, posterior = NULL){
   out$Cbeta <- beta_alias$Cbeta
   out$Dbeta <- beta_alias$Dbeta
   if(!is.null(posterior) && !is.null(posterior$covariance)){
-    sAbilitySD <- matrix(0, nrow = sdat$Nsubs, ncol = sdat$Nscales)
-    for(i in seq_len(sdat$Nsubs)) sAbilitySD[i,] <- sqrt(pmax(diag(as.matrix(posterior$covariance[,,i])), 0))
-    out$sAbilitySD <- sAbilitySD
+    out$sAbilitySD <- matrix(bigIRT_posterior_sd_vector(posterior$covariance),
+      nrow = sdat$Nsubs, ncol = sdat$Nscales, byrow = TRUE)
   }
   out
 }

@@ -290,12 +290,11 @@ inline MatrixXd bigirt_psd_clip(const MatrixXd& W) {
     bigirt_laplace_clip_full.fetch_add(1);
     return MatrixXd::Zero(W.rows(), W.cols());
   }
-  VectorXd lam = es.eigenvalues();
   int nclipped = 0;
-  for (int i = 0; i < lam.size(); ++i) if (lam(i) < 0.0) { lam(i) = 0.0; ++nclipped; }
-  if (nclipped == lam.size()) bigirt_laplace_clip_full.fetch_add(1);
+  MatrixXd out = bigirt_psd_from_eigen(es, &nclipped);
+  if (nclipped == static_cast<int>(W.rows())) bigirt_laplace_clip_full.fetch_add(1);
   else if (nclipped > 0) bigirt_laplace_clip_partial.fetch_add(1);
-  return es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+  return out;
 }
 
 // The guard above, over the FREE abilities only. `like` is the data's
@@ -1057,20 +1056,14 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
   inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
     const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
-    if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
-    const int brow = beta_row - 1;
-    double out = 0.0;
-    for (int j = 0; j < pred.ncol(); ++j) out += pred(row_idx, j) * beta(brow, j);
-    return out;
+    return bigirt_beta_term(pred, beta, row_idx, beta_row);
   }
 
+  // `p` is pred's column count at every call.
   inline void add_beta_grad(std::vector<double>& grad_beta, const int nrow_beta, const int p,
     const BigIRTOwnedMatrix<double>& pred, const int row_idx, const int beta_row, const double value) {
-    if (beta_row <= 0 || p == 0 || nrow_beta <= 0) return;
-    const int brow = beta_row - 1;
-    for (int j = 0; j < p; ++j) {
-      grad_beta[static_cast<std::size_t>(brow + nrow_beta * j)] += value * pred(row_idx, j);
-    }
+    if (p == 0) return;
+    bigirt_beta_grad(grad_beta, nrow_beta, pred, row_idx, beta_row, value);
   }
 
   void operator()(std::size_t begin, std::size_t end) {
@@ -1198,17 +1191,7 @@ struct BigIRTLaplaceItemBlockWorker : public RcppParallel::Worker {
 
       double chol_jitter = jitter;
       bool success = false;
-      for (int attempt = 0; attempt < max_attempts; ++attempt) {
-        try_prec = Q;
-        try_prec.diagonal().array() += chol_jitter;
-        llt.compute(try_prec);
-        if (llt.info() == Eigen::Success) {
-          Q = try_prec;
-          success = true;
-          break;
-        }
-        chol_jitter *= 10.0;
-      }
+      success = bigirt_jittered_llt(Q, try_prec, llt, jitter, max_attempts, chol_jitter);
       if (!success) { failure_code = 1; return; }
 
       Sigma = llt.solve(eye);
@@ -1372,7 +1355,9 @@ static SEXP bigirt_item_block_objective(
     SEXP max_attemptsSEXP,
     SEXP grain_sizeSEXP,
     SEXP want_row_effectiveSEXP,
-    SEXP free_maskSEXP) {
+    SEXP free_maskSEXP,
+    SEXP person_row_orderSEXP,
+    SEXP person_row_startSEXP) {
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::IntegerVector score(scoreSEXP);
@@ -1416,7 +1401,8 @@ static SEXP bigirt_item_block_objective(
   bigirt_check_signed(A_signed, invspApars.size());
 
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, Nsubs)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, Nsubs, person_row_orderSEXP, person_row_startSEXP,
+    "Laplace item block");
 
   BigIRTLaplaceItemBlockWorker worker(
     obs_by_subj, score, row_ability, A_ref, A_fixed_value, A_pred, A_signed,
@@ -1539,7 +1525,9 @@ static SEXP bigirt_person_step_block(
     SEXP max_iterSEXP,
     SEXP tolSEXP,
     SEXP keep_covarianceSEXP,
-    SEXP grain_sizeSEXP) {
+    SEXP grain_sizeSEXP,
+    SEXP person_row_orderSEXP,
+    SEXP person_row_startSEXP) {
 
   Rcpp::IntegerVector id(idSEXP);
   Rcpp::IntegerVector score(scoreSEXP);
@@ -1591,7 +1579,8 @@ static SEXP bigirt_person_step_block(
   bigirt_check_signed(A_signed, invspApars.size());
 
   BigIRTObsIndex obs_by_subj;
-  if (!obs_by_subj.build(id, Nobs, Nsubs)) Rcpp::stop("id must be coded from 1 to Nsubs.");
+  bigirt_obs_index(obs_by_subj, id, Nobs, Nsubs, person_row_orderSEXP, person_row_startSEXP,
+    "Laplace person step");
 
   Rcpp::NumericMatrix theta_mode(Nsubs, K);
   Rcpp::NumericVector precision(K * K * Nsubs);
@@ -1732,11 +1721,7 @@ static SEXP bigirt_person_step_block(
 
     inline double add_beta_term(const int row_idx, const BigIRTOwnedMatrix<double>& pred,
       const BigIRTOwnedMatrix<double>& beta, const int beta_row) const {
-      if (beta_row <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
-      const int brow = beta_row - 1;
-      double out = 0.0;
-      for (int j = 0; j < pred.ncol(); ++j) out += pred(row_idx, j) * beta(brow, j);
-      return out;
+      return bigirt_beta_term(pred, beta, row_idx, beta_row);
     }
 
     void operator()(std::size_t begin, std::size_t end) {
@@ -1933,17 +1918,7 @@ static SEXP bigirt_person_step_block(
 
           double chol_jitter = jitter;
           bool success = false;
-          for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            try_prec = sub_prec;
-            try_prec.diagonal().array() += chol_jitter;
-            llt.compute(try_prec);
-            if (llt.info() == Eigen::Success) {
-              sub_prec = try_prec;
-              success = true;
-              break;
-            }
-            chol_jitter *= 10.0;
-          }
+          success = bigirt_jittered_llt(sub_prec, try_prec, llt, jitter, max_attempts, chol_jitter);
           // Rcpp::stop here would longjmp out of a worker thread, which is
           // undefined behaviour. Record it instead, as the serial kernel does.
           if (!success) { subj_status = 4; break; }
@@ -2011,17 +1986,7 @@ static SEXP bigirt_person_step_block(
 
         double chol_jitter = jitter;
         bool success = false;
-        for (int attempt = 0; attempt < max_attempts; ++attempt) {
-          try_prec = prec;
-          try_prec.diagonal().array() += chol_jitter;
-          llt_full.compute(try_prec);
-          if (llt_full.info() == Eigen::Success) {
-            prec = try_prec;
-            success = true;
-            break;
-          }
-          chol_jitter *= 10.0;
-        }
+        success = bigirt_jittered_llt(prec, try_prec, llt_full, jitter, max_attempts, chol_jitter);
         const bool observed_success = success;
         if (!success) {
           // As in the serial kernel: retry with the Fisher curvature before
@@ -2038,17 +2003,7 @@ static SEXP bigirt_person_step_block(
             }
           }
           chol_jitter = jitter;
-          for (int attempt = 0; attempt < max_attempts; ++attempt) {
-            try_prec = prec;
-            try_prec.diagonal().array() += chol_jitter;
-            llt_full.compute(try_prec);
-            if (llt_full.info() == Eigen::Success) {
-              prec = try_prec;
-              success = true;
-              break;
-            }
-            chol_jitter *= 10.0;
-          }
+          success = bigirt_jittered_llt(prec, try_prec, llt_full, jitter, max_attempts, chol_jitter);
         }
         // Rcpp::stop here would longjmp out of a worker thread, which is
         // undefined behaviour (see the comment above the sub-block guard in
@@ -2214,9 +2169,12 @@ extern "C" SEXP _bigIRT_laplace_person_step_block_cpp_impl(
     SEXP max_iterSEXP,
     SEXP tolSEXP,
     SEXP keep_covarianceSEXP,
-    SEXP grain_sizeSEXP) {
+    SEXP grain_sizeSEXP,
+    SEXP person_row_orderSEXP,
+    SEXP person_row_startSEXP) {
   BEGIN_RCPP
-  return bigirt_person_step_block(idSEXP, scoreSEXP, theta_initSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, prior_meanSEXP, prior_precisionSEXP, free_maskSEXP, jitterSEXP, max_attemptsSEXP, max_iterSEXP, tolSEXP, keep_covarianceSEXP, grain_sizeSEXP);
+  return bigirt_person_step_block(idSEXP, scoreSEXP, theta_initSEXP, person_predSEXP, fixed_abilitySEXP, fixed_ability_valueSEXP, A_refSEXP, A_fixed_valueSEXP, A_predSEXP, A_signedSEXP, B_refSEXP, B_fixed_valueSEXP, B_predSEXP, C_refSEXP, C_fixed_valueSEXP, C_predSEXP, D_refSEXP, D_fixed_valueSEXP, D_predSEXP, AbilitybetaSEXP, invspAparsSEXP, invspAbetaSEXP, BparsSEXP, BbetaSEXP, logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP, prior_meanSEXP, prior_precisionSEXP, free_maskSEXP, jitterSEXP, max_attemptsSEXP, max_iterSEXP, tolSEXP, keep_covarianceSEXP, grain_sizeSEXP,
+    person_row_orderSEXP, person_row_startSEXP);
   END_RCPP
 }
 
@@ -2258,7 +2216,9 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
     SEXP tolSEXP,
     SEXP keep_covarianceSEXP,
     SEXP grain_sizeSEXP,
-    SEXP want_row_effectiveSEXP) {
+    SEXP want_row_effectiveSEXP,
+    SEXP person_row_orderSEXP,
+    SEXP person_row_startSEXP) {
   BEGIN_RCPP
   using Clock = std::chrono::steady_clock;
   const auto t0_total = Clock::now();
@@ -2274,7 +2234,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
     logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP,
     prior_meanSEXP, prior_precisionSEXP, free_maskSEXP,
     jitterSEXP, max_attemptsSEXP, max_iterSEXP, tolSEXP,
-    keep_covarianceSEXP, grain_sizeSEXP
+    keep_covarianceSEXP, grain_sizeSEXP, person_row_orderSEXP, person_row_startSEXP
   ));
   const auto t1_person = Clock::now();
 
@@ -2287,7 +2247,9 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
   const int Nobs = id.size();
   const int K = theta_mode.ncol();
   const std::size_t grain_size = static_cast<std::size_t>(std::max(1, Rcpp::as<int>(grain_sizeSEXP)));
-  Rcpp::NumericMatrix row_ability(Nobs, K);
+  // Not zeroed first (every entry is written below): zeroing a response-length
+  // matrix is serial, on every evaluation.
+  Rcpp::NumericMatrix row_ability = Rcpp::no_init_matrix(Nobs, K);
   BigIRTLaplaceRowAbilityWorker row_worker(
     id, theta_mode, person_pred, fixed_ability, fixed_ability_value,
     Abilitybeta, row_ability, K
@@ -2305,7 +2267,7 @@ extern "C" SEXP _bigIRT_laplace_direct_block_fg_cpp_impl(
     logitCparsSEXP, logitCbetaSEXP, logitDparsSEXP, logitDbetaSEXP,
     prior_precisionSEXP, jitterSEXP, max_attemptsSEXP,
     grain_sizeSEXP,
-    want_row_effectiveSEXP, free_maskSEXP
+    want_row_effectiveSEXP, free_maskSEXP, person_row_orderSEXP, person_row_startSEXP
   ));
   const auto t3_item = Clock::now();
 

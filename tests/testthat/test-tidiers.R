@@ -67,7 +67,7 @@ test_that("asymptote errors are transformed and intervals stay in the unit inter
     ## plain-logistic C(1 - C): verified against finite differences of
     ## cfunc() at bigIRT_dc_dx()'s own definition (R/inference.R). The two
     ## formulas differ by (1-C)/(1-2C), about 12% for the fitted C here.
-    expect_equal(sort(cc$std.error), sort(ii$se[, "C"] * bigIRT:::bigIRT_dc_dx(est)),
+    expect_equal(sort(cc$std.error), sort(ii$se[, "C"] * bigIRT_dc_dx(est)),
       tolerance = 1e-8)
   }
 })
@@ -77,13 +77,13 @@ test_that("bigIRT_dc_dx/bigIRT_dd_dx match finite differences of the actual tran
   ## about any fit, so check it directly against central finite differences
   ## first -- independent of sampling noise, optimiser behaviour or which
   ## parameters happen to be free in a given model.
-  cfunc <- bigIRT:::cfunc; dfunc <- bigIRT:::dfunc
+  cfunc <- cfunc; dfunc <- dfunc
   z <- c(-3, -1.4, -0.2, 0.5, 2.1)
   h <- 1e-6
   fd_c <- (cfunc(z + h) - cfunc(z - h)) / (2 * h)
   fd_d <- (dfunc(z + h) - dfunc(z - h)) / (2 * h)
-  expect_equal(bigIRT:::bigIRT_dc_dx(cfunc(z)), fd_c, tolerance = 1e-6)
-  expect_equal(bigIRT:::bigIRT_dd_dx(dfunc(z)), fd_d, tolerance = 1e-6)
+  expect_equal(bigIRT_dc_dx(cfunc(z)), fd_c, tolerance = 1e-6)
+  expect_equal(bigIRT_dd_dx(dfunc(z)), fd_d, tolerance = 1e-6)
   ## The plain-logistic factors a bug once used are NOT close, so this is
   ## not a tolerance wide enough to pass by accident.
   expect_gt(max(abs(cfunc(z) * (1 - cfunc(z)) - fd_c)), 1e-3)
@@ -113,7 +113,7 @@ test_that("tidyIRT's C and D errors agree with itemInformation on a 4PL, both fr
     expect_true(all(est > 0.05 & est < 0.95), label = b)
     tb <- ti4[ti4$term == b, ]
     tb <- tb[order(match(tb$item, ip4$Item)), ]
-    factor_fn <- if(b == "C") bigIRT:::bigIRT_dc_dx else bigIRT:::bigIRT_dd_dx
+    factor_fn <- if(b == "C") bigIRT_dc_dx else bigIRT_dd_dx
     expect_equal(tb$std.error, ii4$se[, b] * factor_fn(est), tolerance = 1e-8, label = b)
     plain <- ii4$se[, b] * est * (1 - est)
     expect_gt(max(abs(tb$std.error - plain)) / mean(tb$std.error), 0.05, label = b)

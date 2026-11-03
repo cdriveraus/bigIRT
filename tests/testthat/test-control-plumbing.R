@@ -77,7 +77,7 @@ test_that("the run-off and certificate settings reach the screen and the certifi
   f <- quiet_fit(s$dat, pl = 2, control = irtControl(runawaySlope = 7, runawayProbeItems = 3L))
   expect_identical(f$prepared$runawaySlope, 7)
   expect_identical(f$prepared$runawayProbeItems, 3L)
-  expect_identical(bigIRT:::bigIRT_runaway_slope(f$prepared), 7)
+  expect_identical(bigIRT_runaway_slope(f$prepared), 7)
   ## Every loading's transform has a slope below 1, so a saturation floor of
   ## 1 names them all; the default floor names none.
   d <- quiet_fit(s$dat, pl = 2)

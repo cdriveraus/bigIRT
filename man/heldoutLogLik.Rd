@@ -2,7 +2,7 @@
 % Please edit documentation in R/modify.R
 \name{heldoutLogLik}
 \alias{heldoutLogLik}
-\title{Held-out marginal log-likelihood}
+\title{Held-out marginal log-likelihood, per held-out person}
 \usage{
 heldoutLogLik(fit, cores = 1L, nodes = NULL)
 }
@@ -13,7 +13,8 @@ heldoutLogLik(fit, cores = 1L, nodes = NULL)
 \item{cores, nodes}{As for \code{\link[=scoreContributions]{scoreContributions()}}.}
 }
 \value{
-A list: \code{loglik}, \code{persons}, \code{responses}; \code{NULL} when no person
+A list: \code{loglik}, \code{persons}, \code{responses}, and \code{by_person} (each
+held-out person's log-likelihood, named by id); \code{NULL} when no person
 was held out entirely.
 }
 \description{
@@ -25,3 +26,10 @@ around their posterior mode, and includes the ability prior's normalising
 constant, so models with different numbers of dimensions or ability
 variances compare correctly.
 }
+\seealso{
+Other held-out evaluation:
+\code{\link[=heldoutGain]{heldoutGain()}},
+\code{\link[=heldoutMetrics]{heldoutMetrics()}},
+\code{\link[=looIRT]{looIRT()}}
+}
+\concept{held-out evaluation}

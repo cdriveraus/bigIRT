@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <memory>
 #include <vector>
+#include "bigirt_obsindex.h"
 
 inline double bigirt_inv_logit(const double x) {
   if (x >= 0.0) { const double z = std::exp(-x); return 1.0 / (1.0 + z); }
@@ -69,6 +70,8 @@ struct BigIRTView {
   }
   inline std::size_t count() const { return len; }
   inline int size() const { return static_cast<int>(len); }
+  inline int nrow() const { return nr; }
+  inline int ncol() const { return nc; }
 };
 
 template <typename T>
@@ -102,6 +105,77 @@ inline BigIRTView<int> bigirt_view_i(SEXP x) {
     o.p = o.own->data();
   }
   return o;
+}
+
+// A response's covariate term for one parameter block, pred(row, ) .
+// beta(brow - 1, ), where brow is the block's coefficient row (0: none, a
+// fixed parameter or no covariates); and its gradient, v * pred(row, ) added
+// to coefficient row brow of g (column major, as R stores the matrix). Every
+// kernel carried its own copy of both. Templated over the two view types.
+template <typename P, typename B>
+inline double bigirt_beta_term(const P& pred, const B& beta, const int row, const int brow) {
+  if (brow <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;
+  double out = 0.0;
+  for (int j = 0; j < pred.ncol(); ++j) out += pred(row, j) * beta(brow - 1, j);
+  return out;
+}
+template <typename P>
+inline void bigirt_beta_grad(std::vector<double>& g, const int nrow_beta, const P& pred,
+                             const int row, const int brow, const double v) {
+  if (brow <= 0 || pred.ncol() == 0 || nrow_beta <= 0) return;
+  for (int j = 0; j < pred.ncol(); ++j)
+    g[static_cast<std::size_t>(brow - 1 + nrow_beta * j)] += v * pred(row, j);
+}
+
+// Cholesky of M + j I, for j = jitter, 10 jitter, ..., at most max_attempts
+// tries: how every kernel factors a person's precision. On success M becomes
+// the matrix factored and `used` the jitter that worked; on failure `used` is
+// the next jitter that would have been tried. `scratch` holds the trial
+// matrix, so a caller that keeps one allocates nothing here.
+inline bool bigirt_jittered_llt(Eigen::MatrixXd& M, Eigen::MatrixXd& scratch,
+                                Eigen::LLT<Eigen::MatrixXd>& llt, const double jitter,
+                                const int max_attempts, double& used) {
+  double j = jitter;
+  for (int attempt = 0; attempt < max_attempts; ++attempt) {
+    scratch = M;
+    scratch.diagonal().array() += j;
+    llt.compute(scratch);
+    if (llt.info() == Eigen::Success) { M = scratch; used = j; return true; }
+    j *= 10.0;
+  }
+  used = j;
+  return false;
+}
+
+// The nearest positive semidefinite matrix to a symmetric one, from its
+// eigendecomposition: negative eigenvalues set to zero. `nclipped`, if given,
+// gets how many were. The Laplace, MAP and second-order kernels each decide
+// for themselves whether to clip; what a clip is, is this.
+inline Eigen::MatrixXd bigirt_psd_from_eigen(const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>& es,
+                                             int* nclipped = nullptr) {
+  Eigen::VectorXd lam = es.eigenvalues();
+  int n = 0;
+  for (int i = 0; i < lam.size(); ++i) if (lam(i) < 0.0) { lam(i) = 0.0; ++n; }
+  if (nclipped) *nclipped = n;
+  return es.eigenvectors() * lam.asDiagonal() * es.eigenvectors().transpose();
+}
+
+// The person index a kernel loops over: borrowed from the row context when
+// the caller passes it (person_row_order, person_row_start; see
+// bigirt_obsindex.h), built here otherwise -- for callers that subset the
+// rows, such as the score contributions, and for direct calls.
+template <typename IdVec>
+inline void bigirt_obs_index(BigIRTObsIndex& ix, const IdVec& id, const int Nobs, const int N,
+                             SEXP orderSEXP, SEXP startSEXP, const char* who) {
+  if (!Rf_isNull(orderSEXP) && Rf_xlength(orderSEXP) > 0) {
+    if (TYPEOF(orderSEXP) != INTSXP || Rf_isNull(startSEXP) || TYPEOF(startSEXP) != INTSXP)
+      Rcpp::stop("%s: the person index must be two integer vectors.", who);
+    if (!ix.borrow(id, Nobs, N, INTEGER(orderSEXP), static_cast<std::size_t>(Rf_xlength(orderSEXP)),
+                   INTEGER(startSEXP), static_cast<std::size_t>(Rf_xlength(startSEXP))))
+      Rcpp::stop("%s: the person index passed does not match these responses.", who);
+    return;
+  }
+  if (!ix.build(id, Nobs, N)) Rcpp::stop("%s: id must be coded from 1 to Nsubs.", who);
 }
 
 #endif

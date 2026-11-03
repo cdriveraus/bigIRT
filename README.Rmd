@@ -444,15 +444,15 @@ bigIRT.
 
 | | |
 |---|---|
-| `fitIRT()` | Fit a model |
+| `fitIRT()`, `irtControl()`, `irtPriors()` | Fit a model; its tuning and its priors |
 | `simIRT()` | Simulate data in the expected format |
 | `summary()`, `plot()`, `logLik()`, `vcov()`, `nobs()` | Standard methods on a fit |
 | `checkConvergence()`, `plotLaplaceDiagnostics()` | Convergence |
 | `itemInformation()`, `testInformation()` | Information and standard errors |
 | `reliability()`, `itemFit()`, `empiricalICC()` | Measurement diagnostics |
-| `heldoutMetrics()`, `heldoutLogLik()`, `IRTic()`, `looIRT()` | Validation and model comparison |
+| `heldoutMetrics()` (responses), `heldoutLogLik()`, `heldoutGain()` (persons), `IRTic()`, `looIRT()` | Validation and model comparison |
 | `scoreContributions()`, `scoreTest()` | Score tests of DIF and ability covariates, without refitting |
-| `modificationTests()`, `improveModel()` | Screen and build a model: covariates, DIF, asymptotes, dimensions |
+| `modificationTests()`, `improveModel()`, `specArgs()` | Screen and build a model: covariates, DIF, asymptotes, dimensions; refit a specification |
 | `wleIRT()` | Weighted-likelihood person scores |
 | `normaliseIRT()`, `normaliseMIRT()` | Put parameter sets on a common metric |
 | `tidyIRT()`, `glanceIRT()`, `augmentIRT()`, `reportIRT()` | Reporting |

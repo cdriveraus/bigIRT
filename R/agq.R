@@ -196,10 +196,11 @@ bigIRT_agq_fg_cpp_impl <- function(id, score, theta_mode, precision,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
   prior_mean, prior_precision, free_mask, rule, want_person = FALSE, grain_size = 64L,
   block_items = integer(0), row_out = 0L, slot_out = integer(0), row_hold = integer(0),
-  vc_group = integer(0), vc_n = 0L, mv_v = matrix(0, 0, 0), shape_out = 0L){
+  vc_group = integer(0), vc_n = 0L, mv_v = matrix(0, 0, 0), shape_out = 0L,
+  person_row_order = integer(0), person_row_start = integer(0)){
   nr <- length(id); K <- ncol(theta_mode)
   .Call(`_bigIRT_agq_fg_cpp_impl`,
-    as.integer(id), as.integer(score), as.matrix(theta_mode), as.numeric(precision),
+    as.integer(id), as.integer(score), as.matrix(theta_mode), bigirt_dbl(precision),
     as.matrix(person_pred),
     bigirt_int_matrix(fixed_ability, nr, K), as.matrix(fixed_ability_value),
     bigirt_int_matrix(A_ref, nr, K), as.matrix(A_fixed_value),
@@ -212,7 +213,7 @@ bigIRT_agq_fg_cpp_impl <- function(id, score, theta_mode, precision,
     as.matrix(Abilitybeta), as.numeric(invspApars), as.matrix(invspAbeta),
     as.numeric(Bpars), as.matrix(Bbeta), as.numeric(logitCpars), as.matrix(logitCbeta),
     as.numeric(logitDpars), as.matrix(logitDbeta),
-    as.matrix(prior_mean), as.numeric(prior_precision),
+    as.matrix(prior_mean), bigirt_dbl(prior_precision),
     bigirt_int_matrix(free_mask, nrow(theta_mode), K),
     lapply(rule$Z, function(z) matrix(as.numeric(z), nrow = nrow(z))),
     lapply(rule$log_weights, as.numeric),
@@ -236,7 +237,10 @@ bigIRT_agq_fg_cpp_impl <- function(id, score, theta_mode, precision,
     as.matrix(mv_v),
     ## Item-shape scores (R/modify.R): 1 asks, per row, for E[g t^p | y],
     ## p = 1, 2, 3, t the row's ability along its item's loadings.
-    as.integer(shape_out)[1])
+    as.integer(shape_out)[1],
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start))
 }
 
 ## Second-order Laplace (src/laplace2_backend.cpp): the leading correction to
@@ -249,7 +253,8 @@ bigIRT_laplace2_fg_cpp_impl <- function(id, score, theta_mode,
   A_ref, A_fixed_value, A_pred, A_signed, B_ref, B_fixed_value, B_pred,
   C_ref, C_fixed_value, C_pred, D_ref, D_fixed_value, D_pred,
   Abilitybeta, invspApars, invspAbeta, Bpars, Bbeta, logitCpars, logitCbeta, logitDpars, logitDbeta,
-  prior_mean, prior_precision, free_mask, grain_size = 64L, floor = 0){
+  prior_mean, prior_precision, free_mask, grain_size = 64L, floor = 0,
+  person_row_order = integer(0), person_row_start = integer(0)){
   nr <- length(id); K <- ncol(theta_mode)
   .Call(`_bigIRT_laplace2_fg_cpp_impl`,
     as.integer(id), as.integer(score), as.matrix(theta_mode), as.matrix(person_pred),
@@ -262,9 +267,12 @@ bigIRT_laplace2_fg_cpp_impl <- function(id, score, theta_mode,
     as.matrix(Abilitybeta), as.numeric(invspApars), as.matrix(invspAbeta),
     as.numeric(Bpars), as.matrix(Bbeta), as.numeric(logitCpars), as.matrix(logitCbeta),
     as.numeric(logitDpars), as.matrix(logitDbeta),
-    as.matrix(prior_mean), as.numeric(prior_precision),
+    as.matrix(prior_mean), bigirt_dbl(prior_precision),
     bigirt_int_matrix(free_mask, nrow(theta_mode), K),
-    as.numeric(floor), as.integer(grain_size))
+    as.numeric(floor), as.integer(grain_size),
+    ## The row context's person index (bigirt_obsindex.h), or empty to have
+    ## the kernel build it.
+    as.integer(person_row_order), as.integer(person_row_start))
 }
 
 ## The correction's gradient in the packed correlation parameters, from its

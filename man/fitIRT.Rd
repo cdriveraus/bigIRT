@@ -32,7 +32,7 @@ fitIRT(
   normalise = FALSE,
   dropPerfectScores = FALSE,
   trainingRows = NULL,
-  cores = 6,
+  cores = NULL,
   verbose = 0L,
   keepInternals = FALSE,
   startFrom = NULL,
@@ -49,7 +49,8 @@ fitIRT(
 
 \item{item}{Character. The name of the column in \code{dat} representing the item. Default is 'Item'.}
 
-\item{scale}{Character. The name of the column in \code{dat} representing the scale of each item. Default is 'Scale'.}
+\item{scale}{Character. The name of the column in \code{dat} representing the scale of each item. Default is 'Scale'.
+Optional: without such a column the data are one-dimensional.}
 
 \item{pl}{Integer. The number of parameters for the logistic model (1PL, 2PL, 3PL, or 4PL). Default is 1.}
 
@@ -80,7 +81,9 @@ its guaranteed positive definiteness is what makes the mode solve robust.
 Where the data's own contribution to the curvature is not positive
 semidefinite, it is clipped to the nearest matrix that is, rather than
 swapped for Fisher: swapping is discontinuous in the item parameters and
-a line search cannot cope with it. A consequence worth knowing is that
+a line search cannot cope with it. The gradient carries the clip's own
+derivative, so it stays the derivative of the value where the clip binds
+for some dimensions and not others. A consequence worth knowing is that
 the reported person posterior SD can never exceed the ability prior SD.
 
 \code{"map"}: the joint posterior mode over item parameters and abilities.
@@ -119,7 +122,7 @@ Default \code{NULL}, nothing fixed.}
 \item{itemDat}{Data frame of item parameters to hold fixed: an item column
 (named as \code{item}) and any of \code{A}, \code{B}, \code{C}, \code{D}, on the scale fitIRT
 reports (\code{B} an intercept). Only the columns given are fixed, and an \code{NA}
-leaves that value free. Default is NA, nothing fixed.}
+leaves that value free. Default \code{NULL}, nothing fixed.}
 
 \item{loadings}{Optional numeric matrix (\verb{Nitems x Nscales}) defining
 item-by-scale discrimination structure. Each cell can be:
@@ -275,7 +278,10 @@ whether person covariates say anything about somebody the model has never
 seen -- excluding only some of a person's responses cannot, because their
 own ability parameter is still estimated from the rest.}
 
-\item{cores}{Integer. Threads for the person-level kernels. Default is 6.}
+\item{cores}{Integer. Threads for the native kernels. Default \code{NULL}:
+six, or the number of CPUs this process may use if that is fewer. A
+number is never taken above that count (on Linux the affinity mask, as
+\code{nproc} reports, so a CPU reservation is respected).}
 
 \item{verbose}{Integer. 0 is silent; 1 reports the start and end of the
 fit and each empirical-Bayes round; 2 adds a line per objective

@@ -11,7 +11,7 @@
 test_that("the gap is the predicted improvement, exactly, for a quadratic", {
   H <- diag(c(4, 25))
   g <- c(2, 5)
-  out <- bigIRT:::bigIRT_optim_gap(-H, g)
+  out <- bigIRT_optim_gap(-H, g)
   expect_true(out$ok)
   expect_equal(out$gap, 0.5 * (2^2 / 4 + 5^2 / 25))
   expect_equal(out$lambda, sqrt(2 * out$gap))
@@ -27,8 +27,8 @@ test_that("the gap is invariant to rescaling a parameter, and the gradient is no
   A <- diag(c(1, 1000))
   Hs <- solve(A) %*% H %*% solve(A)
   gs <- as.numeric(solve(A) %*% g)
-  bare <- bigIRT:::bigIRT_optim_gap(-H, g)
-  scaled <- bigIRT:::bigIRT_optim_gap(-Hs, gs)
+  bare <- bigIRT_optim_gap(-H, g)
+  scaled <- bigIRT_optim_gap(-Hs, gs)
   expect_equal(scaled$gap, bare$gap)
   expect_equal(scaled$lambda, bare$lambda)
   expect_false(isTRUE(all.equal(max(abs(gs)), max(abs(g)))))
@@ -37,7 +37,7 @@ test_that("the gap is invariant to rescaling a parameter, and the gradient is no
 test_that("a flat direction is excluded from the gap and its gradient kept", {
   H <- diag(c(4, 0))
   g <- c(2, 7)
-  out <- bigIRT:::bigIRT_optim_gap(-H, g)
+  out <- bigIRT_optim_gap(-H, g)
   expect_equal(out$ntrusted, 1L)
   expect_equal(out$nflat, 1L)
   expect_equal(out$gap, 0.5 * 2^2 / 4)
@@ -48,29 +48,29 @@ test_that("a flat direction is excluded from the gap and its gradient kept", {
 })
 
 test_that("negative curvature is counted and reported as not a maximum", {
-  out <- bigIRT:::bigIRT_optim_gap(-diag(c(4, -9)), c(1, 1))
+  out <- bigIRT_optim_gap(-diag(c(4, -9)), c(1, 1))
   expect_equal(out$nnegative, 1L)
-  verdict <- bigIRT:::bigIRT_certify_verdict(out, probe = list(gain = 0), tolerance = 0.01)
+  verdict <- bigIRT_certify_verdict(out, probe = list(gain = 0), tolerance = 0.01)
   expect_equal(verdict$status, "notmaximum")
   expect_false(verdict$certified)
   expect_match(verdict$reason, "negative curvature")
 })
 
 test_that("a small gap with a live flat direction is not certified", {
-  out <- bigIRT:::bigIRT_optim_gap(-diag(c(4, 0)), c(1e-8, 7))
+  out <- bigIRT_optim_gap(-diag(c(4, 0)), c(1e-8, 7))
   expect_lt(out$gap, 1e-10)
-  verdict <- bigIRT:::bigIRT_certify_verdict(out, probe = list(gain = 1.4), tolerance = 0.01)
+  verdict <- bigIRT_certify_verdict(out, probe = list(gain = 1.4), tolerance = 0.01)
   expect_equal(verdict$status, "notstationary")
   expect_match(verdict$reason, "no curvature")
   ## The same point with nothing to be had along that direction is certified:
   ## a flat direction is not by itself a failure.
-  expect_equal(bigIRT:::bigIRT_certify_verdict(out, probe = list(gain = 0),
+  expect_equal(bigIRT_certify_verdict(out, probe = list(gain = 0),
     tolerance = 0.01)$status, "certified")
 })
 
 test_that("a gap above tolerance says how far, in nats", {
-  out <- bigIRT:::bigIRT_optim_gap(-diag(c(4, 25)), c(2, 5))
-  verdict <- bigIRT:::bigIRT_certify_verdict(out, probe = list(gain = 0), tolerance = 0.01)
+  out <- bigIRT_optim_gap(-diag(c(4, 25)), c(2, 5))
+  verdict <- bigIRT_certify_verdict(out, probe = list(gain = 0), tolerance = 0.01)
   expect_equal(verdict$status, "suboptimal")
   expect_match(verdict$reason, "nats above this estimate")
   expect_false(verdict$certified)
@@ -78,21 +78,21 @@ test_that("a gap above tolerance says how far, in nats", {
 
 test_that("the probe reports the best actual gain, and zero when there is none", {
   rising <- function(x) 3 * x[2L]
-  found <- bigIRT:::bigIRT_optim_gap_probe(rising, at = c(0, 0), direction = c(0, 1), value = 0)
+  found <- bigIRT_optim_gap_probe(rising, at = c(0, 0), direction = c(0, 1), value = 0)
   expect_equal(found$gain, 12)
   expect_equal(found$length, 4)
   falling <- function(x) -3 * x[2L]
-  expect_equal(bigIRT:::bigIRT_optim_gap_probe(falling, c(0, 0), c(0, 1), 0)$gain, 0)
-  expect_equal(bigIRT:::bigIRT_optim_gap_probe(rising, c(0, 0), c(0, 0), 0)$gain, 0)
+  expect_equal(bigIRT_optim_gap_probe(falling, c(0, 0), c(0, 1), 0)$gain, 0)
+  expect_equal(bigIRT_optim_gap_probe(rising, c(0, 0), c(0, 0), 0)$gain, 0)
   broken <- function(x) stop("no")
-  expect_equal(bigIRT:::bigIRT_optim_gap_probe(broken, c(0, 0), c(0, 1), 0)$gain, 0)
+  expect_equal(bigIRT_optim_gap_probe(broken, c(0, 0), c(0, 1), 0)$gain, 0)
 })
 
 test_that("a hessian that cannot be used says so rather than certifying", {
-  expect_false(bigIRT:::bigIRT_optim_gap(NULL, 1)$ok)
-  expect_false(bigIRT:::bigIRT_optim_gap(matrix(NA_real_, 2, 2), c(1, 1))$ok)
-  expect_false(bigIRT:::bigIRT_optim_gap(-diag(2), c(1, 1, 1))$ok)
-  verdict <- bigIRT:::bigIRT_certify_verdict(bigIRT:::bigIRT_optim_gap(NULL, 1))
+  expect_false(bigIRT_optim_gap(NULL, 1)$ok)
+  expect_false(bigIRT_optim_gap(matrix(NA_real_, 2, 2), c(1, 1))$ok)
+  expect_false(bigIRT_optim_gap(-diag(2), c(1, 1, 1))$ok)
+  verdict <- bigIRT_certify_verdict(bigIRT_optim_gap(NULL, 1))
   expect_equal(verdict$status, "unknown")
   expect_false(verdict$certified)
 })
@@ -103,7 +103,7 @@ test_that("the optimiser's rule and the certificate estimate the same thing", {
   H <- matrix(c(4, 1, 1, 25), 2, 2)
   g <- c(2, 5)
   expect_equal(0.5 * as.numeric(t(g) %*% solve(H) %*% g),
-    bigIRT:::bigIRT_optim_gap(-H, g)$gap)
+    bigIRT_optim_gap(-H, g)$gap)
 })
 
 test_that("only the exact quantity is invariant, which is why only it certifies", {
@@ -115,21 +115,21 @@ test_that("only the exact quantity is invariant, which is why only it certifies"
   A <- diag(c(1, 1000))
   gs <- as.numeric(solve(A) %*% g)
   stale <- 0.5 * as.numeric(t(gs) %*% solve(H) %*% gs)
-  expect_false(isTRUE(all.equal(stale, bigIRT:::bigIRT_optim_gap(-H, g)$gap)))
+  expect_false(isTRUE(all.equal(stale, bigIRT_optim_gap(-H, g)$gap)))
 })
 
 test_that("lambda is a displacement in standard errors", {
   information <- matrix(4, 1, 1)          # se = 1/2
   g <- 0.1 * 4 * 0.5                      # a gradient 0.1 se from the optimum
-  out <- bigIRT:::bigIRT_optim_gap(-information, g)
+  out <- bigIRT_optim_gap(-information, g)
   expect_equal(out$lambda, 0.1)
   expect_equal(out$gap, 0.005)
 })
 
 test_that("stopping is not certifying: the optimiser's verdict is not consulted", {
-  expect_false("converged" %in% names(formals(bigIRT:::bigIRT_certify_verdict)))
-  short <- bigIRT:::bigIRT_optim_gap(-diag(c(4, 25)), c(2, 5))
-  expect_equal(bigIRT:::bigIRT_certify_verdict(short, probe = list(gain = 0),
+  expect_false("converged" %in% names(formals(bigIRT_certify_verdict)))
+  short <- bigIRT_optim_gap(-diag(c(4, 25)), c(2, 5))
+  expect_equal(bigIRT_certify_verdict(short, probe = list(gain = 0),
     tolerance = 1e-6)$status, "suboptimal")
 })
 
@@ -140,16 +140,16 @@ test_that("an eigenvalue inside the differencing noise is flat, not a saddle", {
   ## negative. Without the band that is a saddle and the fit is condemned;
   ## with it the direction is flat and is probed instead.
   H <- -diag(c(100, -2e-5))
-  bare <- bigIRT:::bigIRT_optim_gap(H, c(1, 0.01))
+  bare <- bigIRT_optim_gap(H, c(1, 0.01))
   expect_equal(bare$nnegative, 1L)
-  banded <- bigIRT:::bigIRT_optim_gap(H, c(1, 0.01), noise = 1e-4)
+  banded <- bigIRT_optim_gap(H, c(1, 0.01), noise = 1e-4)
   expect_equal(banded$nnegative, 0L)
   expect_equal(banded$nflat, 1L)
   expect_equal(banded$residual, c(0, 0.01))
   ## And a curvature well outside the band is still counted.
-  expect_equal(bigIRT:::bigIRT_optim_gap(-diag(c(100, -1)), c(1, 1), noise = 1e-4)$nnegative, 1L)
+  expect_equal(bigIRT_optim_gap(-diag(c(100, -1)), c(1, 1), noise = 1e-4)$nnegative, 1L)
   ## noise = 0 is ctsem's split exactly.
-  expect_identical(bigIRT:::bigIRT_optim_gap(H, c(1, 0.01), noise = 0), bare)
+  expect_identical(bigIRT_optim_gap(H, c(1, 0.01), noise = 0), bare)
 })
 
 test_that("with no coupling between items the block form is the dense gap", {
@@ -165,8 +165,8 @@ test_that("with no coupling between items the block form is the dense gap", {
   for(b in blocks){ B <- matrix(rnorm(P * m, 0, 0.3), P); I[b, shared] <- B; I[shared, b] <- t(B) }
   g <- rnorm(n)
   H <- -I
-  dense <- bigIRT:::bigIRT_optim_gap(H, g)
-  blk <- bigIRT:::bigIRT_optim_gap_blocks(lapply(blocks, function(b) H[b, b]),
+  dense <- bigIRT_optim_gap(H, g)
+  blk <- bigIRT_optim_gap_blocks(lapply(blocks, function(b) H[b, b]),
     lapply(blocks, function(b) H[b, shared, drop = FALSE]), H[shared, shared],
     blocks, shared, g)
   expect_true(blk$ok)
@@ -176,10 +176,10 @@ test_that("with no coupling between items the block form is the dense gap", {
   ## Inertia by Sylvester: a negative item block, or a shared block made
   ## indefinite by its coupling, is counted either way.
   H2 <- H; H2[blocks[[2]], blocks[[2]]] <- -H2[blocks[[2]], blocks[[2]]]
-  blk2 <- bigIRT:::bigIRT_optim_gap_blocks(lapply(blocks, function(b) H2[b, b]),
+  blk2 <- bigIRT_optim_gap_blocks(lapply(blocks, function(b) H2[b, b]),
     lapply(blocks, function(b) H2[b, shared, drop = FALSE]), H2[shared, shared],
     blocks, shared, g)
-  expect_equal(blk2$nnegative, bigIRT:::bigIRT_optim_gap(H2, g)$nnegative)
+  expect_equal(blk2$nnegative, bigIRT_optim_gap(H2, g)$nnegative)
 })
 
 test_that("transform slopes are one in the live range and vanish in the tails", {
@@ -189,13 +189,13 @@ test_that("transform slopes are one in the live range and vanish in the tails", 
   sl <- function(x) 2 * stats::plogis(x)             # softplus, relative
   expect_equal(sl(0), 1)
   expect_lt(sl(-8), 1e-3)
-  cc <- bigIRT:::cfunc(c(0, -9)); expect_equal(8 * cc[1] * (1 - 2 * cc[1]), 1)
+  cc <- cfunc(c(0, -9)); expect_equal(8 * cc[1] * (1 - 2 * cc[1]), 1)
   expect_lt(8 * cc[2] * (1 - 2 * cc[2]), 1e-3)
   ## The correlation slope as the certificate measures it, through the
   ## package's own constructor, for both parameterisations.
   num <- function(p, param, h = 1e-6){
-    up <- bigIRT:::bigIRT_laplace_corr_from_packed(p + h, 2L, paramization = param)
-    dn <- bigIRT:::bigIRT_laplace_corr_from_packed(p - h, 2L, paramization = param)
+    up <- bigIRT_laplace_corr_from_packed(p + h, 2L, paramization = param)
+    dn <- bigIRT_laplace_corr_from_packed(p - h, 2L, paramization = param)
     max(abs(up - dn)) / (2 * h)
   }
   expect_equal(num(0, "cpc"), 1, tolerance = 1e-8)
@@ -206,32 +206,32 @@ test_that("transform slopes are one in the live range and vanish in the tails", 
 
 test_that("suboptimal outranks saturated, and a gaining pull-back outranks both", {
   gap <- list(ok = TRUE, gap = 5, nnegative = 0L)
-  expect_equal(bigIRT:::bigIRT_certify_verdict(gap, tolerance = 1e-3,
+  expect_equal(bigIRT_certify_verdict(gap, tolerance = 1e-3,
     saturated = "corr[1]", overshoot = list(gain = 0, moved = character(0)))$status, "suboptimal")
   gap$gap <- 1e-6
-  expect_equal(bigIRT:::bigIRT_certify_verdict(gap, tolerance = 1e-3,
+  expect_equal(bigIRT_certify_verdict(gap, tolerance = 1e-3,
     saturated = "corr[1]", overshoot = list(gain = 0, moved = character(0)))$status, "saturated")
-  expect_equal(bigIRT:::bigIRT_certify_verdict(gap, tolerance = 1e-3,
+  expect_equal(bigIRT_certify_verdict(gap, tolerance = 1e-3,
     saturated = "corr[1]", overshoot = list(gain = 3, moved = "corr[1]"))$status, "notmaximum")
-  expect_match(bigIRT:::bigIRT_certify_verdict(gap, tolerance = 1e-3,
+  expect_match(bigIRT_certify_verdict(gap, tolerance = 1e-3,
     saturated = "corr[1]", overshoot = list(gain = 3, moved = "corr[1]"))$reason, "corr\\[1\\]")
   ## What `converged` becomes.
   conv <- vapply(c("certified", "saturated", "suboptimal", "notstationary",
-    "notmaximum", "skipped", "unknown"), bigIRT:::bigIRT_certificate_converged, logical(1))
+    "notmaximum", "skipped", "unknown"), bigIRT_certificate_converged, logical(1))
   expect_equal(unname(conv), c(TRUE, TRUE, FALSE, FALSE, FALSE, NA, NA))
 })
 
 test_that("the pull-back finds a gain towards the live range, and none at a boundary", {
-  layout <- bigIRT:::bigIRT_laplace_layout_with_size(list(B = 1:2, corr = 3L))
+  layout <- bigIRT_laplace_layout_with_size(list(B = 1:2, corr = 3L))
   par <- c(0.1, -0.2, 20)
   ## An objective that prefers the correlation's raw value near 0.7.
   f <- function(p) -(tanh(p[3]) - 0.6)^2 * 100
-  pb <- bigIRT:::bigIRT_certify_pullback(f, par, 3L, layout, f(par))
+  pb <- bigIRT_certify_pullback(f, par, 3L, layout, f(par))
   expect_gt(pb$gain, 1)
   expect_equal(pb$moved, "corr[1]")
   ## One that prefers the bound: pulling back only loses.
   g <- function(p) tanh(p[3]) * 100
-  expect_equal(bigIRT:::bigIRT_certify_pullback(g, par, 3L, layout, g(par))$gain, 0)
+  expect_equal(bigIRT_certify_pullback(g, par, 3L, layout, g(par))$gain, 0)
 })
 
 skip_on_cran()
@@ -250,10 +250,10 @@ direct_fit <- function(sim, pl, ecorr = FALSE, priors = TRUE, modify = identity,
     keepInternals = TRUE, estimateAbilityCorr = ecorr,
     control = irtControl(maxIter = 2, certify = FALSE)))
   sdat <- f$internals$sdat
-  st <- modify(bigIRT:::bigIRT_laplace_initial_state(sdat, eps = 1e-6,
+  st <- modify(bigIRT_laplace_initial_state(sdat, eps = 1e-6,
     corr_paramization = "cpc"))
-  pp <- bigIRT:::bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
-  bigIRT:::bigIRT_laplace_optimize_direct(state = st, sdat = sdat, prior_precision = pp,
+  pp <- bigIRT_laplace_prior_mats(sdat, jitter = 1e-6)$precision_array
+  bigIRT_laplace_optimize_direct(state = st, sdat = sdat, prior_precision = pp,
     niter = 200L, tol = tol, jitter = 1e-6, person_tol = 1e-6, keep_covariance = TRUE,
     cores = 1L, estimateAbilityCorr = ecorr, corr_paramization = "cpc",
     certify = certify, corr_max = corr_max)
@@ -325,10 +325,10 @@ fit3 <- local({
 })
 
 test_that("the certificate's slopes find a flat transform and pass a live one", {
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(fit3$fit)
+  d <- bigIRT_direct_eval_from_fit(fit3$fit)
   lay <- d$layout; st <- d$state
   st$logitCpars[2] <- -12; st$invspApars[3] <- -9
-  sl <- bigIRT:::bigIRT_transform_slopes(st, d$sdat, lay, d$context)
+  sl <- bigIRT_transform_slopes(st, d$sdat, lay, d$context)
   expect_lt(sl[lay$C[2]], 1e-3)
   expect_lt(sl[lay$A[3]], 1e-3)
   expect_gt(min(sl[setdiff(c(lay$A, lay$C), c(lay$C[2], lay$A[3]))]), 1e-2)
@@ -350,8 +350,8 @@ test_that("a converged refined fit is certified on the curvature of its own obje
   ## The gap recomputed independently: every person mode re-solved and the
   ## nodes re-centred at each perturbed point (the certificate holds them),
   ## which agrees to the quadrature error.
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
-  gf <- function(p) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  gf <- function(p) bigIRT_laplace_direct_objective(par = p, state = d$state,
     sdat = d$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE,
     context = d$context, tol = 1e-10, max_iter = 500L)$approx_grad
@@ -432,7 +432,7 @@ test_that("a fit stopped early is not certified, and says how far it is", {
 
 test_that("a certificate over budget is skipped, says so, and leaves the optimiser's verdict", {
   expect_message(f <- fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-    ebayes = FALSE, dropPerfectScores = FALSE, control = irtControl(certify = 1e-6)),
+    ebayes = FALSE, dropPerfectScores = FALSE, control = irtControl(certify = "exact", certifyBudget = 1e-6)),
     "not certified: the exact curvature would need")
   ce <- f$laplaceStatus$certificate
   expect_equal(ce$status, "skipped")
@@ -445,7 +445,10 @@ test_that("a certificate over budget is skipped, says so, and leaves the optimis
     dropPerfectScores = FALSE, control = irtControl(certify = FALSE))
   expect_null(off$laplaceStatus$certificate)
   expect_error(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
-    control = irtControl(certify = "yes")), "laplaceCertify must be")
+    control = irtControl(certify = "yes")), "certify) must be")
+  ## A number was the exact route's budget; it is its own setting now.
+  expect_error(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
+    control = irtControl(certify = 30)), "certifyBudget")
 })
 
 test_that("by default a fit is certified by the fast route, and its errors come from it", {
@@ -483,9 +486,9 @@ louis_vs_fd <- function(sim, pl, ecorr = FALSE, items, args = list()){
   f <- suppressWarnings(do.call(fitIRT, c(list(dat, pl = pl, marginalApprox = "laplace",
     cores = 1L, keepInternals = TRUE, dropPerfectScores = FALSE, ebayes = FALSE,
     estimateAbilityCorr = ecorr, control = irtControl(refine = "agq")), args)))
-  d <- bigIRT:::bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
+  d <- bigIRT_direct_eval_from_fit(f, keep_covariance = TRUE)
   ctx <- d$context; ctx$agq_centre <- d$eval$posterior
-  ev <- function(p, cx) bigIRT:::bigIRT_laplace_direct_objective(par = p, state = d$state,
+  ev <- function(p, cx) bigIRT_laplace_direct_objective(par = p, state = d$state,
     sdat = d$sdat, prior_precision = f$internals$priorPrecision,
     theta_init = d$eval$posterior$theta_mode, keep_covariance = TRUE, context = cx,
     tol = 1e-10, max_iter = 500L)
@@ -501,7 +504,7 @@ louis_vs_fd <- function(sim, pl, ecorr = FALSE, items, args = list()){
   worst <- 0; slots_seen <- character(0)
   for(j in items){
     r <- match(j, rc$items)
-    bc <- bigIRT:::bigIRT_item_beta_coords(d$sdat, lay, j)
+    bc <- bigIRT_item_beta_coords(d$sdat, lay, j)
     sc <- c(B = lay$B[rc$B_ref[r]],
       setNames(vapply(seq_len(K), function(k) if(rc$A_ref[r, k] > 0) lay$A[rc$A_ref[r, k]]
         else NA_integer_, 1L), paste0("A", seq_len(K))),
@@ -622,7 +625,7 @@ test_that("a fast-route rejection on negative curvature is re-tested by the exac
     expect_identical(fd$laplaceStatus$certificate$status, "diverged")
     expect_false(fd$laplaceStatus$converged)
     dv <- fd$laplaceStatus$diverged
-    expect_true(all(abs(dv$value[dv$parameter == "A"]) > bigIRT:::bigIRT_runaway_slope(fd$prepared)))
+    expect_true(all(abs(dv$value[dv$parameter == "A"]) > bigIRT_runaway_slope(fd$prepared)))
   }
   ## The run-off screen off, so each verdict is the curvature's own.
   off <- function(...) irtControl(runawaySlope = Inf, ...)

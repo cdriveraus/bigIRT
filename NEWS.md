@@ -288,9 +288,92 @@ No compatibility shims; each fails loudly on old calls.
 * The warning about pervasive partial clipping of the Laplace curvature is
   gone: it existed because the gradient was approximate there, and it no
   longer is (see Fixes). `laplaceStatus$clipped_partial` still counts it.
+* `irtControl(certify)` is `TRUE`, `FALSE`, `"fast"` or `"exact"`. The exact
+  route's time budget, formerly a number given as `certify` itself, is
+  `irtControl(certifyBudget = )`; a number for `certify` stops and says so.
+* `gradTol` and `tolScale` are documented as what they are: reporting
+  thresholds that label a fit converged when the certificate gives no
+  verdict. The optimiser has never read them.
+* `cores` defaults to six or the number of CPUs the process may use,
+  whichever is fewer, and is never more than that: the affinity mask on
+  Linux (as `nproc` counts, so a CPU reservation is respected), every CPU
+  elsewhere. `fitIRT()` and `scoreContributions()` put the session's
+  RcppParallel thread count back when they return; it was left at the fit's.
+* The `scale` column is optional: without one the data are
+  one-dimensional.
+* `scoreTest(form = "auto")` treats a numeric covariate with at most four
+  distinct values as a factor, as model building always has. For a binary
+  covariate the test is unchanged; its effect contrasts were not.
+* `specArgs(data, spec, base)` gives the `fitIRT()` arguments for a
+  model-building specification and `heldoutGain(a, b)` the held-out gain of
+  one fit over another, the two internals the analysis scripts reached for
+  with `:::` (43 calls). `specArgs()` documents that `base` must come from
+  the same run, since it carries `commonEffects`.
+* `personCovarianceMatrices()`, `personCovarianceMatrices_R()` and
+  `rowLoadingsToSparse()` are no longer exported. Nothing in the package used
+  them, and they use Fisher weights, not the observed curvature the fits use.
+* broom's `tidy()`, `glance()` and `augment()` methods are registered
+  lazily, in NAMESPACE, instead of by an `.onLoad` hook that loaded broom
+  with bigIRT whenever it was installed. Depends on R >= 3.6.0.
+* `heldoutLogLik()` (held-out persons), `heldoutMetrics()` (held-out
+  responses), `heldoutGain()` and `looIRT()` say their unit in their titles
+  and are documented as one family. `heldoutLogLik()` documents the
+  per-person values it has always returned.
 
 ## Performance and internals (November 2026)
 
+* Large fits scale better with threads. Three kinds of serial work grew
+  with the data and ran ahead of every parallel kernel call:
+  - every kernel rebuilt its person-to-rows index on each call, two serial
+    passes over every response (15.6 ms at four million responses, twice per
+    evaluation, a third of an evaluation at 16 threads). The row context has
+    always held the same index; the kernels borrow it, checked in O(persons);
+  - the row context kept the prepared data's 1-d arrays, so the wrappers'
+    `as.integer()` and `as.numeric()` copied eleven response-length vectors
+    per evaluation (13 per cent of a 2-million-response 3PL at 16 threads);
+  - once per fit, the posterior SDs were a `solve()` per person in R, the
+    certificate built every response's effective parameters to take a
+    per-parameter maximum, the output step computed a response-length value
+    it multiplied by zero, and data preparation ran `duplicated()` six times
+    on the same columns and converted integer ids to character to recode
+    them;
+  - with several dimensions and an estimated correlation, on every
+    evaluation the K x K x N prior precision array was filled by an R loop
+    over persons and two wrappers copied the covariance arrays, and on every
+    metric build the correlation's curvature looped over persons in R with
+    `solve()`: 8.7 s of a 30 s three-dimensional fit at 16 threads. Fits
+    with an estimated correlation move by rounding (2e-10 on the parameters,
+    1e-11 on the log-likelihood), with the same evaluations and verdict;
+    every other reference fit is identical to the last bit.
+  On cd-dev1 (dedicated cores; medians of two interleaved runs), against the
+  package before this round (817f278), with the same evaluations and
+  log-likelihoods:
+
+  | fit | 1 thread | 8 threads | 16 threads |
+  |---|---|---|---|
+  | 1-D 2PL, 4M responses | 40.3 to 35.1 s | 12.9 to 7.9 s | 11.1 to 5.9 s (1.89x) |
+  | 1-D 3PL, 2M, quadrature | 160 to 153 s | 33.0 to 24.9 s | 23.7 to 15.1 s (1.56x) |
+  | 3-D 2PL, 1.8M, correlation, quadrature | 233 to 224 s | 46.8 to 36.3 s | 33.7 to 23.3 s (1.45x) |
+
+  From one thread to sixteen they now run 6.0, 10.1 and 9.6 times as fast
+  (3.6, 6.8 and 6.9 before). One evaluation's kernel runs 12 times as fast at
+  sixteen threads on the 2PL, where a plain compute loop on the same machine
+  gets 13.9; what is left serial is once per fit (the row context and the
+  output tables, about 0.7 s each at four million responses).
+* One covariate basis (`R/basis.R`) replaces three builders, and one rule
+  decides what is categorical where five copies did. The score tests'
+  builder made indicators with `model.matrix()`, which drops a row with a
+  missing value, so the basis came back shorter than the covariate.
+* `bigIRT_icc()` is the item curve at six sites, and `bigIRT_score_agq()` the
+  quadrature pass the score and model-building code wrote out eight times. In C++, the covariate term
+  and its gradient, the jittered Cholesky loop and the PSD rebuild are each
+  written once (`src/bigirt_common.h`), with the arithmetic the copies had:
+  every reference fit is identical to the last bit.
+* `src/Makevars` drops `CXX_STD = CXX17` (every source compiles at C++14),
+  `EIGEN_NO_DEBUG` (R's `-DNDEBUG` already does it) and
+  `RCPP_PARALLEL_USE_TBB` (RcppParallel's default). Two block offsets and
+  some quadrature counters were `long`, 32 bits on Windows; they are
+  `std::ptrdiff_t`.
 * Timed on a machine with dedicated cores (three interleaved repeats,
   medians; the worst repeat-to-repeat spread was 8 per cent), the package as
   it was before the November review (08131e6) against now. One-dimensional

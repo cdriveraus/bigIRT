@@ -11,10 +11,10 @@ test_that("fit input validation rejects malformed fast-path inputs", {
 test_that("fit validation accepts data frames and data tables consistently", {
   dat <- data.frame(id = c(2, 1, 2, 1), Item = c("a", "a", "b", "b"),
     Scale = 1, score = c(0, 1, 1, 0))
-  expect_silent(bigIRT:::bigIRT_validate_fit_inputs(
+  expect_silent(bigIRT_validate_fit_inputs(
     dat, "score", "id", "Item", "Scale", 2,
     list(cores = 1), c(1L, 2L, 3L, 4L)))
-  expect_silent(bigIRT:::bigIRT_validate_fit_inputs(
+  expect_silent(bigIRT_validate_fit_inputs(
     data.table::as.data.table(dat), "score", "id", "Item", "Scale", 2,
     list(cores = 1), c(1L, 2L, 3L, 4L)))
 })

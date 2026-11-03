@@ -180,7 +180,7 @@ bigIRT_score_setup <- function(fit, cores = 1L, jitter = 1e-6, person_tol = 1e-1
   theta_init <- fit$personPosterior$mode
   if(is.null(theta_init) || !identical(dim(as.matrix(theta_init)), c(N, K)))
     theta_init <- matrix(0, N, K)
-  RcppParallel::setThreadOptions(numThreads = max(1L, as.integer(cores)))
+  bigIRT_local_threads(cores)
   grain <- bigIRT_laplace_subject_grain(N, cores)
   A_signed <- rc$A_signed %||% bigIRT_laplace_signed_A(sdat)
   args <- list(id = rc$ids, score = sdat$score[rc$rows],
@@ -243,6 +243,16 @@ bigIRT_score_args_rows <- function(args, keep){
   }
   args
 }
+
+## One quadrature pass at the setup's person modes (bigIRT_score_setup): the
+## kernel's data arguments, the modes and precisions it centres on, the rule,
+## and whatever the caller asks for in `...`. `post = TRUE` takes the rows the
+## posteriors come from (all but the held-out ones). Eight callers wrote this
+## call out in full.
+bigIRT_score_agq <- function(st, rule, ..., post = FALSE)
+  do.call(bigIRT_agq_fg_cpp_impl, c(if(post) st$args_post else st$args, list(
+    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
+    rule = rule, ...)))
 
 ## The quadrature rule for scoring: the fit's own rule when it was refined by
 ## quadrature, the default rule otherwise, or `nodes` per dimension. One node
@@ -432,18 +442,15 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
   ## an EM step for the SDs, the posterior modes at the new values.
   pass <- function(st){
     if(!varies){
-      aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args_post, list(
-        theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
-        rule = rule, want_person = TRUE)))
+      aq <- bigIRT_score_agq(st, rule, want_person = TRUE, post = TRUE)
       if(nc > 0L){
         pt <- bigIRT_score_person_terms(aq, st)
         U <- bigIRT_score_kron_s(X, pt$score, seq_len(K))
         H <- bigIRT_score_kron(X, X, pt$info, seq_len(K), seq_len(K))
       }
     } else {
-      aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args_post, list(
-        theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
-        rule = rule, row_out = 1L, slot_out = integer(0), want_person = isTRUE(est_sd))))
+      aq <- bigIRT_score_agq(st, rule, row_out = 1L, slot_out = integer(0),
+        want_person = isTRUE(est_sd), post = TRUE)
       seta <- aq$row_scores[, 1]
       Ui <- matrix(0, N, K * nc)
       idp <- st$args_post$id
@@ -594,9 +601,7 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 
   trace <- vector("list", maxit); conv <- FALSE
   for(it in seq_len(maxit)){
-    aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args_post, list(
-      theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
-      rule = rule, want_person = TRUE)))
+    aq <- bigIRT_score_agq(st, rule, want_person = TRUE, post = TRUE)
     sv <- var_cur
     dev <- as.numeric(aq$eap) - st$args$prior_mean[, 1]
     pv <- as.numeric(aq$post_cov)
@@ -753,10 +758,8 @@ bigIRT_score_compute <- function(fit, nodes = NULL, information = TRUE, cores = 
     if(length(add_preds)) method_used <- if(is.null(stf)) "full" else "fast"
   }
   rc <- st$rc
-  aq <- do.call(bigIRT_agq_fg_cpp_impl, c(st$args, list(
-    theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
-    rule = rule, want_person = TRUE, row_out = if(isTRUE(information)) 2L else 1L,
-    slot_out = as.integer(slots), row_hold = if(any(st$hold == 1L)) st$hold else integer(0))))
+  aq <- bigIRT_score_agq(st, rule, want_person = TRUE, row_out = if(isTRUE(information)) 2L else 1L,
+    slot_out = as.integer(slots), row_hold = if(any(st$hold == 1L)) st$hold else integer(0))
   person_labels <- rownames(fit$pars$Ability) %||% as.character(seq_len(N))
   id_name <- names(fit$personPars)[1] %||% "id"
   item_name <- names(fit$itemPars)[1] %||% "Item"

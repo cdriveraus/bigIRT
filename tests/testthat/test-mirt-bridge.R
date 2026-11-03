@@ -50,7 +50,7 @@ test_that("mirt's diagnostics run through the coerced object", {
 
 test_that("a wide matrix that cannot fit is refused rather than attempted", {
   f <- mk_fit(ni = 15L, ns = 700L)
-  expect_error(bigIRT:::bigIRT_wide_responses(f, max_cells = 100),
+  expect_error(bigIRT_wide_responses(f, max_cells = 100),
     "bigIRT exists to avoid")
 })
 
@@ -63,7 +63,7 @@ test_that("logLik is a likelihood, not the optimiser objective", {
   ## Checked here against dense Gauss-Hermite quadrature at the same
   ## parameters; what remains is the Laplace approximation itself.
   f <- mk_fit(ni = 20L, ns = 900L)
-  W <- bigIRT:::bigIRT_wide_responses(f)
+  W <- bigIRT_wide_responses(f)
   ip <- as.data.frame(f$itemPars)
   A <- as.numeric(ip$A); B <- as.numeric(ip$B)
   nodes <- seq(-6, 6, length.out = 201L)

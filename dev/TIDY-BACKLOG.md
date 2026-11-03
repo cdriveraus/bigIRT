@@ -140,9 +140,66 @@ Every item gives bit-identical results on the seven golden fits.
   the regularised precision, is not new, and is below every tolerance
   that matters; noted, not changed.
 
-Still open after round five: the rest of C (three basis builders, item
-curves written out about six times), E (API surface) and G (tests,
-build), as listed below.
+### Sixth round (branch `scaling`, 2026-11-03, "do the open items and
+### improve parallel scaling")
+
+Scaling, on large fits only (the user: "don't chase it on small models"):
+- The kernels rebuilt the person index on every call, serially (15.6 ms at
+  four million responses, twice per evaluation); they borrow the row
+  context's. The row context held 1-d arrays, which the wrappers copied
+  every evaluation; it holds plain vectors. Once-per-fit serial work that
+  grew with the data went: per-person solve() for the SDs, per-response
+  transform slopes in the certificate, a dead response-length cfunc in the
+  output, six repeated duplicated() calls and a character recode in
+  preparation. With an estimated correlation (K > 1), three per-evaluation R
+  loops or copies over persons went too (prior array, row-term wrappers,
+  the correlation curvature). Profiles and timings in NEWS.
+- What is left is the kernels themselves, 9 to 10 times faster at 16
+  threads on a VM whose plain compute loops get 13.9 and whose read
+  bandwidth saturates near 60 GB/s at 12 threads; and, once per fit, the
+  row context build and the output step's response-length tables (each
+  about 0.7 s at four million responses).
+
+C: R/basis.R (one basis, one categorical rule; the score tests' basis
+dropped rows with a missing value), bigIRT_icc(), and in C++ the covariate
+term and gradient, jittered Cholesky and PSD rebuild, shared. The smaller
+R helpers listed under C were mostly done in earlier rounds (with_seed is
+bigIRT_local_seed, P0_at is down to two copies); the AGQ do.call sites
+remain, each with arguments of its own.
+
+E: certify split from certifyBudget; gradTol/tolScale documented as
+labels; cores default from the affinity mask and the thread setting
+restored; the scale column optional; specArgs() and heldoutGain()
+exported and the 43 model-building ::: calls migrated; three Fisher-weight
+helpers unexported; broom by delayed registration (R >= 3.6.0); held-out
+functions labelled by unit. Declined, with reasons:
+- Renaming exports to one naming scheme: it breaks every analysis script
+  for no change in what the functions do.
+- IRTic(): not a duplicate of AIC()/BIC(); it adds effective degrees of
+  freedom and BIC on responses.
+- checkMirtBridge() into as.mirt(check = TRUE): it also checks a mirt fit
+  the user supplies, so folding it in removes nothing.
+- "Absent" is NULL at the interface; the body still converts to NA for its
+  is.na() tests, which is internal.
+
+G: tests drop ::: (428 uses; the runner now sees the namespace as R CMD
+check does), the in-file library() and cores globals, and use
+bigIRT_laplace_context() where five built a context by hand (the gradient
+test that mismatches paramisations on purpose, and the EB fixture, keep
+theirs); test-loo.R (which never called looIRT) went into
+test-trainingRows.R, the two mirt-loadings files into one,
+test_fixedItemPars.R and the two test-laplace-direct-* files renamed; the
+two gated tests comparing Laplace with unlinked joint MAP deleted. Build
+flags trimmed (C++14 verified), long counters made ptrdiff_t. All branches
+but main and every stale worktree removed (user's instruction); unmerged
+tips were agq-finish-metric f660cce, aigarbage 9858332,
+person-pred-split 9a760ae, slip 083dd20. dev/*.html untracked; stale
+workspace files in bigIRT/archive/.
+
+Still open: a user-facing vignette (the README is the getting-started
+guide for now), condensing NEWS at release, and the C++ items under C not
+taken here (the response kernel partly rewritten per backend, the Newton
+solve in lap and map, the prior passed as K x K x N).
 
 Still open after round two (as below unless struck, and above):
 - The `*_beta_row` arrays are passed to every kernel and never read. They
