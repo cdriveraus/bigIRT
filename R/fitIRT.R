@@ -349,7 +349,10 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   \code{irtControl(maxIter)} and \code{irtControl(tol)}), and \code{laplaceItemIter}
 #'   and \code{ebayesFromFixed} had no effect; these are ignored with a
 #'   warning. Any other argument is an error.
-#' @param cores Integer. Threads for the person-level kernels. Default is 6.
+#' @param cores Integer. Threads for the native kernels. Default \code{NULL}:
+#'   six, or the number of CPUs this process may use if that is fewer. A
+#'   number is never taken above that count (on Linux the affinity mask, as
+#'   \code{nproc} reports, so a CPU reservation is respected).
 #' @param verbose Integer. 0 is silent; 1 reports the start and end of the
 #'   fit and each empirical-Bayes round; 2 adds a line per objective
 #'   evaluation and the optimiser's timing summary. Default is 0.

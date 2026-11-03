@@ -278,7 +278,10 @@ whether person covariates say anything about somebody the model has never
 seen -- excluding only some of a person's responses cannot, because their
 own ability parameter is still estimated from the rest.}
 
-\item{cores}{Integer. Threads for the person-level kernels. Default is 6.}
+\item{cores}{Integer. Threads for the native kernels. Default \code{NULL}:
+six, or the number of CPUs this process may use if that is fewer. A
+number is never taken above that count (on Linux the affinity mask, as
+\code{nproc} reports, so a CPU reservation is respected).}
 
 \item{verbose}{Integer. 0 is silent; 1 reports the start and end of the
 fit and each empirical-Bayes round; 2 adds a line per objective

@@ -29,6 +29,9 @@ eval_with <- function(x, rc){
 
 test_that("a borrowed person index gives exactly the built one's evaluation", {
   x <- index_fixture()
+  ## One thread: with several, the reduction's order (and so the last bit of
+  ## the gradient) varies from call to call whatever the index.
+  bigIRT_local_threads(1L)
   rc <- x$built$context$row_context
   expect_gt(length(rc$person_row_order), 0L)
   borrowed <- eval_with(x, rc)

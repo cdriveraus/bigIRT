@@ -35,7 +35,7 @@ bigIRT_local_threads <- function(cores, envir = parent.frame()){
     else RcppParallel::setThreadOptions(numThreads = as.integer(old))
   }
   do.call(base::on.exit, list(as.call(list(restore)), TRUE, FALSE), envir = envir)
-  RcppParallel::setThreadOptions(numThreads = max(1L, as.integer(cores)))
+  RcppParallel::setThreadOptions(numThreads = bigIRT_cores(cores))
   invisible(NULL)
 }
 
