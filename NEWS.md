@@ -336,13 +336,36 @@ No compatibility shims; each fails loudly on old calls.
     per-parameter maximum, the output step computed a response-length value
     it multiplied by zero, and data preparation ran `duplicated()` six times
     on the same columns and converted integer ids to character to recode
-    them.
-  TIMING_PLACEHOLDER
+    them;
+  - with several dimensions and an estimated correlation, on every
+    evaluation the K x K x N prior precision array was filled by an R loop
+    over persons and two wrappers copied the covariance arrays, and on every
+    metric build the correlation's curvature looped over persons in R with
+    `solve()`: 8.7 s of a 30 s three-dimensional fit at 16 threads. Fits
+    with an estimated correlation move by rounding (2e-10 on the parameters,
+    1e-11 on the log-likelihood), with the same evaluations and verdict;
+    every other reference fit is identical to the last bit.
+  On cd-dev1 (dedicated cores; medians of two interleaved runs), against the
+  package before this round (817f278), with the same evaluations and
+  log-likelihoods:
+
+  | fit | 1 thread | 8 threads | 16 threads |
+  |---|---|---|---|
+  | 1-D 2PL, 4M responses | 40.3 to 35.1 s | 12.9 to 7.9 s | 11.1 to 5.9 s (1.89x) |
+  | 1-D 3PL, 2M, quadrature | 160 to 153 s | 33.0 to 24.9 s | 23.7 to 15.1 s (1.56x) |
+  | 3-D 2PL, 1.8M, correlation, quadrature | 233 to 224 s | 46.8 to 36.3 s | 33.7 to 23.3 s (1.45x) |
+
+  From one thread to sixteen they now run 6.0, 10.1 and 9.6 times as fast
+  (3.6, 6.8 and 6.9 before). One evaluation's kernel runs 12 times as fast at
+  sixteen threads on the 2PL, where a plain compute loop on the same machine
+  gets 13.9; what is left serial is once per fit (the row context and the
+  output tables, about 0.7 s each at four million responses).
 * One covariate basis (`R/basis.R`) replaces three builders, and one rule
   decides what is categorical where five copies did. The score tests'
   builder made indicators with `model.matrix()`, which drops a row with a
   missing value, so the basis came back shorter than the covariate.
-* `bigIRT_icc()` is the item curve at six sites. In C++, the covariate term
+* `bigIRT_icc()` is the item curve at six sites, and `bigIRT_score_agq()` the
+  quadrature pass the score and model-building code wrote out eight times. In C++, the covariate term
   and its gradient, the jittered Cholesky loop and the PSD rebuild are each
   written once (`src/bigirt_common.h`), with the arithmetic the copies had:
   every reference fit is identical to the last bit.

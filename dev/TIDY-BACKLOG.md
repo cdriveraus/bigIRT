@@ -151,7 +151,9 @@ Scaling, on large fits only (the user: "don't chase it on small models"):
   grew with the data went: per-person solve() for the SDs, per-response
   transform slopes in the certificate, a dead response-length cfunc in the
   output, six repeated duplicated() calls and a character recode in
-  preparation. Profiles and timings in NEWS.
+  preparation. With an estimated correlation (K > 1), three per-evaluation R
+  loops or copies over persons went too (prior array, row-term wrappers,
+  the correlation curvature). Profiles and timings in NEWS.
 - What is left is the kernels themselves, 9 to 10 times faster at 16
   threads on a VM whose plain compute loops get 13.9 and whose read
   bandwidth saturates near 60 GB/s at 12 threads; and, once per fit, the
