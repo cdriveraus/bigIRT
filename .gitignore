@@ -13,3 +13,4 @@ tests/testthat/Rplots.pdf
 
 # Rendered output of dev/ documents: rebuild from the source, do not track
 dev/*.html
+tests/testthat/_problems/
