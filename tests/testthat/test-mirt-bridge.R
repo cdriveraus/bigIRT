@@ -26,7 +26,7 @@ test_that("coerced response curves match bigIRT's own, for every model type", {
   for(cfg in list(list(pl = 2L, K = 1L), list(pl = 3L, K = 1L),
                   list(pl = 4L, K = 1L), list(pl = 2L, K = 2L))){
     f <- mk_fit(cfg$pl, cfg$K)
-    ck <- checkMirtBridge(f)
+    ck <- checkAsMirt(f)
     ## An earlier boundary nudge of 1e-4 on the guessing and upper asymptote
     ## moved every 2PL and 3PL trace line by exactly that, and read as a
     ## parameterisation error. The bound has to sit well below it.

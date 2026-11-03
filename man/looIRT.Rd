@@ -30,11 +30,11 @@ persons greatly outnumber the responses per item. Pareto k is the check that
 matters, and held-out cross-validation is the better tool when it is large.
 }
 \seealso{
-\code{\link[=heldoutMetrics]{heldoutMetrics()}}
+\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}
 
 Other held-out evaluation:
 \code{\link[=heldoutGain]{heldoutGain()}},
-\code{\link[=heldoutLogLik]{heldoutLogLik()}},
-\code{\link[=heldoutMetrics]{heldoutMetrics()}}
+\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}},
+\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}
 }
 \concept{held-out evaluation}

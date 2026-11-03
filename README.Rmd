@@ -138,13 +138,13 @@ local({
 `fit$pars$pcorrect` and `fit$pars$p` are mapped back to the row order of the
 data you passed in, so they index with the same row numbers you used for
 `trainingRows`. Scoring the held-out rows by hand reproduces what
-`heldoutMetrics()` reports, which is the check that the mapping is right:
+`heldoutResponseMetrics()` reports, which is the check that the mapping is right:
 
 ```{r rowmap}
 heldout <- setdiff(seq_len(nrow(dat)), train)
 brier <- mean((dat$score[heldout] - fit$pars$pcorrect[heldout])^2)
 
-c(by_hand = brier, heldoutMetrics = heldoutMetrics(fit)$brier)
+c(by_hand = brier, heldoutResponseMetrics = heldoutResponseMetrics(fit)$brier)
 ```
 
 Other row-level output (`b_row`, `eta_row`, `row_ability`, `fit$prepared`) stays in
@@ -244,18 +244,18 @@ plot(fit, type = "convergence")
 ## Validation
 
 `trainingRows` selects the rows used for estimation; everything else is scored
-as holdout by `heldoutMetrics()`.
+as holdout by `heldoutResponseMetrics()`.
 
 ```{r heldout}
-unlist(heldoutMetrics(fit))
+unlist(heldoutResponseMetrics(fit))
 ```
 
-`IRTic()` gives AIC and BIC with the person parameters correctly not counted,
+`informationCriteria()` gives AIC and BIC with the person parameters correctly not counted,
 and `looIRT()` runs PSIS-LOO over draws from the person posteriors (refit with
 `control = irtControl(keepCovariance = TRUE)` first).
 
 ```{r ic}
-IRTic(fit)
+informationCriteria(fit)
 ```
 
 **Whole people can be held out**, not just responses: a person with no training
@@ -354,8 +354,8 @@ fit_nocov <- fitIRT(d, pl = 2, cores = 2, marginalApprox = "laplace",
   dropPerfectScores = FALSE, normalise = FALSE, verbose = 0)
 
 rbind(
-  `with covariates` = unlist(heldoutMetrics(fit_ho))[c("log_loss", "auc")],
-  `without`         = unlist(heldoutMetrics(fit_nocov))[c("log_loss", "auc")])
+  `with covariates` = unlist(heldoutResponseMetrics(fit_ho))[c("log_loss", "auc")],
+  `without`         = unlist(heldoutResponseMetrics(fit_nocov))[c("log_loss", "auc")])
 ```
 
 ## Multiple dimensions
@@ -428,7 +428,7 @@ Statistics that need the wide matrix are better taken from `mirt`. `as.mirt()`
 converts a fit into a fixed-parameter mirt object, which opens `itemfit()`,
 `personfit()`, `M2()`, `residuals(type = "Q3")`, `itemplot()` and `DIF()`. It
 refuses rather than attempts a fit too large to hold in a matrix, and
-`checkMirtBridge()` verifies the conversion against bigIRT's own response
+`checkAsMirt()` verifies the conversion against bigIRT's own response
 function.
 
 ```{r mirt, eval=FALSE}
@@ -450,13 +450,13 @@ bigIRT.
 | `checkConvergence()`, `plotLaplaceDiagnostics()` | Convergence |
 | `itemInformation()`, `testInformation()` | Information and standard errors |
 | `reliability()`, `itemFit()`, `empiricalICC()` | Measurement diagnostics |
-| `heldoutMetrics()` (responses), `heldoutLogLik()`, `heldoutGain()` (persons), `IRTic()`, `looIRT()` | Validation and model comparison |
+| `heldoutResponseMetrics()` (responses), `heldoutPersonLogLik()`, `heldoutGain()` (persons), `informationCriteria()`, `looIRT()` | Validation and model comparison |
 | `scoreContributions()`, `scoreTest()` | Score tests of DIF and ability covariates, without refitting |
-| `modificationTests()`, `improveModel()`, `specArgs()` | Screen and build a model: covariates, DIF, asymptotes, dimensions; refit a specification |
+| `modificationTests()`, `improveModel()`, `fitArgsFromSpec()` | Screen and build a model: covariates, DIF, asymptotes, dimensions; refit a specification |
 | `wleIRT()` | Weighted-likelihood person scores |
 | `normaliseIRT()`, `normaliseMIRT()` | Put parameter sets on a common metric |
 | `tidyIRT()`, `glanceIRT()`, `augmentIRT()`, `reportIRT()` | Reporting |
-| `as.mirt()`, `extractMIRTpars()`, `compareIRTmodels()`, `checkMirtBridge()` | mirt |
+| `as.mirt()`, `extractMIRTpars()`, `compareIRTmodels()`, `checkAsMirt()` | mirt |
 
 ## Joint MAP (`marginalApprox = "map"`)
 

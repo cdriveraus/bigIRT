@@ -875,7 +875,7 @@ nobs.bigIRT_fit <- function(object, type = c("persons", "responses"), ...){
 #'   type, degrees of freedom and value.
 #'
 #' @export
-IRTic <- function(fit, cores = 1L){
+informationCriteria <- function(fit, cores = 1L){
   ll <- logLik.bigIRT_fit(fit, effective = TRUE, cores = cores)
   edf <- as.numeric(attr(ll, "df"))
   ndf <- as.numeric(attr(ll, "nominal_df"))
@@ -920,7 +920,7 @@ IRTic <- function(fit, cores = 1L){
 #'   held out.
 #' @family held-out evaluation
 #' @export
-heldoutMetrics <- function(fit, eps = 1e-12){
+heldoutResponseMetrics <- function(fit, eps = 1e-12){
   sdat <- fit$prepared
   ord <- fit$pars$originalRow
   p_in <- fit$pars$pcorrect
@@ -991,7 +991,7 @@ heldoutMetrics <- function(fit, eps = 1e-12){
 #'
 #' @return An object of class `loo`.
 #'
-#' @seealso [heldoutMetrics()]
+#' @seealso [heldoutResponseMetrics()]
 #' @family held-out evaluation
 #' @export
 looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){

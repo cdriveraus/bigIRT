@@ -15,7 +15,7 @@
 ##   bigIRT   p = C + (D - C) logistic(A theta - B)
 ##   mirt     p = g + (u - g) logistic(a1 theta + d)
 ## so a1 = A, d = -B, g = C, u = D. That is asserted against mirt's own trace
-## lines in `checkMirtBridge()` rather than trusted, because a coercion that is
+## lines in `checkAsMirt()` rather than trusted, because a coercion that is
 ## quietly wrong produces diagnostics that look entirely reasonable.
 
 ## Wide response matrix from a fit, persons by items, NA where unanswered.
@@ -75,7 +75,7 @@ bigIRT_mirt_model <- function(A, item_names){
 #' @return A `SingleGroupClass` object with every parameter fixed at this
 #'   fit's values.
 #'
-#' @seealso [checkMirtBridge()], which verifies the translation.
+#' @seealso [checkAsMirt()], which verifies the translation.
 #' @export
 as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE){
   if(!requireNamespace("mirt", quietly = TRUE))
@@ -147,10 +147,10 @@ as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE){
 #' @return An object of class `bigIRT_mirtcheck`.
 #'
 #' @export
-checkMirtBridge <- function(fit, mirt_fit = NULL, theta = seq(-3, 3, 0.5),
+checkAsMirt <- function(fit, mirt_fit = NULL, theta = seq(-3, 3, 0.5),
                             tolerance = 1e-6, max_items = 25L){
   if(!requireNamespace("mirt", quietly = TRUE))
-    stop("checkMirtBridge needs the 'mirt' package.")
+    stop("checkAsMirt needs the 'mirt' package.")
   if(is.null(mirt_fit)) mirt_fit <- as.mirt(fit)
   ip <- as.data.frame(fit$itemPars)
   A <- as.matrix(fit$pars$A)

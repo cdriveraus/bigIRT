@@ -152,7 +152,7 @@ base and final fits' warnings).
 Starting from a base model, repeatedly tests candidate changes at the
 current fit (\code{\link[=modificationTests]{modificationTests()}}), refits the promising ones, and keeps
 a change only if it improves the marginal likelihood of persons held out of
-the fit entirely (\code{\link[=heldoutLogLik]{heldoutLogLik()}}). Changes come in four kinds, each
+the fit entirely (\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}). Changes come in four kinds, each
 refitted as a batch: covariates of ability (indicators, or a 3-df natural
 spline), DIF on item intercepts or slopes for the flagged items along
 person or response covariates, freed lower or upper asymptotes for the
@@ -230,5 +230,5 @@ made under are identical; anything else is recomputed. Only completed steps
 are written. Fits are kept uncompressed and can be gigabytes.
 }
 \seealso{
-\code{\link[=modificationTests]{modificationTests()}}, \code{\link[=heldoutLogLik]{heldoutLogLik()}}
+\code{\link[=modificationTests]{modificationTests()}}, \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}
 }

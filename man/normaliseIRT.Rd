@@ -2,7 +2,7 @@
 % Please edit documentation in R/normalise.R
 \name{normaliseIRT}
 \alias{normaliseIRT}
-\title{normaliseIRT}
+\title{Normalise one-dimensional IRT parameters}
 \usage{
 normaliseIRT(
   B,
@@ -52,7 +52,9 @@ of the transform: the normalised abilities are
 \code{(Ability - center) / scale + normaliseMean}.
 }
 \description{
-Normalise item response theory (IRT) parameters.
+Rescales item and person parameters to a reference ability distribution,
+or to the distribution of the difficulties; \code{\link[=normaliseMIRT]{normaliseMIRT()}} does the same
+for several dimensions.
 }
 \examples{
 B <- rnorm(100,2,1)

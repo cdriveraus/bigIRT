@@ -39,7 +39,7 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
 #'   was held out entirely.
 #' @family held-out evaluation
 #' @export
-heldoutLogLik <- function(fit, cores = 1L, nodes = NULL){
+heldoutPersonLogLik <- function(fit, cores = 1L, nodes = NULL){
   sdat <- fit$prepared
   trn <- as.integer(sdat$trainingLogical) == 1L
   id <- as.integer(sdat$id)
@@ -49,7 +49,7 @@ heldoutLogLik <- function(fit, cores = 1L, nodes = NULL){
 }
 
 ## The training persons' marginal log-likelihood -- the fit's own logLik(),
-## which over the training persons is the quadrature marginal heldoutLogLik()
+## which over the training persons is the quadrature marginal heldoutPersonLogLik()
 ## computes for the held-out ones (test-modify-trainloglik.R) -- and the fit's
 ## number of free parameters: what an in-sample criterion (likelihood ratio,
 ## AIC, BIC) would judge a batch by. improveModel records both for every
@@ -129,12 +129,14 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
   list(cand = if(cand_small) !large_wins else large_wins, gain = gm$gain, z = gm$z)
 }
 
-#' Refit a model-building specification
+#' fitIRT() arguments for a model-building specification
 #'
-#' The [fitIRT()] arguments for a specification from [improveModel()], or one
-#' changed from it: its DIF, impact and ability terms built into columns of
-#' the data, freed asymptotes, group dimensions and the ability regression's
-#' coefficient sharing. Fit it with `do.call(fitIRT, specArgs(...))`.
+#' The model [improveModel()] chose (its `spec`), or a changed copy, as the
+#' arguments of a [fitIRT()] call: its DIF, impact and ability terms built
+#' into columns of the data, freed asymptotes, group dimensions and the
+#' ability regression's coefficient sharing. Fit it with
+#' `do.call(fitIRT, fitArgsFromSpec(data, spec, base))`, changing any
+#' argument first (`startFrom`, `cores`, ...).
 #'
 #' A specification does not say on its own whether a covariate's effect is
 #' shared across dimensions; `base$commonEffects` does. Take `base` from the
@@ -144,23 +146,25 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
 #'
 #' @param data The data given to [improveModel()].
 #' @param spec A specification: `improveModel()$spec`, or a changed copy.
-#' @param base The run's settings, `improveModel()$base`.
+#' @param base The run's settings, `improveModel()$base`; or the
+#'   `improveModel()` result, or anything else holding them as `$base`.
 #' @return A list of arguments for [fitIRT()], `dat` among them.
 #' @seealso [heldoutGain()] to compare two such fits on held-out persons.
 #' @export
-specArgs <- function(data, spec, base){
+fitArgsFromSpec <- function(data, spec, base){
+  if(is.list(base$base)) base <- base$base
   if(is.null(base$id) || is.null(base$item) || is.null(base$pl))
-    stop("`base` must be improveModel()$base.", call. = FALSE)
+    stop("`base` must be improveModel()$base, or a result holding it.", call. = FALSE)
   bigIRT_modify_build(data, spec, base)
 }
 
 #' Held-out gain of one model over another
 #'
 #' The difference between two fits' held-out marginal log-likelihoods
-#' ([heldoutLogLik()]), over the persons both held out, with its z statistic:
+#' ([heldoutPersonLogLik()]), over the persons both held out, with its z statistic:
 #' the gate [improveModel()] applies to every change.
 #'
-#' @param a,b Results of [heldoutLogLik()] for the two fits; the gain is
+#' @param a,b Results of [heldoutPersonLogLik()] for the two fits; the gain is
 #'   `b` over `a`.
 #' @param clusters Optional cluster label per person, named by person id, for
 #'   a cluster-robust (CR1) standard error, as `improveModel(gateCluster = )`.
@@ -169,7 +173,7 @@ specArgs <- function(data, spec, base){
 #' @export
 heldoutGain <- function(a, b, clusters = NULL){
   if(is.null(a$by_person) || is.null(b$by_person))
-    stop("`a` and `b` must be results of heldoutLogLik().", call. = FALSE)
+    stop("`a` and `b` must be results of heldoutPersonLogLik().", call. = FALSE)
   bigIRT_modify_gain(a, b, clusters = clusters)
 }
 

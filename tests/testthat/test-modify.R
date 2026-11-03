@@ -239,12 +239,12 @@ test_that("overlapping item sets are each tested whole", {
   expect_equal(both$z, c(a$z, b$z), tolerance = 1e-10)
 })
 
-test_that("heldoutLogLik is the held-out persons' exact marginal log-likelihood", {
+test_that("heldoutPersonLogLik is the held-out persons' exact marginal log-likelihood", {
   skip_on_cran()
   d <- sim3(9)
   f <- suppressWarnings(fitIRT(d, pl = 2, cores = 1, verbose = 0, normalise = FALSE,
     trainingRows = which(d$id > 60), control = irtControl(refine = "agq", certify = FALSE)))
-  h <- heldoutLogLik(f, nodes = 41L)
+  h <- heldoutPersonLogLik(f, nodes = 41L)
   expect_identical(h$persons, 60L)
   ex <- exact_setup(f, rows = which(f$prepared$trainingLogical == 0))
   G1 <- gh_rule(80)

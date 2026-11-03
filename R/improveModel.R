@@ -7,7 +7,7 @@
 #' Starting from a base model, repeatedly tests candidate changes at the
 #' current fit ([modificationTests()]), refits the promising ones, and keeps
 #' a change only if it improves the marginal likelihood of persons held out of
-#' the fit entirely ([heldoutLogLik()]). Changes come in four kinds, each
+#' the fit entirely ([heldoutPersonLogLik()]). Changes come in four kinds, each
 #' refitted as a batch: covariates of ability (indicators, or a 3-df natural
 #' spline), DIF on item intercepts or slopes for the flagged items along
 #' person or response covariates, freed lower or upper asymptotes for the
@@ -162,7 +162,7 @@
 #'   `base` (the settings a specification is built under: to refit `spec`
 #'   elsewhere, pass this rather than rebuilding it), `fit_warnings` (the
 #'   base and final fits' warnings).
-#' @seealso [modificationTests()], [heldoutLogLik()]
+#' @seealso [modificationTests()], [heldoutPersonLogLik()]
 #' @export
 improveModel <- function(dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
   personPreds = character(), personCovariates = character(), responseCovariates = character(),
@@ -264,7 +264,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   base_spec <- spec
   b <- step("base", spec, function(){
     t0 <- proc.time()[[3]]; f <- fit_spec(spec, train)
-    list(fit = f, h = heldoutLogLik(f, cores = cores), tl = train_ll(f), seconds = secs(t0), warnings = fit_warns(f))
+    list(fit = f, h = heldoutPersonLogLik(f, cores = cores), tl = train_ll(f), seconds = secs(t0), warnings = fit_warns(f))
   })
   cur <- b$fit; cur_ho <- b$h; cur_tl <- b$tl; timing$base <- b$seconds; b_warnings <- b$warnings %||% character()
   ## With a checkpoint the base fit is read back at the end rather than held
@@ -572,8 +572,8 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
             err <- NULL
             f <- tryCatch(fit_spec(s, train, start = if(!is.null(a$start)) a$start else ensure_cur()),
               error = function(e){ err <<- conditionMessage(e); NULL })
-            h <- if(is.null(f)) NULL else tryCatch(heldoutLogLik(f, cores = cores),
-              error = function(e){ err <<- paste("heldoutLogLik:", conditionMessage(e)); NULL })
+            h <- if(is.null(f)) NULL else tryCatch(heldoutPersonLogLik(f, cores = cores),
+              error = function(e){ err <<- paste("heldoutPersonLogLik:", conditionMessage(e)); NULL })
             gm <- if(is.null(h)) list(gain = NA_real_, z = NA_real_) else bigIRT_modify_gain(cur_ho, h, clusters = clus)
             ok <- isTRUE(gm$gain >= minGain && gm$z >= minZ)
             ## Only a fit that passes is needed again, or one a later

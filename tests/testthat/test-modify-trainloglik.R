@@ -19,7 +19,7 @@ test_that("training log-likelihood is the fit's marginal and parameters count on
   expect_true(all(c("train_loglik_before", "train_loglik_after", "df_before", "df_after", "train_persons") %in% names(p)))
   ## The fit's own log-likelihood is the quadrature marginal over the training
   ## persons (the fit's objective is that marginal, with laplaceRefine =
-  ## "agq"), by the same computation heldoutLogLik() makes for the held-out.
+  ## "agq"), by the same computation heldoutPersonLogLik() makes for the held-out.
   bf <- r$base_fit
   trn <- which(as.integer(bf$prepared$trainingLogical) == 1L)
   quad <- bigIRT_modify_marginal(bf, trn)$loglik
@@ -31,7 +31,7 @@ test_that("training log-likelihood is the fit's marginal and parameters count on
   expect_true(nrow(dif) >= 1L)
   expect_equal(dif$df_after - dif$df_before, dif$terms)
   ## Training and held-out persons together are every person.
-  expect_equal(p$train_persons[1] + heldoutLogLik(bf)$persons, N)
+  expect_equal(p$train_persons[1] + heldoutPersonLogLik(bf)$persons, N)
 })
 
 test_that("a clustered gate equals the default with singleton clusters, and is CR1 otherwise", {

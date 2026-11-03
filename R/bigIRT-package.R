@@ -15,7 +15,7 @@
 #' Post-estimation, see [itemInformation()] and [testInformation()] for
 #' information and standard errors, [reliability()], [itemFit()] and
 #' [empiricalICC()] for measurement diagnostics, [checkConvergence()] and
-#' [plotLaplaceDiagnostics()] for the optimiser, [heldoutMetrics()], [IRTic()]
+#' [plotLaplaceDiagnostics()] for the optimiser, [heldoutResponseMetrics()], [informationCriteria()]
 #' and [looIRT()] for model comparison, [tidyIRT()] and [reportIRT()] for
 #' reporting, [as.mirt()] for handing a fit to `mirt`, and [simIRT()] to
 #' generate data in the shape [fitIRT()] expects.

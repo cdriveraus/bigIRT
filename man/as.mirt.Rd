@@ -25,5 +25,5 @@ that, not the arithmetic, is the binding constraint. Data too large to hold
 as one cannot cross, and is refused rather than attempted.
 }
 \seealso{
-\code{\link[=checkMirtBridge]{checkMirtBridge()}}, which verifies the translation.
+\code{\link[=checkAsMirt]{checkAsMirt()}}, which verifies the translation.
 }
