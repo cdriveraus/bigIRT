@@ -109,7 +109,7 @@ test_that("logLik counts item parameters only and drives AIC and BIC", {
   expect_lte(attr(ll, "df"), attr(ll, "nominal_df") + 1e-8)
   expect_equal(attr(ll, "nobs"), as.integer(f$prepared$Nsubs))
   expect_equal(AIC(f), -2 * as.numeric(ll) + 2 * attr(ll, "df"), tolerance = 1e-8)
-  ic <- IRTic(f)
+  ic <- informationCriteria(f)
   expect_true(all(c("AIC", "BIC") %in% ic$criterion))
   ## BIC on responses penalises harder than BIC on persons.
   bp <- ic$value[ic$criterion == "BIC" & ic$n_type == "persons"]
@@ -128,7 +128,7 @@ test_that("held-out metrics score the excluded rows against a base rate", {
     marginalApprox = "laplace", cores = 1L, verbose = 0L, priors = TRUE, ebayes = FALSE,
     normalise = FALSE, trainingRows = tr, dropPerfectScores = FALSE, keepInternals = TRUE,
     control = irtControl(keepCovariance = TRUE))
-  m <- heldoutMetrics(f)
+  m <- heldoutResponseMetrics(f)
   expect_true(is.finite(m$log_loss) && m$log_loss > 0)
   expect_true(m$brier > 0 && m$brier < 0.25)
   expect_true(m$auc > 0.5 && m$auc <= 1)

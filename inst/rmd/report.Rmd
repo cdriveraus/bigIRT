@@ -103,7 +103,7 @@ if (!inherits(itf, "try-error")) {
 ## Held-out performance
 
 ```{r heldout}
-ho <- try(heldoutMetrics(fit), silent = TRUE)
+ho <- try(heldoutResponseMetrics(fit), silent = TRUE)
 if (!inherits(ho, "try-error") && !is.null(ho)) {
   knitr::kable(as.data.frame(ho), digits = 4, row.names = FALSE)
   cat("\nThe item-base-rate benchmark predicts each item's training success rate",

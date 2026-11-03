@@ -304,21 +304,31 @@ No compatibility shims; each fails loudly on old calls.
 * `scoreTest(form = "auto")` treats a numeric covariate with at most four
   distinct values as a factor, as model building always has. For a binary
   covariate the test is unchanged; its effect contrasts were not.
-* `specArgs(data, spec, base)` gives the `fitIRT()` arguments for a
+* `fitArgsFromSpec(data, spec, base)` gives the `fitIRT()` arguments for a
   model-building specification and `heldoutGain(a, b)` the held-out gain of
   one fit over another, the two internals the analysis scripts reached for
-  with `:::` (43 calls). `specArgs()` documents that `base` must come from
-  the same run, since it carries `commonEffects`.
+  with `:::` (43 calls). `fitArgsFromSpec()` documents that `base` must come
+  from the same run, since it carries `commonEffects`, and takes the
+  `improveModel()` result itself as well.
 * `personCovarianceMatrices()`, `personCovarianceMatrices_R()` and
   `rowLoadingsToSparse()` are no longer exported. Nothing in the package used
   them, and they use Fisher weights, not the observed curvature the fits use.
 * broom's `tidy()`, `glance()` and `augment()` methods are registered
   lazily, in NAMESPACE, instead of by an `.onLoad` hook that loaded broom
   with bigIRT whenever it was installed. Depends on R >= 3.6.0.
-* `heldoutLogLik()` (held-out persons), `heldoutMetrics()` (held-out
-  responses), `heldoutGain()` and `looIRT()` say their unit in their titles
-  and are documented as one family. `heldoutLogLik()` documents the
-  per-person values it has always returned.
+* Five exports are renamed to say what they do; the old names are gone:
+  - `heldoutLogLik()` is `heldoutPersonLogLik()`: it needs whole persons
+    held out, and returns `NULL` for a holdout of single responses;
+  - `heldoutMetrics()` is `heldoutResponseMetrics()`: it scores held-out
+    responses, from any holdout;
+  - `IRTic()` is `informationCriteria()`;
+  - `checkMirtBridge()` is `checkAsMirt()`: it checks what `as.mirt()`
+    produced;
+  - `specArgs()`, new in this round, is `fitArgsFromSpec()`.
+  The held-out functions, `heldoutGain()` and `looIRT()` are documented as
+  one family, each saying its unit in its title.
+  `heldoutPersonLogLik()` documents the per-person values it has always
+  returned.
 
 ## Performance and internals (November 2026)
 

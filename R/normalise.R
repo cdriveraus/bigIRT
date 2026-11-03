@@ -1,9 +1,11 @@
 ## Putting fits on a common metric: rescaling item and person parameters to
 ## a reference ability distribution.
 
-#' normaliseIRT
+#' Normalise one-dimensional IRT parameters
 #'
-#' Normalise item response theory (IRT) parameters.
+#' Rescales item and person parameters to a reference ability distribution,
+#' or to the distribution of the difficulties; [normaliseMIRT()] does the same
+#' for several dimensions.
 #'
 #' @param B Vector of item difficulty parameters.
 #' @param Ability Vector of persons' ability parameters.

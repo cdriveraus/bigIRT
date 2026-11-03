@@ -7,7 +7,7 @@
 heldoutGain(a, b, clusters = NULL)
 }
 \arguments{
-\item{a, b}{Results of \code{\link[=heldoutLogLik]{heldoutLogLik()}} for the two fits; the gain is
+\item{a, b}{Results of \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}} for the two fits; the gain is
 \code{b} over \code{a}.}
 
 \item{clusters}{Optional cluster label per person, named by person id, for
@@ -18,13 +18,13 @@ A list: \code{gain} (nats, summed over persons) and \code{z}.
 }
 \description{
 The difference between two fits' held-out marginal log-likelihoods
-(\code{\link[=heldoutLogLik]{heldoutLogLik()}}), over the persons both held out, with its z statistic:
+(\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}), over the persons both held out, with its z statistic:
 the gate \code{\link[=improveModel]{improveModel()}} applies to every change.
 }
 \seealso{
 Other held-out evaluation:
-\code{\link[=heldoutLogLik]{heldoutLogLik()}},
-\code{\link[=heldoutMetrics]{heldoutMetrics()}},
+\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}},
+\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}},
 \code{\link[=looIRT]{looIRT()}}
 }
 \concept{held-out evaluation}

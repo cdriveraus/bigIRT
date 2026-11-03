@@ -1,7 +1,7 @@
 ## Score tests at a fit whose latent correlation was estimated. Until
 ## October 2026, fit$internals$priorPrecision (kept with keepInternals = TRUE)
 ## held the prior the last pass STARTED from -- the identity correlation --
-## and the score tests and heldoutLogLik read it before fit$prepared. The
+## and the score tests and heldoutPersonLogLik read it before fit$prepared. The
 ## person posteriors behind every score were then those of uncorrelated
 ## dimensions: the ability test for a group gap read 33.9 where the
 ## likelihood ratio was 18.8. Without keepInternals the estimate was used,

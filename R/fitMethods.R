@@ -143,7 +143,7 @@ summary.bigIRT_fit <- function(object, se = TRUE, ...){
     tryCatch(itemInformation(object, method = if(exact) "exact" else "profile"),
       error = function(e) NULL) else NULL
   rel <- tryCatch(reliability(object), error = function(e) NULL)
-  ic <- tryCatch(IRTic(object), error = function(e) NULL)
+  ic <- tryCatch(informationCriteria(object), error = function(e) NULL)
   out <- list(
     call = object$call, backend = object$backend, status = object$laplaceStatus,
     n = c(persons = as.integer(object$prepared$Nsubs), items = as.integer(object$prepared$Nitems),
@@ -155,7 +155,7 @@ summary.bigIRT_fit <- function(object, se = TRUE, ...){
     edf = if(!is.null(info)) info$edf_total else NULL,
     reliability = rel,
     aic = if(!is.null(ic)) ic$value[ic$criterion == "AIC" & ic$df_type == "effective"][1] else NULL,
-    heldout = tryCatch(heldoutMetrics(object), error = function(e) NULL)
+    heldout = tryCatch(heldoutResponseMetrics(object), error = function(e) NULL)
   )
   class(out) <- "summary.bigIRT_fit"
   out

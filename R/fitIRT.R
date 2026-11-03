@@ -928,7 +928,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   ## The pass's prior precision was built from the correlation it started
   ## from. With the correlation estimated, the stored one must be the
   ## estimate's: fit$internals$priorPrecision is what the score tests and
-  ## heldoutLogLik read first, and with the starting (identity) correlation
+  ## heldoutPersonLogLik read first, and with the starting (identity) correlation
   ## the ability score test for a group gap read 33.9 against a likelihood
   ## ratio of 18.8 (18.7 with the estimate).
   if(estimateAbilityCorr) priorPrecision <- bigIRT_laplace_prior_mats(sdat, jitter = laplaceJitter)$precision_array

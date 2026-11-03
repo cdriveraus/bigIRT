@@ -194,7 +194,7 @@ glanceIRT <- function(x, ...){
   st <- x$laplaceStatus
   ll <- tryCatch(logLik(x), error = function(e) NULL)
   rel <- tryCatch(reliability(x), error = function(e) NULL)
-  ho <- tryCatch(heldoutMetrics(x), error = function(e) NULL)
+  ho <- tryCatch(heldoutResponseMetrics(x), error = function(e) NULL)
   data.frame(
     backend = x$backend %||% NA_character_,
     logLik = if(!is.null(ll)) as.numeric(ll) else NA_real_,
