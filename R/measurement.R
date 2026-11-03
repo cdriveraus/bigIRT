@@ -40,9 +40,8 @@ testInformation <- function(fit, theta = seq(-4, 4, 0.05), scale = NULL, items =
   ip <- as.data.frame(fit$itemPars)
   if(!nrow(ip)) stop("This fit carries no item parameters.")
   K <- as.integer(fit$prepared$Nscales %||% 1L)
-  ## Until November 2026 `scale` was matched against an itemPars$Scale column
-  ## that never exists, so it was ignored, and at K > 1 the result summed every
-  ## item's information about its own dimension on one theta axis.
+  ## At K > 1 the dimension is a column of the loading matrix: itemPars has no
+  ## per-item Scale column, and each item enters through its loading on `scale`.
   if(K > 1L){
     Amat <- fit$pars$A
     scale_names <- colnames(Amat)

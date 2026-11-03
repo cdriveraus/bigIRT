@@ -16,9 +16,9 @@
 #'   supported \code{normbase} values ('Ability' or 'B').
 #' @param robust If TRUE, the location and scale come from the median and the
 #'   interquartile range, the latter converted to a standard deviation
-#'   (divided by 1.349, its value for a normal distribution). Until October
-#'   2026 the interquartile range itself was set to \code{normaliseScale},
-#'   which left a normal latent variable with standard deviation .74.
+#'   (divided by 1.349, its value for a normal distribution), so that a
+#'   normal latent variable ends with standard deviation
+#'   \code{normaliseScale}.
 #' @param AbilitySD,AbilityMean Optional latent standard deviation and mean of
 #'   the solution, used in place of the spread and centre of \code{Ability}
 #'   when \code{normbase = 'Ability'}. Supply them when \code{Ability} holds
@@ -68,9 +68,9 @@ normaliseIRT <- function(B,Ability, A,normbase='Ability',normaliseScale=1,  norm
 
     ## With eta = A * Ability - B, let Ability' = (Ability - nm) / nsd
     ## + normaliseMean.  The curve-preserving counterpart is A' = A * nsd
-    ## and B' = B - A * nm + A' * normaliseMean.  The historical transform
-    ## treated B as if it were on the latent scale independently of A, which
-    ## changed response curves whenever discriminations differed from one.
+    ## and B' = B - A * nm + A' * normaliseMean.  Shifting B on the latent
+    ## scale independently of A would change response curves whenever
+    ## discriminations differ from one.
     Ability <- (Ability - nm) / nsd + normaliseMean
     A <- A * nsd
     B <- B - A / nsd * nm + A * normaliseMean
@@ -261,7 +261,7 @@ normaliseMIRT <- function(B, Ability, A, AbilityCorr = NULL,
 ## Var(E[theta | y]) + E[Var(theta | y)]; the posterior modes stand in for the
 ## means and the Laplace posterior precisions give the variances. On a
 ## simulated 2PL with ten responses per person and a N(0, 1) prior, the modes
-## had SD .75 and this gave .98. Person covariates are included: the point
+## have SD .75 and this gives .98. Person covariates are included: the point
 ## estimates carry them and the posterior variance is that of the base. NULL
 ## when the fit kept no per-person precision (the JMAP path).
 bigIRT_latent_moments <- function(object){
@@ -285,11 +285,9 @@ bigIRT_latent_moments <- function(object){
 ## M' V M and the precision as its inverse. Everything in loading units takes
 ## the inverse transpose, as the item parameters do: row loadings a' = a M^-T,
 ## row difficulties b' = b - a.center + a'.shift, so every row's linear
-## predictor is unchanged. Until October 2026 the one-dimensional transform
-## left the posterior and the rows on the old metric -- reliability() then
-## changed under a pure reparameterisation, .859 to .868 in one check -- and
-## neither branch moved the covariate coefficients, so the reported abilities
-## stopped being base + xbar' beta.
+## predictor is unchanged. Both the one-dimensional and the multidimensional
+## transform come through here, so anything computed from the posterior, such
+## as reliability(), is invariant to the reparameterisation.
 bigIRT_normalise_person_side <- function(fit, center, M, shift){
   K <- ncol(as.matrix(fit$pars$Ability))
   M <- matrix(as.numeric(M), K, K)

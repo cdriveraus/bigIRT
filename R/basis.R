@@ -1,26 +1,20 @@
 ## Covariate bases, shared by the score tests (R/scoreTest.R) and model
-## building (R/modify.R, R/improveModel.R).
-##
-## There used to be three builders with different rules: treatment
-## indicators built with model.matrix() in one (which drops rows with a
-## missing value, so the basis came back shorter than the covariate) and by
-## hand in the others; a spline of every value in one and of the observed
-## values in another; and the decision "is this covariate categorical" taken
-## four times by hand plus once with its own threshold. One basis and one
-## decision now, and each caller states only how it centres.
+## building (R/modify.R, R/improveModel.R). Every caller uses the one basis
+## and the one categorical decision below, and states only how it centres.
 
 ## Whether a covariate is treated as categorical: a factor, character or
 ## logical, or numeric with at most `few` distinct observed values. Read as
-## continuous, a 0/1 indicator that is rarely 1 got an effect contrast of zero
-## in the DIF screens (on Mindsteps, repeated attempts: 434 items significant,
-## none passing the effect floor).
+## continuous, a 0/1 indicator that is rarely 1 gets an effect contrast of
+## zero in the DIF screens.
 bigIRT_is_categorical <- function(z, few = 4L)
   is.factor(z) || is.character(z) || is.logical(z) || length(unique(stats::na.omit(z))) <= few
 
 ## The basis of a covariate over its units, uncentred, with a missing value's
 ## row missing:
 ## - "factor": treatment indicators of every level but the first, named by
-##   level; NULL with fewer than two levels.
+##   level; NULL with fewer than two levels. Built by hand, not with
+##   model.matrix(), which drops rows with a missing value and so returns a
+##   basis shorter than the covariate.
 ## - "linear": the value itself, one column named "linear".
 ## - "spline": a natural spline with `df` degrees of freedom, knots from the
 ##   observed values; attribute `at` evaluates it at new values.

@@ -1,9 +1,9 @@
 ## improveModel with the covariates' effects common to dimensions
 ## (commonEffects, R/modify.R): a dimension is judged on the dependence it
 ## explains, and a covariate's effect by dimension competes with its item DIF
-## in the DIF stage. With each dimension's effects free as soon as it was
-## added, a partition took in item DIF on a few of a subdomain's items: on a
-## simulated bank recall of true DIF fell from 66 to 34 per cent.
+## in the DIF stage. With each dimension's effects free as soon as it is
+## added, a partition would take in item DIF on a few of a subdomain's items
+## (on a simulated bank, recall of true DIF falls from 66 to 34 per cent).
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
@@ -70,9 +70,9 @@ sim_sub <- function(seed, gap, dif = 0, N = 3000L, J = 10L, scale = "sub"){
 
 ## The screen of an effect by dimension is the score test of freeing it, so
 ## it must agree with the likelihood ratio of the fits with the effect
-## shared and free. (Its first version read about half the ratio: the
-## stored prior precision had the starting correlation;
-## test-score-estimated-corr.R.) At the free fit there is nothing to test.
+## shared and free. The fits estimate the correlation and keep internals, so
+## the screen must read the estimated prior (test-score-estimated-corr.R).
+## At the free fit there is nothing to test.
 test_that("the screen of an effect by dimension agrees with the likelihood ratio", {
   skip_on_cran()
   d <- sim_sub(101, c(.2, .6, .2))
@@ -96,10 +96,10 @@ run_sub <- function(d) suppressWarnings(suppressMessages(improveModel(d, pl = 2,
 ## A gap specific to subdomain B and no DIF. Each subdomain's abilities take
 ## up most of the gap, so item DIF screens at the 3-D model barely see it;
 ## the screen of g's effect by dimension does, and that is what is kept.
-## (With the alternative offered only after DIF flags, nothing was kept and
-## the gap was reported as .4 in every subdomain against .2/.6/.2.) The
+## (Offered only once DIF flags, the effect by dimension would never be
+## tried here, and the gap would come out common to every subdomain.) The
 ## gate, not the screen, is the limit: with a .2/.6/.2 gap at these sizes
-## the screen read p = 2e-14 and the batch gained 6.6 held-out nats (z
+## the screen reads p = 2e-14 and the batch gains 6.6 held-out nats (z
 ## 1.56), about what the screen predicts, so the gap here is 0/.8/0.
 test_that("a gap specific to one subdomain is kept as the covariate's effect by dimension", {
   skip_on_cran()

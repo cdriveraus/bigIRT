@@ -91,7 +91,7 @@ test_that("asymptote scores are exact from the leave-one-out probability", {
 ## With the lower asymptote free (a 3PL fit), the upper asymptote's score
 ## depends on the fitted c: dpi/dd = (pi - c)/(d - c). The test statistic
 ## built from finite-difference scores of the exact marginal must equal the
-## function's (an earlier version used c = 0 there). Also: a fit with every
+## function's, which taking c = 0 there would break. Also: a fit with every
 ## item fixed has no item slots and must still be testable.
 test_that("upper-asymptote tests use the fitted lower asymptote, and work with every item fixed", {
   skip_on_cran()
@@ -202,8 +202,8 @@ test_that("the residual-covariance product M v matches M built by integration", 
 ## many responses to the set. Truth: each of three 60-item sets carries a
 ## person effect with SD 0.5 on the linear predictor (slopes 1); every
 ## person answers 40 items in each. Dividing the score by its observed
-## outer product gave about 0.2 here (0.09 at 100 items a set); dividing by
-## the null information recovers the truth.
+## outer product would give about 0.2 here (0.09 at 100 items a set);
+## dividing by the null information recovers the truth.
 test_that("the group screen's one-step SD is not attenuated by many responses per person", {
   skip_on_cran()
   set.seed(12); N <- 1500L; S <- 3L; Js <- 60L; k <- 40L
@@ -225,8 +225,8 @@ test_that("the group screen's one-step SD is not attenuated by many responses pe
 })
 
 ## Overlapping sets (a subdomain and a competence area within it) are
-## tested as if each were alone. One pass once let the last set take every
-## shared item.
+## tested as if each were alone; assigning items in a single pass would let
+## the last set take every shared item.
 test_that("overlapping item sets are each tested whole", {
   skip_on_cran()
   d <- sim3(9)
@@ -285,14 +285,14 @@ test_that("improveModel finds ability covariates, DIF items and a testlet, and l
   expect_true(which(p1$kind == "groups" & p1$accepted)[1] < at)
   expect_equal(p1$heldout_before[at], utils::tail(p1$heldout_after[seq_len(at - 1L)][p1$accepted[seq_len(at - 1L)]], 1))
   ## g's impact came in with the ability batch, so no impact batch is
-  ## refitted (judged at the round's start, it refitted the same model).
+  ## refitted (judged at the round's start, it would refit the same model).
   expect_false(any(r$path$kind == "impact"))
 })
 
 ## A group gap that lives in one subdomain looks like DIF on that
 ## subdomain's items in one dimension. With dimensions judged before DIF
 ## (the default), the subdomains go in first and no DIF is added; judged
-## after DIF, the gap was kept as DIF (on a simulated bank, in 90 to 100
+## after DIF, the gap is kept as DIF (on a simulated bank, in 90 to 100
 ## per cent of runs with no DIF at all).
 test_that("improveModel judges dimensions before DIF, so a subdomain-specific gap is not taken for DIF", {
   skip_on_cran()
@@ -320,9 +320,9 @@ test_that("improveModel judges dimensions before DIF, so a subdomain-specific ga
   expect_identical(r$spec$partition, "sub")
   expect_length(r$spec$dif, 0L)
   ## Each kind is screened when its turn comes, for itself: DIF is never
-  ## screened at the one-dimensional base. (Screened ahead, those tests were
-  ## wasted once the partition was kept, and purification warned about
-  ## anchors for a screen nobody used.)
+  ## screened at the one-dimensional base. (Screened ahead, those tests would
+  ## be wasted once the partition is kept, and purification would warn about
+  ## anchors for a screen nobody uses.)
   expect_equal(NROW(r$screens_all[["round1_screens"]]$dif), 0L)
   expect_gt(NROW(r$screens_all[["round1_screens-dif"]]$dif), 0L)
   expect_false("bigIRT_anchor_floor" %in% attr(r, "warning_classes"))
@@ -338,8 +338,8 @@ test_that("improveModel judges dimensions before DIF, so a subdomain-specific ga
 
 ## A kind rejected in a round is not tried again when only kinds before it
 ## were kept: it was already judged against them. Here the round keeps g on
-## ability and rejects a batch of weak lower asymptotes; a second round
-## would refit the same batch (the previous build did).
+## ability and rejects a batch of weak lower asymptotes; a second round must
+## not refit the same batch.
 test_that("improveModel does not retry a kind whose verdict cannot have changed", {
   skip_on_cran()
   set.seed(1); N <- 1500; J <- 10
@@ -377,9 +377,9 @@ test_that("named item sets take precedence over overlapping exploratory sets", {
 
 ## Group dimensions go in one per round. On this data set (the known-
 ## structure simulation's seed 810110: a testlet on items 11-15, nothing on
-## 16-30) the topic sets offered as candidates were both added in one batch
-## once the size estimate stopped shrinking: items 16-30 look dependent until
-## the testlet is modelled. Added one at a time, the testlet goes in alone.
+## 16-30) both topic sets offered as candidates would pass in one batch,
+## because items 16-30 look dependent until the testlet is modelled. Added
+## one at a time, the testlet goes in alone.
 test_that("improveModel adds group dimensions one per round and leaves a set that only looked dependent", {
   skip_on_cran()
   set.seed(810110); N <- 3000; J <- 30
@@ -426,9 +426,9 @@ test_that("improveModel adds a DIF covariate's missing impact first, then its DI
 
 ## DIF added along a covariate already in the model (round 2 after round 1)
 ## must extend that covariate's term, not collide with it: as a second entry
-## it took the same column name, overwrote the first entry's column with its
-## own items' mask, and listed the column twice (on Mindsteps the age DIF of
-## 3,883 items vanished from a round-2 refit, which then ran for hours).
+## it would take the same column name, overwrite the first entry's column
+## with its own items' mask, and list the column twice, so the first round's
+## DIF would silently vanish from the refit.
 test_that("DIF along one covariate from two rounds is one term over both rounds' items", {
   d <- data.frame(id = rep(1:50, each = 6), Item = rep(1:6, 50), Scale = 1, score = rbinom(300, 1, .5),
     z = rep(seq(-1, 1, length.out = 50), each = 6))
@@ -449,11 +449,10 @@ test_that("DIF along one covariate from two rounds is one term over both rounds'
 
 ## A 0/1 response covariate that is rarely 1 (a repeated attempt, 6.5 per
 ## cent of Mindsteps responses) has equal 10th and 90th percentiles. Read as
-## continuous, its DIF effect contrast was zero for every item, so no item
-## could pass the effect floor however strong its DIF: on Mindsteps 434
-## items were significant and none was kept. Both routes are checked: the
-## screen treats it as a factor, and scoreTest given it as a number
-## contrasts its range.
+## continuous, its DIF effect contrast would be zero for every item, so no
+## item could pass the effect floor however strong its DIF. Both routes are
+## checked: the screen treats it as a factor, and scoreTest given it as a
+## number contrasts its range.
 test_that("a rare 0/1 response covariate's DIF has a real effect size", {
   skip_on_cran()
   set.seed(43); N <- 3000; J <- 20
@@ -536,8 +535,7 @@ test_that("exploratory sets are tested on the half of the persons not used to fi
 })
 
 ## A failed step is not stored: a rerun must try it again, not reuse the
-## failure (a 76-minute refit of a 20-million-response bank once failed and
-## was cached).
+## failure.
 test_that("the checkpoint does not store a failed step", {
   ck <- file.path(tempdir(), "improve_ck_fail")
   unlink(ck, recursive = TRUE)
@@ -588,11 +586,10 @@ test_that("improveModel resumes from a checkpoint, and only under the same setti
   unlink(ck, recursive = TRUE)
 })
 
-## The checkpoint kept the fit of every batch that passed; on Mindsteps a
-## fit is 13 GB and a round can accept a batch per DIF covariate, more than
-## the disk held. Only the latest accepted fit is needed to resume, so the
-## others keep their verdicts and drop their fits -- and a resumed run must
-## still give the same result.
+## Only the latest accepted fit is needed to resume, so the other accepted
+## batches keep their verdicts and drop their fits: on Mindsteps a fit is 13
+## GB and a round can accept a batch per DIF covariate, more than a disk
+## holds. A resumed run must still give the same result.
 test_that("the checkpoint keeps only the current model's fit, and a resumed run gives the same result", {
   skip_on_cran()
   set.seed(21); N <- 3000; J <- 20

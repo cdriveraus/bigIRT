@@ -1,11 +1,7 @@
 // What every kernel shares: the scalar links, the probability clamp, and a
-// read-only view of an R array.
-//
-// Each backend used to carry its own copies -- five inverse logits, four
-// softplus functions (two of them worker members), four identical view
-// structs under four names -- and the loading link was written out at each
-// site. The Laplace, quadrature, MAP, second-order and Fisher objectives agree
-// at a point only because these agree, so they are one definition here.
+// read-only view of an R array. The Laplace, quadrature, MAP, second-order
+// and Fisher objectives agree at a point only because these agree, so they
+// are one definition here.
 #ifndef BIGIRT_COMMON_H
 #define BIGIRT_COMMON_H
 
@@ -39,8 +35,8 @@ inline double bigirt_clamp_prob(const double p) {
 // the identity instead: loading = raw, d loading / d raw = 1, second
 // derivative 0. Which is which arrives as `A_signed`, one integer per free
 // loading in the order of invspApars, 1 for the identity link -- an array of
-// its own rather than a code folded into A_ref or A_fixed_value, so no
-// existing meaning changes. The R mirrors (bigIRT_row_effective and the
+// its own rather than a code folded into A_ref or A_fixed_value, so each of
+// those keeps a single meaning. The R mirrors (bigIRT_row_effective and the
 // metric) follow the same rule.
 inline double bigirt_loading_value(const double raw, const bool identity) {
   return identity ? raw : bigirt_softplus(raw);
@@ -110,8 +106,8 @@ inline BigIRTView<int> bigirt_view_i(SEXP x) {
 // A response's covariate term for one parameter block, pred(row, ) .
 // beta(brow - 1, ), where brow is the block's coefficient row (0: none, a
 // fixed parameter or no covariates); and its gradient, v * pred(row, ) added
-// to coefficient row brow of g (column major, as R stores the matrix). Every
-// kernel carried its own copy of both. Templated over the two view types.
+// to coefficient row brow of g (column major, as R stores the matrix).
+// Templated over the two view types.
 template <typename P, typename B>
 inline double bigirt_beta_term(const P& pred, const B& beta, const int row, const int brow) {
   if (brow <= 0 || pred.ncol() == 0 || beta.nrow() == 0) return 0.0;

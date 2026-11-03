@@ -5,13 +5,12 @@
 ## in the state (`pars`, `mean`, `beta`), and in the prepared data the prior
 ## SD (`sd`), the centre of the prior mean's hyperprior (`centre`), the
 ## hyperprior's SD (`meansd`) and whether that mean is fixed (`fixed`). The
-## names grew one block at a time and follow no single pattern -- the prior SD
-## is BSDx for B but invspASD for A, the hyperprior SD AMeanSD for A but
-## logitCMeanSD for C -- and nine places once spelled the table out for
-## themselves. Code that treats the blocks alike reads it from here.
+## names follow no single pattern -- the prior SD is BSDx for B but invspASD
+## for A, the hyperprior SD AMeanSD for A but logitCMeanSD for C -- so code
+## that treats the blocks alike reads them from here.
 ##
 ## The order is the one the item prior sums in, so a loop over it adds the
-## same numbers in the same order the written-out code did.
+## same numbers in the same order.
 bigIRT_item_blocks <- list(
   A = c(pars = "invspApars", mean = "invspAMean", beta = "invspAbeta",
         sd = "invspASD", centre = "invspAMeandat", meansd = "AMeanSD", fixed = "fixedAMean"),

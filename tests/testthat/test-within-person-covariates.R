@@ -1,16 +1,16 @@
 ## Ability covariates that vary within a person.
 ##
-## This path was wrong for a long time and the failure was quiet: the
-## likelihood applied the per-response covariate value correctly while the
-## gradient assumed the value was constant within a person, so the optimiser
-## converged, reported convergence, and returned a confident wrong answer. A
-## true within-person effect of 0.50 came back as -0.31, sign included, while
-## between-person effects in the same fit recovered correctly.
+## The likelihood applies the per-response covariate value, and the gradient
+## must too. A gradient that took the value as constant within a person would
+## fail quietly: the optimiser converges, reports convergence, and returns a
+## confident wrong answer (a true within-person effect of 0.50 comes back as
+## -0.31) while between-person effects in the same fit recover correctly.
 ##
-## Recovery alone did not catch the first attempt at a fix -- it returned 0.5038
-## for a true 0.50 with the gradient still wrong -- so the gradient is checked
-## against central differences of the objective directly, away from the optimum
-## where it is large enough for a relative comparison to mean anything.
+## Recovery alone cannot certify the gradient -- a gradient that is still
+## wrong can return 0.5038 for a true 0.50 -- so the gradient is checked
+## against central differences of the objective directly, away from the
+## optimum where it is large enough for a relative comparison to mean
+## anything.
 
 sim_within <- function(seed = 11, N = 800, J = 150, per = 40, occ = 4L,
                        span = 2, beta_w = 0, beta_b = 0){
@@ -46,7 +46,7 @@ test_that("a within-person ability covariate is recovered, not just a between on
   g <- fit_within(sim_within(seed = 12, beta_b = 0.5), "zb")
   expect_within(g$pars$Abilitybeta, 0.5, tolerance = 0.12)
 
-  ## Fitted together, a wrong within-person gradient also dragged the
+  ## Fitted together, a wrong within-person gradient also drags the
   ## between-person estimate with it, so check the pair rather than each alone.
   h <- fit_within(sim_within(seed = 13, beta_w = 0.5, beta_b = 0.5), c("t_dev", "zb"))
   expect_equal(as.numeric(as.matrix(h$pars$Abilitybeta)), c(0.5, 0.5), tolerance = 0.12)

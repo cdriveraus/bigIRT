@@ -13,7 +13,7 @@
 ##    dimensions, at a point where signed loadings are negative. A kernel that
 ##    took a signed loading's slope from softplus, or its value from one link
 ##    and its derivative from the other, fails here. The 2PL alone would prove
-##    nothing about the asymptote slots (test-laplace-direct-gradients.R), so
+##    nothing about the asymptote slots (test-laplace-gradients.R), so
 ##    all three run;
 ## 2. the second derivative used by the fast certificate's item blocks, the
 ##    Fisher row derivatives, and the C++ metric against the R one all treat
@@ -449,7 +449,7 @@ test_that("signedLoadings = NULL and an all-FALSE matrix are the same fit", {
 test_that("signedLoadings is refused where it cannot apply, and checked where it can", {
   ss <- signed_sim(7405, 2L, 2L, Np = 150)
   dat <- ss$sim$dat; L <- ss$L
-  ## Both estimators take signed loadings ("none" is the former name of "map").
+  ## Both estimators take signed loadings.
   fm <- suppressWarnings(fitIRT(dat, pl = 2, loadings = L, signedLoadings = "cross",
     marginalApprox = "map", control = irtControl(maxIter = 3, certify = FALSE)))
   expect_identical(fm$backend, "map")

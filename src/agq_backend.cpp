@@ -3,14 +3,14 @@
 // WHY THIS EXISTS. The Laplace approximation to each person's marginal is
 // biased for the 3PL and 4PL, and the bias does not average out across items:
 // measured on simulated data (dev/optim/laplace_vs_agq.R), moving from the
-// Laplace optimum to the optimum of the essentially exact marginal shifted
+// Laplace optimum to the optimum of the essentially exact marginal shifts
 // every discrimination the same way, by about half a standard error for the
 // 3PL and nearly one for the 4PL, with the asymptote means moving by one and a
 // half to two. The shift is fixed per person while the standard errors shrink
-// with N, which is the signature of the under-coverage the coverage study
-// found. Laplace can also invent optima: on a 2,000-item 3PL fit it held one
-// steep, high-guessing item at a point where the exact marginal's gradient in
-// that item's difficulty was -3.6 per unit, and the fit ended 12 nats short.
+// with N, so intervals under-cover. Laplace can also invent optima: on a
+// 2,000-item 3PL fit it holds one steep, high-guessing item at a point where
+// the exact marginal's gradient in that item's difficulty is -3.6 per unit,
+// and the fit ends 12 nats short.
 //
 // WHAT IT COMPUTES. For person i with free abilities theta (d of the K
 // dimensions), centred at the Laplace mode m with precision P = L L',
@@ -145,7 +145,7 @@ struct AgqWorker : public RcppParallel::Worker {
   BigIRTView<int> A_ref;
   BigIRTView<double> A_fixed_value, A_pred;
   // 1 where a free loading takes the identity link rather than softplus
-  // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
+  // (fitIRT's signedLoadings; see the note on the link in bigirt_common.h).
   BigIRTView<int> A_signed;
   BigIRTView<int> B_ref, C_ref, D_ref;
   BigIRTView<double> B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred;

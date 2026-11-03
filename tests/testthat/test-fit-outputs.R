@@ -1,5 +1,5 @@
-## Smaller output defects in fitIRT, each found by reading the code and
-## confirmed here before the fix (November 2026).
+## Smaller properties of fitIRT's output: labels, refusals and divisors that
+## are easy to get quietly wrong.
 
 test_that("normalise = TRUE keeps item labels at K > 1 and refuses standard errors", {
   skip_on_cran()
@@ -9,13 +9,14 @@ test_that("normalise = TRUE keeps item labels at K > 1 and refuses standard erro
   f0 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, control = irtControl(refine = "none"))
   f1 <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, normalise = TRUE,
     control = irtControl(refine = "none"))
-  ## pars$B used to come back as an unnamed vector, so everything reading it
-  ## labelled the items 1..J.
+  ## pars$B keeps its shape and item names: as an unnamed vector, everything
+  ## reading it would label the items 1..J.
   expect_identical(dim(f1$pars$B), dim(f0$pars$B))
   expect_identical(rownames(f1$pars$B), rownames(f0$pars$B))
   expect_identical(dimnames(f1$pars$A), dimnames(f0$pars$A))
-  ## Its standard errors came back identical to the unnormalised fit's while
-  ## the loadings had moved: they describe the optimiser's metric.
+  ## Standard errors are refused: they describe the optimiser's metric, and
+  ## would read as identical to the unnormalised fit's while the loadings
+  ## have moved.
   expect_false(isTRUE(all.equal(f1$itemPars$A, f0$itemPars$A)))
   expect_error(itemInformation(f1), "normalise = TRUE")
   ## What does not depend on the metric still works.
@@ -44,6 +45,6 @@ test_that("standardised ability effects use the latent SD, not the shrunk estima
     logitCMean = -20, logitCSD = 0, personPreds = matrix(x), AbilityPredEffects = matrix(.6))
   f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, personPreds = "V1")
   truth <- .6 * sd(x) / sd(s$Ability[, 1])
-  ## The old divisor gives about truth / .8 here.
+  ## Dividing by the SD of the shrunk estimates would give about truth / .8.
   expect_lt(abs(as.numeric(f$covariateEffects$AbilityStd) - truth), .06)
 })

@@ -27,9 +27,8 @@ test_that("laplace records timing and optimizer diagnostics", {
   expect_true(all(dx$itemTargetEvals >= 1))
   expect_true(all(dx$outerIterSec >= 0))
   expect_true(all(dx$itemStepSec >= 0))
-  ## (personStepSec and refreshStepSec, always NA since the alternating
-  ## backend was withdrawn, are gone; the person modes are solved inside each
-  ## evaluation.)
+  ## The person modes are solved inside each evaluation, so there is no
+  ## separate person-step or refresh timing to report.
   expect_false(any(c("personStepSec", "refreshStepSec", "strictCriterion") %in% names(dx)))
   expect_true(all(dx$objectiveEvalSec >= 0))
 })

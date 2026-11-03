@@ -11,7 +11,7 @@
 ## information is checked the same way, against the differenced scores.
 ##
 ## Every case has free asymptotes (a 2PL hides curvature errors; see
-## test-laplace-direct-gradients.R), covariates on ability and on an item
+## test-laplace-gradients.R), covariates on ability and on an item
 ## parameter, and in two dimensions persons with one or both abilities fixed.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
@@ -466,8 +466,8 @@ test_that("the fast adjustment holds the fit's coefficients; per-response covari
 
 ## With few responses per person most of the SD's information is missing,
 ## and its EM crawls (each change .85 of the last with four responses):
-## plain EM overran the original 30-iteration cap. The accelerated default
-## must converge well within it, to the same point.
+## plain EM needs more than 30 iterations here. The accelerated default must
+## converge in fewer, to the same point.
 test_that("the adjustment's SD re-estimation converges on thin data", {
   skip_on_cran()
   set.seed(31)
@@ -495,8 +495,8 @@ test_that("the adjustment's SD re-estimation converges on thin data", {
 ## A per-response covariate that depends on the response itself, like time
 ## on the item, added to an ability model whose predictors already vary
 ## within person: outer-product steps far from the curvature, capped at
-## first. Extrapolating capped steps once sent this to an SD of 59 and
-## never converged (plain iteration: 26). The acceleration must not lose
+## first. Extrapolating capped steps would send this to an SD of 59 and
+## never converge (plain iteration: 26). The acceleration must not lose
 ## to plain iteration, and must land on the same point.
 test_that("the adjustment's acceleration is safe far from the optimum", {
   skip_on_cran()
@@ -527,7 +527,7 @@ test_that("the adjustment's acceleration is safe far from the optimum", {
 })
 
 ## A covariate that takes most of the variance leaves a small residual SD.
-## The SD's update once added a jitter of 1e-6 to the variance, which put a
+## A jitter of 1e-6 added to the variance in the SD's update would put a
 ## floor of 1e-6 / (2 SD^2) under its change: above the tolerance for any
 ## SD below .7, so such an adjustment could never converge.
 test_that("the adjustment converges when the residual SD is small", {

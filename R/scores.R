@@ -13,8 +13,8 @@
 ##   d/dpsi log p(y_i) = E[ d/dpsi log p(y_i | theta) | y_i ],
 ##
 ## taken by adaptive Gauss-Hermite quadrature centred at the person's Laplace
-## mode (src/agq_backend.cpp, which already formed these terms for the fit's
-## gradient and now writes them out per row). The information is the Louis
+## mode (src/agq_backend.cpp, which forms these terms for the fit's gradient
+## and writes them out per row). The information is the Louis
 ## identity on the same nodes. With one node the expectation collapses to the
 ## mode, which is the plug-in score of a joint (fixed-effects) estimator --
 ## kept as `nodes = 1` for comparison, not as a recommendation.
@@ -24,8 +24,8 @@
 ## evaluated at an estimated ability does not: the ability estimate's own error
 ## (shrinkage, or the incidental-parameter bias of joint ML) leaves a residual
 ## pattern in theta, and when the covariate is correlated with ability that
-## pattern is ordered by the covariate. That is the inflated Type I error the
-## fixed-effects score tests showed under impact, and the reason they had to
+## pattern is ordered by the covariate. That is the inflated Type I error
+## fixed-effects score tests show under impact, and the reason they have to
 ## residualise the covariate on estimated ability. The marginal score has
 ## conditional mean zero when the model is right -- which includes the
 ## covariate in the ability model (`personPreds`) when ability depends on it.
@@ -65,9 +65,9 @@
 ## other responses: positive semidefinite, free of the response, and the
 ## default. The observed (Louis) information is the alternative; a single
 ## response's can be negative, and on thin items (tens of responses) the
-## observed efficient information for a discrimination split by a factor
-## collapsed while the scores still varied (0.0007 against 0.46 from the
-## outer product, LM 1257 on 35 responses). On a simulated thin bank with no
+## observed efficient information for a discrimination split by a factor can
+## collapse while the scores still vary (0.0007 against 0.46 from the outer
+## product, LM 1257 on 35 responses). On a simulated thin bank with no
 ## DIF (50 to 200 responses an item) the tests rejected at .05 as follows:
 ## expected 3.8-5.5 per cent (discrimination) and 5.0 (intercept); observed
 ## 4.6-5.8 once the collapsed ones were withheld; outer product 7-12.
@@ -139,11 +139,11 @@ bigIRT_score_setup <- function(fit, cores = 1L, jitter = 1e-6, person_tol = 1e-1
   rc <- if(is.null(rows)) bigIRT_laplace_row_context(sdat) else bigIRT_laplace_row_context(sdat, rows = as.integer(rows))
   if(!length(rc$rows)) stop("This fit has no training responses.")
   ## The state must reproduce the fit's own row-level item parameters. A fit
-  ## with normalise = TRUE moved those (and the person side) onto another
-  ## metric while the raw item parameters stayed put, so the two no longer
+  ## with normalise = TRUE moves those (and the person side) onto another
+  ## metric while the raw item parameters stay put, so the two no longer
   ## describe one model and nothing computed from them would mean anything.
   ## Checked on each item's first response and 20,000 others: a fit on
-  ## another metric is off on every row, and every row of the check cost a
+  ## another metric is off on every row, and checking every row would cost a
   ## response-level copy of each row parameter, on every purification pass.
   if(is.null(int$state) && !is.null(fit$pars$b_row)){
     it_r <- sdat$item[rc$rows]
@@ -247,8 +247,7 @@ bigIRT_score_args_rows <- function(args, keep){
 ## One quadrature pass at the setup's person modes (bigIRT_score_setup): the
 ## kernel's data arguments, the modes and precisions it centres on, the rule,
 ## and whatever the caller asks for in `...`. `post = TRUE` takes the rows the
-## posteriors come from (all but the held-out ones). Eight callers wrote this
-## call out in full.
+## posteriors come from (all but the held-out ones).
 bigIRT_score_agq <- function(st, rule, ..., post = FALSE)
   do.call(bigIRT_agq_fg_cpp_impl, c(if(post) st$args_post else st$args, list(
     theta_mode = st$posterior$theta_mode, precision = st$posterior$precision,
@@ -317,16 +316,17 @@ bigIRT_score_person_terms <- function(aq, st){
 ## eight responses per person and .85 with four: 33 and 67 iterations); the
 ## outer-product steps taken when predictors vary within person have a slow
 ## mode of their own (.84 and .82 on Mindsteps, the latter 93 iterations);
-## and the two are coupled. Extrapolating each on its own (Aitken) worked
-## when one was slow and fought when both were, ending further from the
+## and the two are coupled. Extrapolating each on its own (Aitken) works
+## when one is slow and fights when both are, ending further from the
 ## optimum after 50 iterations than plain iteration. So the whole vector --
 ## mean, coefficients, log SDs -- is extrapolated jointly by SQUAREM
 ## (Varadhan & Roland, 2008, scheme S3): two plain passes, a step along their
 ## squared extrapolation, and a pass from there. Never next to a capped
 ## step, which is far from the asymptotic regime (extrapolating capped steps
-## once threw the SD to 59 and never converged); the step length is capped,
-## and a point that moves an SD by more than a factor of two, or whose next
-## pass is no closer to a fixed point than the plain one, is not taken.
+## can throw the SD to 59, and the iteration then does not converge); the step
+## length is capped, and a point that moves an SD by more than a factor of
+## two, or whose next pass is no closer to a fixed point than the plain one,
+## is not taken.
 bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter = 1e-6,
   est_sd = FALSE, accelerate = TRUE, max_alpha = 50){
   sdat <- st$sdat; K <- st$K; N <- st$N
@@ -335,7 +335,7 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
   if(!free_mean && P == 0L && !isTRUE(est_sd)) return(st)
   ap <- st$args_post
   ## (The whole matrix when it is all the fit's predictors: subsetting every
-  ## column copied it.)
+  ## column would copy it.)
   Xr <- if(P > 0L){
     pm <- ap$person_pred
     if(!is.matrix(pm)) pm <- as.matrix(pm)
@@ -360,8 +360,8 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
     ## By column: the mean and the predictors constant within person enter
     ## by person, their weight factoring out of the person's sum; only the
     ## ones that vary need the responses. The response-length product of the
-    ## whole predictor matrix, made for every dimension on every pass, was
-    ## the largest allocation of a purified DIF screen.
+    ## whole predictor matrix, made for every dimension on every pass, would
+    ## be the largest allocation of a purified DIF screen.
     xv <- c(if(free_mean) FALSE, xvar)
     Xpc <- matrix(0, N, length(xv))
     ## (Constant within person, so each person's first response holds it.)
@@ -392,11 +392,11 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
     ## predictors have: under improveModel's commonEffects, one effect shared
     ## by a partition's dimensions, or each general dimension's own and none
     ## on a group dimension. Shared across every dimension instead, a
-    ## covariate added after a fit with a group dimension took an effect on
+    ## covariate added after a fit with a group dimension takes an effect on
     ## the group dimension that the model does not have: on a simulated
     ## testlet, 0.61 on both dimensions where a refit puts 0.91 on the
     ## general one and none on the group, and the DIF tests under it
-    ## correlated .31 with a refit's on the items without DIF (1.000 in one
+    ## correlate .31 with a refit's on the items without DIF (1.000 in one
     ## dimension). test-score-adjust-map.R.
     if(P > Pfit){
       key <- apply(m0, 2L, function(v){ z <- v > 0L
@@ -423,8 +423,8 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
   sd_of <- function(st) sqrt(diag(solve(P0_of(st$prior_prec))))
   R0 <- stats::cov2cor(solve(P0_of(st$prior_prec)))
   ## No jitter on Sig: it is positive definite by construction, and a jitter
-  ## of 1e-6 put a floor of 1e-6 / (2 SD^2) under every SD change, above the
-  ## tolerance for any SD below .7.
+  ## of 1e-6 would put a floor of 1e-6 / (2 SD^2) under every SD change, above
+  ## the tolerance for any SD below .7.
   set_sd <- function(st, sdv){
     pa <- bigIRT_prior_precision_array(solve(diag(sdv, K) %*% R0 %*% diag(sdv, K)), Nsubs = N, K = K)
     st$prior_prec <- pa; st$args$prior_precision <- pa; st$args_post$prior_precision <- pa
@@ -572,10 +572,10 @@ bigIRT_score_refit_ability <- function(st, rule, maxit = 50L, tol = 1e-7, jitter
 ## its gradient is the Fisher identity's, sum_i (E[(theta_i - mu_i)^2 | y_i] -
 ## s2) / (2 s2^2), from the same pass's posterior means and variances, and the
 ## root is found by secant steps on it (the EM step when a secant step is not
-## safe). The decomposition alone was close at moderate impact (within .003 to
+## safe). The decomposition alone is close at moderate impact (within .003 to
 ## .006 SD of the full re-estimate at 1 SD of impact) but .07 to .10 off at
-## 3.5 SD with ten items, where the fit's normal ability distribution no longer
-## has the total variance the decomposition assumes, and the tests went with
+## 3.5 SD with ten items, where the fit's normal ability distribution does not
+## have the total variance the decomposition assumes, and the tests go with
 ## it (40 per cent of clean items rejected, against 15 for the full one).
 ## Newton and secant both converge superlinearly, so a few passes.
 ##
@@ -779,7 +779,7 @@ bigIRT_score_compute <- function(fit, nodes = NULL, information = TRUE, cores = 
   ## equivalent one (scoreTest's effects).
   ## Without item predictors on the loadings or asymptotes these are the
   ## item's own, so one row per item suffices; computing them for every row
-  ## doubled the time of a purified screen on 20 million responses.
+  ## would double the time of a purified screen on 20 million responses.
   if(all(c(sdat$NAitemPreds, sdat$NCitemPreds, sdat$NDitemPreds) == 0)){
     first <- !duplicated(rc$items)
     re <- bigIRT_laplace_row_effective(st$state, sdat, thetaBase = matrix(0, N, K), rows = rc$rows[first])
@@ -820,8 +820,8 @@ bigIRT_score_compute <- function(fit, nodes = NULL, information = TRUE, cores = 
   Pr <- as.integer(st$P_real %||% 0L)
   xb <- matrix(0, N, K)
   if(Pr > 0L){
-    ## (The matrix itself when these are all its columns: the column subset
-    ## copied every predictor of every response.)
+    ## (The matrix itself when these are all its columns: a column subset
+    ## would copy every predictor of every response.)
     Xr <- st$args$person_pred
     if(!is.matrix(Xr)) Xr <- as.matrix(Xr)
     if(ncol(Xr) != Pr) Xr <- Xr[, seq_len(Pr), drop = FALSE]

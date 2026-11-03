@@ -1,7 +1,7 @@
-## The optimiser's coordinates for an item-covariate coefficient are meant to
-## be divided by that covariate's SD (bigIRT_laplace_par_scale). sdat holds the
-## covariates by column index and itemPreds without dimnames, so the lookup by
-## name never matched and every SD was taken as 1, until November 2026.
+## The optimiser's coordinates for an item-covariate coefficient are divided
+## by that covariate's SD (bigIRT_laplace_par_scale). sdat holds the
+## covariates by column index and itemPreds without dimnames, so a lookup by
+## name would never match and would silently take every SD as 1.
 
 par_scale_fit <- function(mult){
   set.seed(1102)

@@ -22,10 +22,10 @@ itemInformation(
 
 \item{method}{Character. \code{"exact"} takes each item's block of the full
 inverse of the exact Hessian of the fitted objective -- the refined
-marginal when \code{laplaceRefine} ran -- so every standard error allows for
-the other items and the shared parameters being estimated too; it is read
-from the fit's convergence certificate when that kept it (see
-\code{laplaceCertify} in \code{\link[=fitIRT]{fitIRT()}}), which costs nothing and needs no
+marginal when \code{refine} in \code{\link[=irtControl]{irtControl()}} ran -- so every standard error
+allows for the other items and the shared parameters being estimated too;
+it is read from the fit's convergence certificate when that kept it (see
+\code{certify} in \code{\link[=irtControl]{irtControl()}}), which costs nothing and needs no
 internals, and computed otherwise. \code{"auto"} takes \code{"exact"} when the
 certificate kept it, and otherwise times one evaluation and takes
 \code{"hessian"} when it fits \code{time_budget}. \code{"hessian"} differences the

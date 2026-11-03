@@ -1,9 +1,9 @@
 
-## `laplaceStatus$beta_frozen` used to be set from `sdat$NpersonPreds > 0`, so
-## it read TRUE for every fit that had person predictors at all -- exactly the
-## fits in which the coefficients are estimated -- and `print()` then announced
-## that the effects "were held fixed". The flag has to describe what the
-## optimiser did with the coefficients, not whether any exist.
+## `laplaceStatus$beta_frozen` describes what the optimiser did with the
+## ability coefficients, not whether any exist. Read from
+## `sdat$NpersonPreds > 0`, it would be TRUE for exactly the fits in which the
+## coefficients are estimated, and `print()` would announce that the effects
+## "were held fixed".
 
 test_that("a fit that moves Abilitybeta off its start does not report frozen effects", {
   ## Deliberately not skipped on CRAN: the fit is a second, and a flag that

@@ -1,9 +1,9 @@
-## The kernels group responses by person through an index (bigirt_obsindex.h).
-## They used to rebuild it on every call -- two serial passes over every
-## response, twice per evaluation, a third of an evaluation at 16 threads --
-## and now borrow the row context's (person_row_order, person_row_start). The
-## borrowed index must give exactly what the built one gives, and one that
-## does not belong to the responses must be refused, not used.
+## The kernels group responses by person through an index (bigirt_obsindex.h)
+## borrowed from the row context (person_row_order, person_row_start), not
+## rebuilt per call: that would take two serial passes over every response,
+## twice per evaluation, a third of an evaluation at 16 threads. The borrowed
+## index must give exactly what a built one gives, and one that does not
+## belong to the responses must be refused, not used.
 
 index_fixture <- function(){
   set.seed(31)

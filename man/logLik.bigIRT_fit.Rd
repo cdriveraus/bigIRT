@@ -24,6 +24,6 @@ An object of class \code{logLik}, with attributes \code{df}, \code{nominal_df},
 The log-likelihood with the abilities integrated out, at the fitted item
 parameters, with the item prior density removed and the ability prior's
 normalising constants restored. For a joint-MAP fit (\code{marginalApprox = "map"}), the marginal likelihood of the same model evaluated at the MAP
-estimates, by the approximation \code{laplaceRefine} selects, so that fits by
-either estimator are compared on one scale.
+estimates, by the approximation \code{refine} in \code{\link[=irtControl]{irtControl()}} selects, so that
+fits by either estimator are compared on one scale.
 }

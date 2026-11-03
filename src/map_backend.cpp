@@ -10,11 +10,10 @@
 //
 // which is the same person kernel the Laplace path maximises, without the
 // prior's normalising constant. The maximiser of f is the joint mode: at it,
-// every theta_i is its person's mode and psi is stationary. This replaces a
-// Stan model that optimised every person and item coordinate jointly by
-// L-BFGS, which had to find a few hundred thousand person coordinates with a
-// quasi-Newton memory of a hundred and a single step size shared with the
-// items.
+// every theta_i is its person's mode and psi is stationary. Profiling spares
+// the optimiser what a joint L-BFGS over every person and item coordinate
+// faces: a few hundred thousand person coordinates, a quasi-Newton memory of
+// a hundred, and a single step size shared with the items.
 //
 // THE GRADIENT needs no adjoint. theta_i* maximises lp_i, so d lp_i / d theta
 // is zero there in every free dimension and the envelope theorem leaves only
@@ -247,7 +246,7 @@ struct MapWorker : public RcppParallel::Worker {
             const int q = A_ref(o, k);
             const double raw = invspApars[q - 1] + beta_term(o, A_pred, invspAbeta, beta_row(q, invspAbeta));
             // The loading link: softplus, or the identity for a signed
-            // loading (see the note at the top of laplace_backend.cpp).
+            // loading (see the note on the link in bigirt_common.h).
             bigirt_loading(raw, A_signed[q - 1] != 0, a, am);
           }
           a_[ik] = a; am_[ik] = am;

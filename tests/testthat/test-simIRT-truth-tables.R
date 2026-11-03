@@ -1,11 +1,11 @@
 ## simIRT's personPars and its item-predictor merge at K > 1.
 ##
-## personPars took dat$Ability from each person's first row, which is the
-## ability on that row's own scale, so at K > 1 "X1" held an arbitrary
-## dimension and the rest were missing -- and the merge recipe in CLAUDE.md
-## would have compared it against the fit's X1 without complaint. The legacy
-## item-predictor merge was an inner join on Item = 1:Nitems, which dropped
-## every response to scales 2..K.
+## personPars must carry every dimension. Taken from each person's first row
+## of dat$Ability -- the ability on that row's own scale -- "X1" would hold
+## an arbitrary dimension and the rest would be missing, and the merge recipe
+## in CLAUDE.md would compare it against the fit's X1 without complaint. The
+## legacy-mode item-predictor merge must keep every scale's responses; an
+## inner join on Item = 1:Nitems would drop every response to scales 2..K.
 
 test_that("personPars carries every dimension, in fitIRT's column names", {
   for(mirt in c(FALSE, TRUE)){

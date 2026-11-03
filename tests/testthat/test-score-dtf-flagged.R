@@ -1,7 +1,6 @@
-## Which items the DTF summary treats as having DIF. It used p_fdr < .05 in
-## every case, so with purifyAlpha != .05, or when the anchor floor kept an
-## item with a small p, it summed over a different set from the one the
-## purification had actually used.
+## Which items the DTF summary treats as having DIF: the set purification
+## actually used. A fixed p_fdr < .05 would give a different set whenever
+## purifyAlpha != .05, or when the anchor floor keeps an item with a small p.
 
 test_that("DTF counts the items purification did not keep as anchors", {
   f <- bigIRT_score_dtf_flagged

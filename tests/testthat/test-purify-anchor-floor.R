@@ -1,9 +1,10 @@
-## Purification that flags every item had nothing left to anchor on and
-## stopped with an error, which modificationTests (and so improveModel)
-## swallowed: a failed DIF screen looked like a covariate with no DIF
-## candidates. Data that do it: a group gap in one of two correlated
-## subdomains, fitted with one dimension, so every item shows DIF along the
-## group (one subdomain's items easier, the other's harder).
+## Purification that flags every item has nothing left to anchor on, so it
+## keeps a floor of anchors rather than stopping; and a DIF screen that does
+## fail is reported by modificationTests (and so improveModel), not mistaken
+## for a covariate with no DIF candidates. Data that flag every item: a group
+## gap in one of two correlated subdomains, fitted with one dimension, so
+## every item shows DIF along the group (one subdomain's items easier, the
+## other's harder).
 floor_data <- function(seed = 7L, N = 3000L, J = 10L){
   set.seed(seed)
   R <- matrix(c(1, .5, .5, 1), 2)

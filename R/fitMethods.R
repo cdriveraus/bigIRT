@@ -55,8 +55,8 @@ bigIRT_plot_laplace_diag_df <- function(diagdf, logGrad = TRUE, showTiming = TRU
     col = c("#3caea3", "#f6d55c"), pch = c(19, 17), bty = "n", cex = 0.85)
 
   if(isTRUE(showTiming)){
-    ## One evaluation is one step: the person and refresh series of the
-    ## withdrawn alternating backend were always NA here.
+    ## One evaluation is one step, so there is no separate person or refresh
+    ## timing to plot.
     graphics::plot(x, diagdf$outerIterSec, type = "b", pch = 19, col = "#173f5f",
       xlab = "Outer iteration", ylab = "Seconds",
       ylim = c(0, max(diagdf$outerIterSec, na.rm = TRUE)),

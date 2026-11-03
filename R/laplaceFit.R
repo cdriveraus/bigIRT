@@ -141,9 +141,9 @@ bigIRT_laplace_evaluator <- function(state, sdat, prior_precision, context, layo
 
 ## Newton polish.
 ##
-## L-BFGS gives up early on large problems: at 8 million responses it stopped
+## L-BFGS gives up early on large problems: at 8 million responses it stops
 ## reporting progress with a Newton decrement of 300, and a single Newton step
-## from that point recovered 146 units of objective against 149.5 predicted.
+## from that point recovers 146 units of objective against 149.5 predicted.
 ## The curvature needed is the per-item information the empirical-Bayes path
 ## already builds, so each step costs one closed-form assembly plus a short
 ## backtracking search. The item blocks carry essentially all of the remaining
@@ -235,8 +235,8 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   ## bound. Each such stretch of steps gains on the held nodes and loses on
   ## the objective, so a run of them walks the item out along its own ray,
   ## every re-centring a little lower than the last. A three-dimensional
-  ## 2PL with priors = FALSE took an item from a discrimination of 58 to
-  ## 6197 that way and ended 46 nats below where the refinement started.
+  ## 2PL with priors = FALSE can take an item from a discrimination of 58 to
+  ## 6197 that way and end 46 nats below where the refinement started.
   ## So each re-centred point is judged against `best`, the best re-centred
   ## point so far, and a stretch that ends lower by more than `slack` is
   ## undone: the fit goes back to `best` and on with nodes that move, where
@@ -246,7 +246,7 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   ## anything being exploited: on regularised 2PL to 4PL fits in three
   ## dimensions by up to 6e-6 nats per person (in five, under 1e-4 nats in
   ## all at 3,000 persons), where the exploited stretches of seven
-  ## unregularised benchmark fits lost from 2e-3 per person up.
+  ## unregularised benchmark fits lose from 2e-3 per person up.
   ## `slack` is 1e-4 per person, between the two; below it the fit goes on,
   ## `best` unchanged, and returns `best` if it ends lower (refine_from), so
   ## the end is never more than `tol` below the best point seen.
@@ -263,15 +263,15 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   ## optimum wherever pulling it back along its own ray gains: the gradient
   ## along a step item's ray vanishes, so no optimiser walks one back, held
   ## nodes or not. The unregularised Laplace 2PL hands the refinement such
-  ## items (a discrimination of 58 where the exact marginal's maximum was
-  ## 3.3, on the case above), and with moving nodes the refinement stopped
+  ## items (a discrimination of 58 where the exact marginal's maximum is
+  ## 3.3, on the case above), and with moving nodes the refinement stops
   ## at 52. So the refinement starts, and when it ends starts again, from
   ## the run-off items pulled back wherever that gains on its own objective.
   ## With `to` NULL each item goes to the best of the certificate's probe
   ## points short of the screen itself (half, a quarter and an eighth of
   ## it: an item put exactly on the screen is no longer screened, so a
-  ## refinement that could not move it would leave it there unnamed, as two
-  ## of 80 unregularised 3D fits did), in order of gain, one at a time while
+  ## refinement that could not move it would leave it there unnamed, as in
+  ## two of 80 unregularised 3D fits), in order of gain, one at a time while
   ## the value rises; with `to` a fraction of the screen, every run-off item
   ## goes there, gain or not (the retries below). NULL when nothing has run
   ## off and no evaluation was made; otherwise the re-centred evaluation at
@@ -389,10 +389,10 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   res <- refine_from(start$x, start)
   ## Pulling back only where it gains is not enough. A run-off item's
   ## neighbours adapt to it, so at the end of the case above pulling item
-  ## 12 back alone lost 1.4 nats -- and yet the objective had an optimum 20
-  ## nats higher with no item run off, which the refinement reached from
+  ## 12 back alone loses 1.4 nats -- and yet the objective has an optimum 20
+  ## nats higher with no item run off, which the refinement reaches from
   ## every run-off item pulled to a quarter of the screen together, a pull
-  ## that first cost 23. So while the best end so far has run-off items,
+  ## that first costs 23. So while the best end so far has run-off items,
   ## they are all pulled to a quarter, an eighth and a half of the screen
   ## (5, 2.5 and 10 logits per SD by default) in turn and the refinement
   ## rerun; the best end is kept, and the retries stop at one that gained
@@ -439,15 +439,15 @@ bigIRT_laplace_refine <- function(obj, fit, refine, sdat, layout, tol, niter, co
   ## Guard. A legitimate refinement moves the objective by a few nats (17
   ## on a 20,000-person 3PL); an approximation the optimiser has learned to
   ## exploit moves it without bound (a second-order Laplace refinement of a
-  ## two-dimensional 3PL went to 1e13). Past half a nat per person, go back
+  ## two-dimensional 3PL goes to 1e13). Past half a nat per person, go back
   ## to the Laplace optimum rather than report the exploited point.
   ##
   ## A loss is another matter. Each stretch above is judged against the best
   ## re-centred point and only moves that gain are taken, so the end cannot
   ## be more than `tol` below the start, and the half-a-nat-per-person
   ## allowance a gain needs has no counterpart for a loss: a refinement
-  ## that ended lower on its own objective did not follow it, and nothing
-  ## it reached can be trusted. That once let a 46-nat loss through.
+  ## that ends lower on its own objective has not followed it, and nothing
+  ## it reached can be trusted.
   gain_r <- -rf$f - (-e_r$f)
   if(!is.finite(gain_r) || gain_r < -tol || gain_r > max(50, 0.5 * as.numeric(sdat$Nsubs))){
     warning(sprintf(paste0(if(isTRUE(gain_r < 0))
@@ -594,8 +594,8 @@ bigIRT_laplace_optimize_direct <- function(state, sdat, prior_precision,
 
   ## The final evaluation is fresh, with the clipping counters reset, so they
   ## describe the fitted point rather than every trial point the line search
-  ## visited: counted along the path, whether a fit "clipped a lot" depended
-  ## on the optimiser that got there.
+  ## visited: counted along the path, whether a fit "clipped a lot" would
+  ## depend on the optimiser that got there.
   bigIRT_laplace_clip_counts(reset = TRUE)
   obj$forget()
   final <- obj$get(fit$par)

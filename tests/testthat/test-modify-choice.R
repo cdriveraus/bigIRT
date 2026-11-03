@@ -1,9 +1,9 @@
 ## How improveModel chooses between alternatives that both pass the gate
 ## (bigIRT_modify_prefer): the one with fewer terms, unless a larger one beats
 ## it on the held-out persons by the gate itself. Chosen by the larger gain
-## alone, near ties went to noise: with a gap specific to one subdomain at
-## 20,000 simulated persons, DIF on all 20 of its items beat the 2-term effect
-## by dimension in 9 of 50 runs, by 0.02 to 2.7 nats out of about 100.
+## alone, near ties would go to noise: with a gap specific to one subdomain at
+## 20,000 simulated persons, DIF on all 20 of its items beats the 2-term
+## effect by dimension in 9 of 50 runs, by 0.02 to 2.7 nats out of about 100.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
@@ -34,10 +34,10 @@ test_that("of two passing alternatives, the smaller is kept unless the larger be
   expect_true(is.na(pref(alt(small, 20), a_tie)$z))
 })
 
-## A batch fit's warnings were suppressed, so a fit that stopped short (an
-## iteration limit here; unresolved person modes on simulated data, where
-## such fits ended up to 33,000 nats below a normal one) looked like a
-## batch that did not help. They are kept in the path and the result.
+## A batch fit's warnings are kept in the path and the result. Without them
+## a fit that stops short (an iteration limit here; unresolved person modes
+## on simulated data, where such fits end up to 33,000 nats below a normal
+## one) looks like a batch that did not help.
 test_that("a batch fit's warnings are kept, not dropped", {
   skip_on_cran()
   set.seed(5); N <- 600; J <- 12
@@ -58,7 +58,7 @@ test_that("a batch fit's warnings are kept, not dropped", {
 ## On a resumed run the chosen alternative's fit may be missing from the
 ## checkpoint (it lost under the rule the run was made with, so only its
 ## verdict was kept). The current model is then refitted when it is next
-## needed, stored under its step, and the run finishes as before.
+## needed, stored under its step, and the run reaches the same result.
 test_that("a resumed run refits the current model when its fit is not in the checkpoint", {
   skip_on_cran()
   set.seed(21); N <- 3000; J <- 20

@@ -2,15 +2,14 @@
 ## the spread of its ability point estimates.
 ##
 ## Point estimates are shrunk toward the prior mean: at ten responses per
-## person their SD is about .75 on a metric whose latent SD is 1. Until October
-## 2026 normaliseIRT/normaliseMIRT, compareIRTmodels' "normalized" form and
-## fitIRT(normalise = TRUE) all standardised by that spread, flattening a fit's
-## discriminations by about a quarter -- on a metric the ability prior had
-## already fixed -- while a simulated truth, standardised by its true
-## abilities, was left alone. The paper's simulations scored curve recovery
-## that way and so favoured whichever engine's slopes were steeper. Separately,
-## normaliseIRT(robust = TRUE) set the interquartile range, not a standard
-## deviation, to normaliseScale.
+## person their SD is about .75 on a metric whose latent SD is 1. Standardised
+## by that spread, a fit's discriminations would flatten by about a quarter --
+## on a metric the ability prior has already fixed -- while a simulated truth,
+## standardised by its true abilities, is left alone, so curve recovery would
+## favour whichever engine's slopes are steeper. normaliseIRT/normaliseMIRT,
+## compareIRTmodels' "normalized" form and fitIRT(normalise = TRUE) all use
+## the latent distribution. Separately, normaliseIRT(robust = TRUE) sets a
+## standard deviation, not the interquartile range, to normaliseScale.
 
 test_that("normaliseIRT's robust scale is a standard deviation, not an interquartile range", {
   set.seed(1)
@@ -44,8 +43,8 @@ test_that("normalising a fit already on the prior's metric leaves its loadings i
   a_norm <- z$itempars[form == "normalized" & source == "estimated" & parameter == "A", value]
   expect_lt(abs(mean(a_norm) / mean(a_raw) - 1), .05)
   ## The normalized curve RMSE is then no worse than the raw one by more
-  ## than the small scale correction; before, it was inflated by the
-  ## flattening.
+  ## than the small scale correction; flattening the loadings would inflate
+  ## it.
   c_raw <- mean(unique(z$itempars[form == "raw" & source == "estimated", .(item, itemCurveRMSE)])$itemCurveRMSE)
   c_norm <- mean(unique(z$itempars[form == "normalized" & source == "estimated", .(item, itemCurveRMSE)])$itemCurveRMSE)
   expect_lt(c_norm, c_raw * 1.15)
@@ -66,13 +65,10 @@ test_that("a mirt fit is standardised by its estimated latent distribution", {
 
 ## normalise = TRUE is a reparameterisation: nothing a fit predicts or
 ## reports about measurement may change, and every part of the fit must move
-## with the abilities. Until October 2026 it moved the abilities and the item
-## parameters only. In one dimension the person posterior stayed on the old
-## metric, so reliability() changed (.859 to .868 in one check); in any
-## dimension the covariate coefficients stayed too, so the abilities stopped
-## being base + xbar' beta; the row-level parameters looIRT() reads were not
-## moved; and logLik() read the ability prior's normalising constant from the
-## rewritten abilityPrior, so it moved as well.
+## with the abilities: the person posterior (or reliability() changes), the
+## covariate coefficients (or the abilities stop being base + xbar' beta),
+## and the row-level parameters looIRT() reads. logLik() must not move with
+## the rewritten abilityPrior's normalising constant.
 test_that("normalise = TRUE changes nothing a fit predicts or reports about measurement", {
   ## (With an estimated correlation the normalising map whitens the
   ## abilities -- theta' = (theta - centre) L^-1, which mixes the dimensions

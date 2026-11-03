@@ -1,5 +1,5 @@
-## itemDat used to assign B and C together, so a 2PL itemDat with no C column
-## failed with "column C not found". Only the columns given should be fixed.
+## Only the columns itemDat gives are fixed, each on its own, so a 2PL itemDat
+## needs no C column.
 
 test_that("a 2PL itemDat may fix A and B without a C column", {
   skip_on_cran()

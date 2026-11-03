@@ -1,7 +1,8 @@
-## The thread count (R/utils.R). fitIRT() used to call setThreadOptions() and
-## leave it, so every later parallel computation in the session ran at the
-## fit's count; and `cores` could ask for more threads than the process may
-## use (on Linux a CPU reservation sets its affinity mask).
+## The thread count (R/utils.R). fitIRT() restores the session's thread
+## setting when it finishes, or every later parallel computation in the
+## session would run at the fit's count; and `cores` is capped at the
+## threads the process may use (on Linux a CPU reservation sets its affinity
+## mask).
 
 test_that("cores defaults to six or fewer and never exceeds what is available", {
   avail <- bigIRT_available_cores()

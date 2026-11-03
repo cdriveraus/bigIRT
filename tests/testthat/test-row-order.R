@@ -1,9 +1,9 @@
 ## fitIRT sorts the data by person internally.  Everything a user indexes with
 ## their own row numbers must survive that, and the row-ordering convention
-## documented in ?fitIRT must hold.  A regression here is silent and severe:
-## before this was fixed, `pcorrect` came back in internal order, so held-out
-## evaluation on any data set that was not already sorted by person scored
-## predictions against the wrong responses.
+## documented in ?fitIRT must hold.  A failure here is silent and severe: if
+## `pcorrect` came back in internal order, held-out evaluation on any data set
+## not already sorted by person would score predictions against the wrong
+## responses.
 
 test_that("per-response predictions are invariant to input row order", {
   skip_on_cran()
@@ -76,8 +76,8 @@ test_that("training rows and predictors are applied to the intended responses", 
 
 test_that("inv_logit does not overflow for extreme linear predictors", {
   ## exp(x)/(1+exp(x)) returns NaN for x above about 710.  Fitted
-  ## discriminations that large do occur, and a single NaN silently removed a
-  ## whole replication from benchmark summaries.
+  ## discriminations that large do occur, and a single NaN can silently remove
+  ## a whole replication from benchmark summaries.
   expect_equal(inv_logit(800), 1)
   expect_equal(inv_logit(-800), 0)
   expect_equal(inv_logit(0), .5)

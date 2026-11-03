@@ -2,11 +2,11 @@
 ## A "fit" that holds exactly those parameters must therefore reproduce every
 ## item curve with zero error, and every parameter must equal its reference.
 ##
-## That fails if any generating parameter is lost on the way in. The upper
-## asymptote was: until October 2026 extractMIRTpars() replaced it with 1 for
-## every simulated item, so 4PL curve recovery -- the primary accuracy measure
-## of the paper's simulations -- was scored against curves the data did not
-## come from, for every engine alike. Nothing failed and nothing looked wrong.
+## That fails if any generating parameter is lost on the way in. An upper
+## asymptote replaced by 1, say, would score 4PL curve recovery -- the
+## primary accuracy measure of the paper's simulations -- against curves the
+## data did not come from, for every engine alike, with nothing looking
+## wrong.
 
 ## itemPars is in fitIRT's convention (intercept B). Its A column carries each
 ## item's primary loading only, so the full loading matrix comes from sim$A

@@ -1,8 +1,8 @@
 ## The convergence certificate (R/certify.R).
 ##
 ## The first half is ctsem's matrix tests for the same arithmetic
-## (tests/testthat/test-backend-optimgap.R, 2026-09-25), copied with the
-## arithmetic: the quantity is a function of a Hessian and a gradient, so a
+## (tests/testthat/test-backend-optimgap.R), copied with the arithmetic:
+## the quantity is a function of a Hessian and a gradient, so a
 ## constructed pair says whether it is right, and a constructed pair is the
 ## only way to put a genuinely flat or genuinely negative direction in front of
 ## it on demand. The second half is bigIRT's own: the noise band a differenced
@@ -185,7 +185,7 @@ test_that("with no coupling between items the block form is the dense gap", {
 test_that("transform slopes are one in the live range and vanish in the tails", {
   ## Each link's derivative relative to its value at zero: tanh for the
   ## correlation, softplus for discrimination, logistic/2 for the asymptotes.
-  expect_equal(1 - tanh(20)^2, 0)                    # the recorded failure
+  expect_equal(1 - tanh(20)^2, 0)                    # exactly flat at raw 20
   sl <- function(x) 2 * stats::plogis(x)             # softplus, relative
   expect_equal(sl(0), 1)
   expect_lt(sl(-8), 1e-3)
@@ -260,16 +260,15 @@ direct_fit <- function(sim, pl, ecorr = FALSE, priors = TRUE, modify = identity,
 }
 
 test_that("a correlation parked at the bound with a zero gradient is not certified", {
-  ## The recorded failure. Started at raw 20, tanh is exactly 1 and its
-  ## derivative exactly 0, so the gradient in that coordinate is exactly
-  ## zero, the optimiser cannot move it, and its own rule reports
-  ## convergence at rho = 1 on data generated at 0.6. The optimiser now
-  ## holds each partial correlation within +-.999 (bigIRT_laplace_corr_bounds,
-  ## test-corr-saturation.R), which clamps that start back to where the
-  ## gradient acts: it recovers, and is certified. With the bound out of the
-  ## way (as close to 1 as tanh can represent) the failure reproduces --
-  ## asserted first, so this test cannot pass by it not reproducing -- and the
-  ## certificate must still catch it.
+  ## Started at raw 20, tanh is exactly 1 and its derivative exactly 0, so
+  ## the gradient in that coordinate is exactly zero, the optimiser cannot
+  ## move it, and its own rule reports convergence at rho = 1 on data
+  ## generated at 0.6. The optimiser holds each partial correlation within
+  ## +-.999 (bigIRT_laplace_corr_bounds, test-corr-saturation.R), which clamps
+  ## that start back to where the gradient acts: it recovers, and is
+  ## certified. With the bound out of the way (as close to 1 as tanh can
+  ## represent) the parked state reproduces -- asserted first, so this test
+  ## cannot pass by it not reproducing -- and the certificate must catch it.
   set.seed(77)
   s <- simIRT(Nsubs = 800, Nitems = 10, Nscales = 2, AMean = 1, ASD = .3, BMean = 0,
     BSD = 1, AbilityCorr = matrix(c(1, .6, .6, 1), 2), logitCMean = -20, logitCSD = 0)
@@ -446,7 +445,8 @@ test_that("a certificate over budget is skipped, says so, and leaves the optimis
   expect_null(off$laplaceStatus$certificate)
   expect_error(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
     control = irtControl(certify = "yes")), "certify) must be")
-  ## A number was the exact route's budget; it is its own setting now.
+  ## A number is not taken as a budget: that is certifyBudget's, and the
+  ## error names it.
   expect_error(fitIRT(fit3$sim$dat, pl = 3L, marginalApprox = "laplace", cores = 1L,
     control = irtControl(certify = 30)), "certifyBudget")
 })
@@ -566,7 +566,7 @@ test_that("the fast certificate agrees with the exact one, for a few evaluations
   expect_equal(fast$status, ex$status)
   expect_true(f$laplaceStatus$converged)
   ## Only the item-item coupling through shared persons is dropped; on the
-  ## coverage study's fits that moved the gap by a median 2 to 20 per cent.
+  ## coverage study's fits that moves the gap by a median 2 to 20 per cent.
   expect_lt(abs(log(fast$gap / ex$gap)), log(2))
   se_f <- sqrt(apply(fast$covariance$items, 3, diag))
   se_e <- sqrt(apply(ex$covariance$items, 3, diag))
@@ -578,10 +578,10 @@ test_that("the fast certificate agrees with the exact one, for a few evaluations
 })
 
 test_that("item-specific covariate coefficients cost the fast route nothing", {
-  ## They used to be differenced as shared parameters, two evaluations each:
-  ## 2 x 45 here, and on a 500-item fit with three covariates on A and B more
-  ## than ten minutes for a fit of a few seconds. They are in the item blocks
-  ## now (src/bigirt_item_blocks.h). Both estimators, both routes.
+  ## They are in the item blocks (src/bigirt_item_blocks.h). Differenced as
+  ## shared parameters they would cost two evaluations each: 2 x 45 here, and
+  ## on a 500-item fit with three covariates on A and B more than ten minutes
+  ## for a fit of a few seconds. Both estimators, both routes.
   set.seed(9)
   s <- simIRT(Nsubs = 400L, Nitems = 15L, Nscales = 1, AMean = 1.1, ASD = .25, BMean = 0,
     BSD = 1, logitCMean = -20, logitCSD = 0)
@@ -655,10 +655,9 @@ test_that("a fast-route rejection on negative curvature is re-tested by the exac
   ## its verdict beyond its being the exact route's (above). It has no
   ## maximum -- one loading runs to 150-380, one or two sit on the flat tail
   ## of the softplus -- so where the optimiser stops is set by rounding. Over
-  ## the same 22 fits it was saturated 9 times, notmaximum 8 (mostly the
+  ## the same 22 fits it is saturated 9 times, notmaximum 8 (mostly the
   ## pull-back test, once an exact negative eigenvalue), suboptimal 4 and
-  ## notstationary once, with gaps from 2e-4 to 1.5 nats. This line used to
-  ## require it not to be notmaximum, which held on Windows and x86 Linux and
-  ## failed on macOS arm64.
+  ## notstationary once, with gaps from 2e-4 to 1.5 nats, and the verdict
+  ## differs by platform, so none is asserted.
   expect_equal(verdicts[1:2], c("certified", "certified"))
 })

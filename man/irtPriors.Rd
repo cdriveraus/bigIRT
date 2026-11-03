@@ -60,5 +60,5 @@ mean, \verb{*sd} the prior SD, \verb{*meanSD} the hyperprior's SD.
 irtPriors(Bsd = 1.5, abilitySD = c(1, 1.2))
 }
 \seealso{
-[], \code{\link[=fitIRT]{fitIRT()}}
+\code{\link[=irtControl]{irtControl()}}, \code{\link[=fitIRT]{fitIRT()}}
 }

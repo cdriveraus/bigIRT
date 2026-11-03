@@ -1,35 +1,18 @@
 ## Empirical-Bayes updates of the item prior hyperparameters between fits.
 
-## Empirical Bayes hyperparameter update, for either estimator.
+## Empirical Bayes hyperparameter update, for either estimator. Item
+## parameters are treated as theta_j ~ N(mu, tau^2), and each block's tau is
+## estimated from the spread of the estimates less their sampling variance
+## (em_sd below says why it subtracts rather than adding the posterior
+## variance back, as an EM M-step would). The information I_j is accumulated
+## per item from the response rows: for difficulty it is the same s^2/r
+## weight the Hessian uses, and the asymptotes and discrimination carry their
+## chain-rule factors.
 ##
-## This replaced, rather than ported, the rule the Stan joint-MAP path used
-## (withdrawn in 0.2.0), whose logic had three
-## problems. It set each prior SD to sd(estimates) * ebayesmultiplier, but the
-## spread of estimates is the spread of the truth plus estimation noise, so that
-## overstates the dispersion; the default multiplier of 2 then inflates the
-## variance fourfold, which is the wrong direction for something whose purpose
-## is regularisation. It trimmed with boxplot.stats()$out first, which pulls the
-## SD back down by an amount nobody controls, so two ad hoc corrections fight
-## each other. And it ran once rather than to a fixed point.
-##
-## The update here is the EM M-step for a normal-normal hierarchy. Item
-## parameters are treated as theta_j ~ N(mu, tau^2) with the fit returning
-## posterior modes, so
-##
-##   tau^2_new = mean( (theta_j - mu)^2 + Var(theta_j | data) )
-##
-## with Var(theta_j | data) = 1 / (I_j + 1/tau^2_old). The information I_j is
-## accumulated per item from the response rows: for difficulty it is the same
-## s^2/r weight the Hessian uses, and the asymptotes and discrimination carry
-## their chain-rule factors. Adding the posterior variance is what the ability
-## correlation M-step already did, and for the same reason: modes alone
-## understate the second moment.
-##
-## Note what this does when a parameter is unidentified. I_j is then near zero,
-## Var(theta_j | data) tends to tau^2_old, and the estimates sit at mu, so the
-## update returns roughly what it started with. That is the correct answer
-## given no information -- it is not a way of rescuing a prior that started in
-## the wrong place.
+## Not sd(estimates) times a multiplier: the spread of estimates is the
+## spread of the truth plus estimation noise, so it overstates the
+## dispersion, which is the wrong direction for something whose purpose is
+## regularisation.
 bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_context,
                                      thetaBase, multiplier = 1, min_sd = 0.05){
   eta <- as.numeric(row_effective$eta_row)
@@ -69,12 +52,12 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
   ## mean((est-mu)^2 + Var(theta_j|data)), adding the posterior variance back
   ## because posterior modes are shrunk. That is the right algebra when the
   ## estimates really are posterior means of a correctly specified hierarchy.
-  ## Here they are joint MAP estimates from a fit in which the 3PL/4PL
-  ## asymptotes are barely identified, the assumption fails, and the update
-  ## walks upward: a loose prior lets the estimates spread, the spread feeds
-  ## back as a looser prior. Measured on a 4PL with 20 responses an item, the
-  ## discrimination SD went 1.0 -> 1.37 -> 1.72 -> 2.03 -> 2.26 -> 2.48 against
-  ## a true spread of 0.33, and capping per-round growth at 1.5 only slowed it.
+  ## Here they are modes, from fits in which the 3PL/4PL asymptotes are
+  ## barely identified; the assumption fails, and the update walks upward: a
+  ## loose prior lets the estimates spread, the spread feeds back as a looser
+  ## prior. On a 4PL with 20 responses an item, the discrimination SD goes
+  ## 1.0 -> 1.37 -> 1.72 -> 2.03 -> 2.26 -> 2.48 against a true spread of
+  ## 0.33, and capping per-round growth at 1.5 only slows it.
   ##
   ## Subtracting the sampling variance instead cannot inflate. Its cost is that
   ## it double-counts shrinkage and floors when the data cannot support
@@ -83,7 +66,7 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
   ## variance, and the fitted asymptotes correlate with the truth at about .07.
   ## Flooring pools the items towards a common asymptote, and pooling is what
   ## recovers difficulty on those cells. Erring towards too much pooling costs
-  ## a little bias; erring the other way produced difficulty RMSE above 3.
+  ## a little bias; erring the other way produces difficulty RMSE above 3.
   em_sd <- function(est, info, tau_old){
     est <- as.numeric(est)
     if(length(est) < 3L || !all(is.finite(est))) return(NULL)
@@ -106,12 +89,10 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
   }
 
   ## The refs are free-parameter indices, so each information vector has one
-  ## entry per FREE parameter, aligned with the estimates. It used to be sized
-  ## at Nitems: with f parameters of a block fixed (anchors through itemDat,
-  ## fixed loadings) its last f entries stayed zero, entered
-  ## mean(1 / pmax(info, 1e-8)) at 1e8 each, and the prior SD floored at
-  ## min_sd whatever the data said. With nothing fixed the two lengths agree,
-  ## which is why it never showed.
+  ## entry per FREE parameter, aligned with the estimates. Sized at Nitems
+  ## instead, a block with f parameters fixed (anchors through itemDat, fixed
+  ## loadings) would carry f trailing zeros into mean(1 / pmax(info, 1e-8)) at
+  ## 1e8 each and floor the prior SD at min_sd whatever the data say.
   if(length(state$Bpars) >= 3L)
     set_block("B", state$Bpars, sum_by(w, context$B_ref, length(state$Bpars)))
 
@@ -172,10 +153,10 @@ bigIRT_laplace_eb_update <- function(state, sdat, context, row_effective, row_co
 ## on the diagonal depends on tau, so S_j is built once per fit and the
 ## optimisation over tau costs one small determinant per item per evaluation.
 ##
-## The discarded off-diagonal -- item i to item j through shared persons -- was
-## implemented and measured. On 80 items at both 150 and 600 responses an item
-## it changed difficulty RMSE in the fourth decimal (.3763 against .3764) for
-## about 35 per cent more time, so it is not built here.
+## The off-diagonal -- item i to item j through shared persons -- is not
+## built: on 80 items at both 150 and 600 responses an item it moves
+## difficulty RMSE in the fourth decimal (.3763 against .3764) for about 35
+## per cent more time.
 bigIRT_laplace_hyper_pieces <- function(state, sdat, context, row_effective,
                                         row_context, posterior, thetaBase){
   if(is.null(posterior$covariance))
@@ -216,15 +197,12 @@ bigIRT_laplace_hyper_pieces <- function(state, sdat, context, row_effective,
   if(K > 1L) active <- setdiff(active, "A")
   if(!length(active)) return(NULL)
   V <- V[active]; est <- est[active]; P <- length(active)
-  ## One block per ITEM, over that item's FREE parameters. This used to group
-  ## by B_ref, which is the free-difficulty index: the same thing while every
-  ## difficulty is free, but with anchors the rows of an item with a fixed
-  ## difficulty fell into group 0 and were dropped from every block, the
-  ## unused trailing slices were prior-only and each added log tau to the
-  ## marginal, and a fixed loading or asymptote was integrated over as if it
-  ## were free. A fixed parameter is not integrated at all, so its V is zeroed
-  ## on that item's rows and the objective puts a unit on its diagonal, which
-  ## leaves the determinant that of the item's free block.
+  ## One block per ITEM, over that item's FREE parameters: grouped by item,
+  ## not by B_ref (the free-difficulty index), which would drop every row of
+  ## an item whose difficulty is anchored. A fixed parameter is not
+  ## integrated at all, so its V is zeroed on that item's rows and the
+  ## objective puts a unit on its diagonal, which leaves the determinant that
+  ## of the item's free block.
   item <- as.integer(row_context$items)
   free_row <- list(B = context$B_ref > 0L, A = aref > 0L,
                    C = context$C_ref > 0L, D = context$D_ref > 0L)[active]
@@ -250,11 +228,10 @@ bigIRT_laplace_hyper_pieces <- function(state, sdat, context, row_effective,
   ## The centre each block's spread is measured from: where estMeans leaves a
   ## centre fixed, that fixed value, which is the centre the fit's prior uses;
   ## otherwise NA, and the objective profiles it out as the estimates' mean,
-  ## which is what the update then sets it to. It used the estimates' mean in
-  ## both cases, so with a fixed centre tau was the spread about a point the
-  ## prior was not centred on: joint-MAP loadings averaging 2-3 on the raw
-  ## scale, against a fixed centre of .542, got a tight tau about their own
-  ## mean that the fit then applied about .542.
+  ## which is what the update then sets it to. The estimates' mean under a
+  ## fixed centre would measure tau about a point the prior is not centred
+  ## on: loadings averaging 2-3 against a fixed centre of .542 would get a
+  ## tight tau about their own mean, which the fit then applies about .542.
   fixed_mean <- bigIRT_block_field("fixed"); mean_names <- bigIRT_block_field("centre")
   centre <- vapply(active, function(b)
     if(identical(as.integer(sdat[[fixed_mean[[b]]]])[1], 1L)) as.numeric(sdat[[mean_names[[b]]]])[1]

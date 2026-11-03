@@ -25,7 +25,7 @@
 #' at the model as it stands after the batches kept before it. So DIF is
 #' judged with the dimensions in, where a group difference specific to one
 #' subdomain can be the covariate's effect on that dimension rather than DIF
-#' on its items (in one dimension it looks exactly like DIF, and was kept as
+#' on its items (in one dimension it looks exactly like DIF, and is kept as
 #' such in 90 to 100 per cent of simulated runs with none). An unmodelled
 #' asymptote likewise looks like DIF between groups of different ability. A
 #' covariate's effect on ability is in the model before DIF along it is
@@ -60,7 +60,7 @@
 #' Of alternatives that pass the gate, the one with fewer terms is kept,
 #' unless a larger one beats it on the held-out persons by the gate itself
 #' (`minGain`, `minZ`, the larger against the smaller). Chosen by the larger
-#' gain alone, near ties went to noise: DIF on all of a subdomain's items
+#' gain alone, near ties go to noise: DIF on all of a subdomain's items can
 #' beat the subdomain's own effect, 20 terms against 2, by under 3 nats out
 #' of about 100. The comparison is in `path` (`vs_smaller_gain`,
 #' `vs_smaller_z`).
@@ -136,8 +136,8 @@
 #'   covers a dimension's items wholesale where the gap differs by
 #'   dimension, so without this a gap specific to one dimension with true
 #'   DIF inside it can be described only as one or the other: on simulated
-#'   data the item DIF won, took in the gap on many of the dimension's items,
-#'   and the next round could not undo it.
+#'   data the item DIF wins, takes in the gap on many of the dimension's
+#'   items, and the next round cannot undo it.
 #' @param gateCluster Optional: a column of `dat`, constant within person,
 #'   naming the cluster each person belongs to (a school, say). The gate's z
 #'   (and the comparison between alternatives) then uses a cluster-robust
@@ -186,9 +186,9 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   dat <- data.table::as.data.table(dat)
   if(!scale %in% names(dat)) { dat <- data.table::copy(dat); data.table::set(dat, j = scale, value = 1L) }
   ## Every covariate a batch can put into fitIRT has to be complete: fitIRT
-  ## refuses missing values, the screens drop them, and the bases carried
-  ## them as NA, so a screen could flag items for a covariate whose batch then
-  ## could not be built (the error escaped mid-run, from qr()). Say so first.
+  ## refuses missing values, the screens drop them, and the bases carry them
+  ## as NA, so a screen could flag items for a covariate whose batch then
+  ## cannot be built (failing mid-run, in qr()). Say so first.
   covs <- intersect(unique(c(personPreds, personCovariates, responseCovariates, difCovariates)), names(dat))
   na_n <- vapply(covs, function(v) sum(is.na(dat[[v]])), numeric(1))
   if(any(na_n > 0))
@@ -213,20 +213,16 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     commonEffects = isTRUE(commonEffects), abilityTerms = abilityTerms)
   ## A batch is the current model with terms added, so it starts from the
   ## current model's estimates (`start`): it begins at the model it extends
-  ## and can only climb, in far fewer evaluations. (On Mindsteps one batch, a
-  ## 3-D 4PL with four DIF terms added, came back 16,551 held-out nats worse
-  ## than the model it extended, in a run at its memory limit; refitted alone
-  ## from the priors it was 2.7 nats worse. The cause was not established; a
-  ## nested batch that starts where the current model ends cannot do that.)
+  ## and can only climb, in far fewer evaluations.
   fit_spec <- function(spec, rows, start = NULL){
     a <- bigIRT_modify_build(dat, spec, base)
     if(!is.null(rows)) a$trainingRows <- rows
     if(!is.null(start)) a$startFrom <- start
     ## A fit's warnings are kept (attribute fit_warnings; the batch's row of
-    ## `path`), not dropped. Suppressed, a fit that stopped short -- on
-    ## unresolved person modes, say, which on simulated data left fits up to
-    ## 33,000 nats below a normal one -- looked exactly like a batch that did
-    ## not help.
+    ## `path`), not dropped. Suppressed, a fit that stops short -- on
+    ## unresolved person modes, say, which on simulated data can leave a fit
+    ## up to 33,000 nats below a normal one -- would look exactly like a batch
+    ## that did not help.
     w <- character()
     f <- withCallingHandlers(do.call(fitIRT, a), warning = function(x){
       w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning")
@@ -244,10 +240,10 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
     tests = list(personCovariates, responseCovariates, itemSets, dif, difCovariates, asymptotes, alpha, minEffect,
       minAsymptote, minGroupSD, minZ, minGain, nsimDim, maxGroups, difImpact, asymptotePooled, partitions,
       order))
-  ## The data's content and the build of bigIRT that made each step. Until
-  ## November 2026 only the row count and column names were recorded, so
-  ## re-cleaned data of the same shape, or a fixed package, silently reused
-  ## steps made from something else -- results assembled from two versions.
+  ## The data's content and the build of bigIRT that made each step: the row
+  ## count and column names alone would let re-cleaned data of the same
+  ## shape, or a changed package, silently reuse steps made from something
+  ## else -- results assembled from two versions.
   fp$data <- bigIRT_modify_data_digest(dat, c(score, id, item, scale,
     personPreds, personCovariates, responseCovariates, difCovariates, gateCluster))
   fp$build <- bigIRT_build_id()
@@ -308,17 +304,14 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   multi_dims <- function(s) isTRUE(base$commonEffects) && (length(s$partition) > 0L || length(s$groups) > 0L)
   ## The screen of one kind, at the model as it stands when its turn comes.
   ## A screen made before a batch was kept no longer describes the model, so
-  ## each kind is screened at the model it will be judged against. (Screened
-  ## once per round, at the round's start, DIF was judged against a
-  ## one-dimensional model whose subdomain dimensions came later in the round.
-  ## A group gap specific to one subdomain then looks like DIF on that
-  ## subdomain's items: on a simulated bank with no DIF it was kept in 90 to
-  ## 100 per cent of runs, and on Mindsteps it moved the gender and
-  ## first-language gaps by up to 0.14 years of growth.) Each kind is screened
-  ## alone: screened ahead, while nothing was yet kept, a later kind's tests
-  ## were wasted whenever a batch before it was kept, and a DIF screen takes
-  ## hours on Mindsteps (it also warned about anchors for a screen that was
-  ## never used).
+  ## each kind is screened at the model it will be judged against. Screened
+  ## once at the round's start, DIF would be judged without the subdomain
+  ## dimensions added later in the round, and a group gap specific to one
+  ## subdomain looks like DIF on that subdomain's items (kept as such in 90
+  ## to 100 per cent of runs on a simulated bank with no DIF). Each kind is
+  ## screened alone, when its turn comes: screened ahead, a later kind's tests
+  ## are wasted whenever a batch before it is kept, and a DIF screen takes
+  ## hours on Mindsteps.
   screen_at <- function(left, name){
     more_groups <- "groups" %in% left && !length(spec$partition) && length(spec$groups) < maxGroups
     sr <- step(name, spec, function(){
@@ -411,7 +404,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
       ## two are alternatives, judged against each other, and the better that
       ## passes the gate is kept; the next round screens both again at the
       ## new model. (Judged after dimensions with free effects instead, a
-      ## dimension took in DIF on a few of its items: recall of true DIF fell
+      ## dimension takes in DIF on a few of its items: recall of true DIF falls
       ## from 66 to 34 per cent on a simulated bank.) Effects by dimension
       ## without item DIF are offered first, as the more general change.
       bd <- screens$bydim
@@ -437,10 +430,10 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
             ## current screen flags is measured against a common effect, so
             ## where the gap differs by dimension it covers the dimension's
             ## items wholesale). Without it, a gap specific to one subdomain
-            ## with true DIF inside it had to be either one or the other: on
-            ## simulated data the item DIF won, took in the gap on half the
-            ## subdomain's items, and could not be undone by the next round
-            ## (false DIF on 9 to 11 items a run). The effect by dimension is
+            ## with true DIF inside it can only be one or the other: on
+            ## simulated data the item DIF wins, takes in the gap on half the
+            ## subdomain's items, and the next round cannot undo it (false
+            ## DIF on 9 to 11 items a run). The effect by dimension is
             ## tried first and keeps its fit, which the combination is
             ## screened at and starts from; then the combination; then item
             ## DIF alone.
@@ -467,7 +460,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
         ## The alternative: the asymptote free on EVERY item, pooled by the
         ## asymptote priors. Where slips or guesses are many, small and each
         ## barely identified, screening finds only the large ones (on Mindsteps
-        ## a 4PL everywhere beat the screened selection by 431 held-out nats).
+        ## a 4PL everywhere beats the screened selection by 431 held-out nats).
         sa <- screens$asymptotes
         sides <- setdiff(intersect(asymptotes, unique(sa[!is.na(p_fdr) & p_fdr < alpha, side])), spec$pooled)
         if(isTRUE(asymptotePooled) && length(sides))
@@ -483,9 +476,9 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
         ## One group dimension per round, the strongest first. Until a real
         ## dimension is modelled the general ability leans towards its items,
         ## and the other items share the leftover covariance: tried together
-        ## with a real testlet, a 15-item set with no structure of its own rode
-        ## in with it in 10 per cent of simulated runs. The next round re-screens
-        ## with the first dimension in the model.
+        ## with a real testlet, a 15-item set with no structure of its own rides
+        ## in with it in 10 per cent of simulated runs. The next round
+        ## re-screens with the first dimension in the model.
         keep <- bigIRT_modify_pick_groups(gr, attr(gr, "sets"), unlist(lapply(spec$groups, `[[`, "items")),
           min(1L, maxGroups - length(spec$groups)), alpha, minGroupSD)
         if(length(keep)) gr_alts[[1]] <- alt("groups", function(s){ s$groups <- c(s$groups, keep); s }, length(keep))

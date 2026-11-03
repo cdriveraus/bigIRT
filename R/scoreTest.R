@@ -78,8 +78,8 @@ bigIRT_score_kron_s <- function(X, S, sx)
 ## responses. That covariance is added, estimated from the projected scores:
 ## sum over persons of (sum u_r)(sum u_r)' minus sum over responses of u_r u_r'.
 ## It is exactly zero for a person with one response. On Mindsteps (12 per cent
-## of responses in a repeated pair) leaving it out had DIF along a repeat
-## attempt flag 916 items where 742 survive with it.
+## of responses in a repeated pair) leaving it out flags DIF along a repeat
+## attempt flag on 916 items, where 742 survive with it.
 bigIRT_score_lm_pieces <- function(G, Nb, S, info, test, nuis, ntrans = NULL, persons = NULL,
                                    repeat_cov = TRUE){
   Sg <- bigIRT_score_kron_s(G, S, test)
@@ -403,8 +403,8 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #'   least evidence of DIF (largest p) are kept as anchors instead -- a
 #'   rank-based constant anchor (Woods, 2009; Kopf, Zeileis & Strobl, 2015)
 #'   -- and a warning of class `bigIRT_anchor_floor` says so. Purification
-#'   that flags nearly every item had nothing left to anchor on, and stopped
-#'   with an error. It usually means the covariate's effect is not uniform
+#'   that flags nearly every item would otherwise have nothing left to anchor
+#'   on. It usually means the covariate's effect is not uniform
 #'   over the items for a reason the model lacks, such as a dimension on
 #'   which the groups differ more: in one dimension, a group difference
 #'   specific to a subdomain makes that subdomain's items look easier and the
@@ -620,7 +620,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
 ## The items whose DIF the test-functioning summary adds up: after
 ## purification, exactly those it did not keep as anchors (the anchor floor
 ## can keep an item whose adjusted p is small); otherwise those below
-## `purifyAlpha`. This used to be p_fdr < .05 in every case.
+## `purifyAlpha`.
 bigIRT_score_dtf_flagged <- function(tests, v, alpha){
   if(!nrow(tests) || !"item" %in% names(tests)) return(character(0))
   t <- tests[tests$covariate == v, ]
@@ -685,11 +685,11 @@ bigIRT_score_purify <- function(fit, out, zall, zlevel, parameters, form, items,
   tst[, `:=`(anchor = TRUE, stage = 1L)]
   ## An anchor floor. Purification that flags (nearly) every item has nothing
   ## left to anchor on: every person's posterior would be the prior, and the
-  ## score setup stopped ("leaves no responses"). On a simulated bank where a
-  ## group gap lived in one of three subdomains, a one-dimensional screen did
-  ## that in a third of replications, and improveModel, whose screens catch
-  ## errors, went on as if there were no DIF candidates. Instead the items
-  ## with the least evidence of DIF stay anchors (a rank-based constant
+  ## score setup would stop ("leaves no responses"). On a simulated bank where
+  ## a group gap lives in one of three subdomains, a one-dimensional screen
+  ## flags that many in a third of replications, and improveModel, whose
+  ## screens catch errors, would read the stop as no DIF candidates. So the
+  ## items with the least evidence of DIF stay anchors (a rank-based constant
   ## anchor), and the caller is told (`anchor_floor`).
   floor_hit <- FALSE; n_anchor <- NA_integer_
   flag_of <- function(t){
@@ -745,8 +745,8 @@ bigIRT_score_purify <- function(fit, out, zall, zlevel, parameters, form, items,
 ## enter at the centre.
 ## Is an added person-level basis already in the span of the fit's person
 ## predictors? Matching by name misses a covariate passed under another name
-## (`gender` for the fit's `gender1`), and adding it again put a redundant
-## term in the ability model and more than doubled the time of a purified
+## (`gender` for the fit's `gender1`), and adding it again puts a redundant
+## term in the ability model, which more than doubles the time of a purified
 ## screen on Mindsteps (1,222 s against 494 s).
 bigIRT_score_in_span <- function(B, sc, tol = 1e-8){
   PM <- sc$person_pred_means
@@ -848,8 +848,8 @@ bigIRT_score_test_items <- function(sc, zall, zlevel, parameters, form, by, item
       qlab <- "90th vs 10th percentile"
       ## A covariate concentrated on one value -- a 0/1 indicator that is
       ## rarely 1, such as a repeated attempt -- has equal 10th and 90th
-      ## percentiles, and the contrast was zero for every item, so no DIF
-      ## along it could pass an effect floor. Its range is used instead.
+      ## percentiles, which would make the contrast zero for every item, so no
+      ## DIF along it could pass an effect floor. Its range is used instead.
       if(qz[3] == qz[1]){
         qz[c(1, 3)] <- range(as.numeric(z), na.rm = TRUE); qlab <- "maximum vs minimum"
       }
@@ -881,7 +881,7 @@ bigIRT_score_test_items <- function(sc, zall, zlevel, parameters, form, by, item
     Us <- 0; V <- 0; Vo <- 0; tests_ok <- TRUE; test_used <- NULL
     ## Each item's rows, split once: finding them by scanning the group per
     ## item is quadratic, which on a shared coefficient over a 15,000-item
-    ## bank (20 million rows) ran for hours.
+    ## bank (20 million rows) takes hours.
     by_item <- split(u, R$item[u])
     for(j in its){
       uj <- by_item[[as.character(j)]]
@@ -979,8 +979,8 @@ bigIRT_score_test_ability <- function(sc, zall, zlevel, form, df, dims, ngrid, t
       z <- rep(NA, nrow(P)); z[R$person[first]] <- as.character(zr[first])
     } else {
       ## rowsum() has one entry per person with rows; the count has to be
-      ## taken over the same persons. Dividing by a count over every person
-      ## recycled as soon as any person had no rows (a whole-person holdout).
+      ## taken over the same persons. A count over every person would recycle
+      ## as soon as any person has no rows (a whole-person holdout).
       zr <- as.numeric(z[R$row])
       present <- sort(unique(R$person))
       zz <- rowsum(zr, R$person, reorder = TRUE)[, 1] / tabulate(R$person, nrow(P))[present]

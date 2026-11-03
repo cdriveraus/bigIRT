@@ -132,7 +132,7 @@ bigIRT_map_objective <- function(par, state, sdat, prior_precision,
 ## the Laplace path, whose likelihood integrates the abilities out; logLik()
 ## and the information criteria report that, at the MAP estimates, so fits by
 ## either estimator are compared on one scale. `rule` is the refinement the
-## Laplace path would use (fitIRT's laplaceRefine): an AGQ rule, the
+## Laplace path would use (irtControl(refine)): an AGQ rule, the
 ## second-order Laplace marker, or NULL for plain Laplace. The correlation is
 ## held at its value, as a hyperparameter. Returns the value, the item prior
 ## density it includes, and the approximation used.
@@ -154,9 +154,9 @@ bigIRT_map_marginal <- function(state, sdat, prior_precision, theta_init, rule =
 
 ## Why joint MAP does not estimate the latent correlation.
 ##
-## fitIRT refuses estimateAbilityCorr under marginalApprox = "map", because no
-## way of estimating it alongside the joint mode was found to work, and each
-## failure looked like an estimate.
+## fitIRT refuses estimateAbilityCorr under marginalApprox = "map": neither
+## way of estimating it alongside the joint mode works, and each failure looks
+## like an estimate.
 ##
 ## As a coordinate of the objective it is degenerate. Profiling the persons out
 ## leaves N/2 log|P0| from the prior's normalising constant, which goes to
@@ -170,12 +170,11 @@ bigIRT_map_marginal <- function(state, sdat, prior_precision, theta_init, rule =
 ## MAP the latent scale is set by the priors alone: the persons' N(0, 1) prior
 ## pulls the abilities in, the items' loading prior pushes back, and the more
 ## persons per item the further the abilities shrink. On simulated 2PL data
-## with true loadings near 1.2, joint-mode loadings averaged 2.3 to 3.8 in one
-## dimension (the Stan implementation this replaced gave identical values) and
-## 7.3 in two. Against a prior that is then far wider than the abilities it
-## describes, the moment identities EM rests on fail. Measured, for true
-## correlations of .6 and -.3 where the Laplace estimator found .61 and -.28:
-## the M-step with the SDs held at the prior's ran to .999 and -.999; the
-## parameter-expanded M-step, R = cov2cor(sum_i m_i m_i' + V_i), settled at .39
-## to .50 and -.17. Freeing the SDs as well spirals, the joint mode shrinking
-## the abilities further each round.
+## with true loadings near 1.2, joint-mode loadings average 2.3 to 3.8 in one
+## dimension and 7.3 in two. Against a prior that is then far wider than the
+## abilities it describes, the moment identities EM rests on fail. Measured,
+## for true correlations of .6 and -.3 where the Laplace estimator finds .61
+## and -.28: the M-step with the SDs held at the prior's runs to .999 and
+## -.999; the parameter-expanded M-step, R = cov2cor(sum_i m_i m_i' + V_i),
+## settles at .39 to .50 and -.17. Freeing the SDs as well spirals, the joint
+## mode shrinking the abilities further each round.

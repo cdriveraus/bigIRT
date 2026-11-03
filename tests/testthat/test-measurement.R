@@ -78,10 +78,10 @@ test_that("the plot method draws each view without error", {
 })
 
 test_that("discrimination standard errors survive more than one dimension", {
-  ## Regression test. A_ref carries one parameter index per (row, dimension),
-  ## and reading only its first column leaves every item on a later dimension
-  ## with no likelihood information, so its standard error collapses to the
-  ## prior. That showed up as profile/hessian ratios above 2.
+  ## A_ref carries one parameter index per (row, dimension), and reading
+  ## only its first column would leave every item on a later dimension with
+  ## no likelihood information, so its standard error would collapse to the
+  ## prior and the profile/hessian ratio would exceed 2.
   f <- fit_m(K = 2L, ni = 40L, ns = 2000L, seed = 5)
   ip <- itemInformation(f, method = "profile")
   ih <- itemInformation(f, method = "hessian")

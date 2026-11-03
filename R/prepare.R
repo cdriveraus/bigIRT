@@ -2,11 +2,11 @@
 ## arguments and the estimators. Returns the prepared data (fit$prepared,
 ## `sdat`), the item setup and index tables, the counts, the predictor
 ## names, and two closures that map a finished fit back to the caller's row
-## order and labels. Moved out of fitIRT() in November 2026; the code is
-## unchanged, so its comments still speak of "fitIRT".
+## order and labels.
+
 ## The codes as.integer(factor(x)) gives, without factor()'s conversion of
 ## every value to character first: for a few million integer ids that
-## conversion was most of the recoding. Levels are the sorted unique values,
+## conversion is most of the recoding. Levels are the sorted unique values,
 ## as factor() sorts them (in the locale's collation for character data), and
 ## NA stays NA. Doubles and factors take factor() itself, whose character
 ## conversion is what decides when two doubles count as one level.
@@ -24,7 +24,7 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   DitemPreds, itemSpecificBetas, priors, pri, AbilityCorr, estMeans, abilityBetaMap,
   dropPerfectScores, trainingRows, normalise){
   ## The prior settings (irtPriors, completed), under the names the prepared
-  ## data has always used.
+  ## data uses.
   ## Without a scale column the data are one-dimensional.
   scaleGiven <- scale %in% names(dat)
   Kdat <- if(scaleGiven) length(unique(dat[[scale]])) else 1L
@@ -70,7 +70,7 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
 
   #setup indices to map user specified categories to sequential integers.
   ## Each column's first occurrences, taken once: recoding is one-to-one, so
-  ## they are the same rows before and after (they were recomputed six times).
+  ## they are the same rows before and after.
   first_item <- !duplicated(dat[[itemref.]])
   first_scale <- !duplicated(dat[[scaleref.]])
   first_id <- !duplicated(dat[[idref.]])
@@ -114,8 +114,8 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
     if(!'data.table' %in% class(itemDat)) itemDat <- as.data.table(itemDat)
     itemDat <- itemDat[get(itemref.) %in% itemSetup$original,]
     setupRows <- match(itemDat[[itemref.]],itemSetup$original)
-    ## Only the columns given are fixed (an NA leaves that value free). B and C
-    ## used to be assigned together, so a 2PL itemDat without a C column failed.
+    ## Only the columns given are fixed (an NA leaves that value free), each
+    ## on its own, so a 2PL itemDat needs no C column.
     for(par in intersect(c('B', 'C', 'D'), colnames(itemDat)))
       itemSetup[setupRows, (par) := as.numeric(itemDat[[par]])]
     if('A' %in% colnames(itemDat)){
@@ -228,7 +228,7 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   train_items <- unique(dat[[itemref.]][trainingLogical == 1L])
   ## Items and persons are not in the same position here. An item with no
   ## training response has no data from which to calibrate its parameters, so
-  ## it remains an error. A person with no training response does not: their
+  ## it is an error. A person with no training response is not: their
   ## ability is simply the prior, which is the covariate prediction when
   ## `personPreds` are supplied and the prior mean otherwise. Allowing that is
   ## what makes it possible to hold out whole people and ask what the
@@ -307,10 +307,8 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
     AbilityMeanSD=array(AbilityMeanSD),
     ## A family's prior centre is estimated only if the family has a free item
     ## parameter: with every item of a family fixed (scoring new persons
-    ## against a calibrated bank through itemDat) the centre describes nothing,
-    ## its curvature is zero, and the Laplace optimiser failed with "missing
-    ## value where TRUE/FALSE needed" -- the common use, once Laplace became
-    ## the default in 0.1.9.
+    ## against a calibrated bank through itemDat) the centre describes
+    ## nothing, and its zero curvature would stop the Laplace optimiser.
     fixedAMean=as.integer(!'A' %in% estMeans || pl < 2 || !any(fixedAlog == 0L)),
     fixedBMean=as.integer(!'B' %in% estMeans || !any(is.na(itemSetup$B))),
     fixedCMean=as.integer(!'C' %in% estMeans || pl < 3 || !any(is.na(itemSetup$C))),
@@ -318,9 +316,9 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
     fixedAbilityMean=as.integer(!'Ability' %in% estMeans & !'ability' %in% estMeans),
     originalRow=array(as.integer(dat[["__bigIRT_input_row__"]]))
   )
-  ## estMeans was matched by %in% and never checked, so a misspelt entry
-  ## silently held that mean fixed, and the unidentified pair the docs warn
-  ## about was accepted.
+  ## estMeans is matched by %in% above, so it is checked here: a misspelt
+  ## entry would silently hold that mean fixed, and the unidentified pair the
+  ## docs warn about must be refused.
   bad_means <- setdiff(estMeans, c("A", "B", "C", "D", "Ability", "ability"))
   if(length(bad_means))
     stop("estMeans takes 'A', 'B', 'C', 'D' and 'ability'; not ",
@@ -339,8 +337,8 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   sdat$freeDref=array(as.integer(cumsum(1-as.numeric(sdat$fixedDlogit))))
   ## Signed loadings, one entry per item-by-scale cell in the order of
   ## fixedAlog; read through bigIRT_laplace_signed_A(). Present only when
-  ## something is signed, so the prepared data of every other fit are exactly
-  ## what they were.
+  ## something is signed, so a fit without signed loadings carries no such
+  ## field.
   if(any(signedMat)){
     sdat$signedA <- array(as.integer(a_matrix_to_vector(signedMat)))
     ## With every free loading signed there is no softplus mean to estimate.
@@ -387,8 +385,8 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
     fit
   }
 
-  ## The predictors are in sdat now. Kept, these per-response tables held a
-  ## full copy of every predictor through the whole fit.
+  ## The predictors are in sdat by this point; kept, these per-response tables
+  ## would hold a full copy of every predictor through the whole fit.
   item_pred_names <- colnames(itemPreds); person_pred_names <- colnames(personPreds)
   rm(dat, personPreds, itemPreds)
   list(sdat = sdat, itemSetup = itemSetup, itemIndex = itemIndex, scaleIndex = scaleIndex,
@@ -425,18 +423,14 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
 #'    score=c(1,0,1,0,0,0,0,1,1))
 #' print(dropPerfectScores(dat))
 ## `trainref.` names a 0/1 column marking training rows; when given, the means
-## that decide what is dropped are taken over training rows only, and every
-## row (held-out ones too) of a dropped person or item goes. Until October
-## 2026 the means ran over all rows, so held-out responses decided who was
-## dropped: a person correct on every training response was kept or dropped
-## according to their held-out answers. A person or item with no training
-## rows has no mean and is kept (a whole-person holdout is predicted from the
-## prior).
+## that decide what is dropped are taken over training rows only, since
+## held-out responses must not decide who is dropped, and every row (held-out
+## ones too) of a dropped person or item goes. A person or item with no
+## training rows has no mean and is kept (a whole-person holdout is predicted
+## from the prior).
 ## The means are taken on plain vectors and a row mask, and the caller's table
-## is only ever subset, never written to. Until November 2026 the working
-## columns were added to it by reference before the first subset, so a direct
-## caller got `__bigIRT_counts__`, itemMean and personMean left behind in its
-## own table.
+## is only ever subset, never written to: working columns added by reference
+## would be left behind in a direct caller's own table.
 dropPerfectScores <- function(dat,scoreref.='score',itemref.='Item',idref.='id',tol.=.001,trainref.=NULL){
   if(!'data.table' %in% class(dat)) stop('Not a data.table!')
   train <- if(!is.null(trainref.) && trainref. %in% names(dat)) as.logical(dat[[trainref.]]) else rep(TRUE, nrow(dat))
@@ -445,7 +439,7 @@ dropPerfectScores <- function(dat,scoreref.='score',itemref.='Item',idref.='id',
   id <- match(dat[[idref.]], unique(dat[[idref.]]))
   extreme <- function(m) !is.na(m) & (abs(m - .5) + tol.) >= .5
   ## Mean training score of each group over the rows still kept; NA for a
-  ## group with no such rows (and, as before, for one with a missing score).
+  ## group with no such rows (and for one with a missing score).
   group_mean <- function(g, keep){
     w <- keep & train
     tot <- n <- numeric(max(g, 0L))

@@ -33,9 +33,9 @@ test_that("laplace updates supported person-predictor effects", {
     dropPerfectScores = FALSE, normalise = FALSE, cores = 1, verbose = 0,
     control = irtControl(maxIter = 16))
 
-  ## The coefficients are optimised jointly with the item block now, so there
-  ## is no separate update counter. The sign assertions below are the real
-  ## check: both start at zero, so recovering opposite signs proves they moved.
+  ## The coefficients are optimised jointly with the item block, so the sign
+  ## assertions below are the check: both start at zero, so recovering
+  ## opposite signs proves they moved.
 
   expect_true(all(is.finite(fit$pars$Abilitybeta)))
   expect_gt(fit$pars$Abilitybeta[1, "P1"], 0)
@@ -64,12 +64,11 @@ test_that("laplace uses correctly expanded joint covariate rows", {
     length(unique(context$B_pred[ii, 1])) == 1L, logical(1))))
   expect_true(all(vapply(person_groups, function(ii)
     length(unique(context$person_pred[ii, 1])) == 1L, logical(1))))
-  ## Kernel selection is no longer reported; what matters is the coefficients.
   expect_true(all(is.finite(as.numeric(fit_one$pars$Abilitybeta))))
   expect_true(all(is.finite(c(fit_one$pars$Bbeta, fit_one$pars$Abilitybeta))))
   expect_gt(fit_one$pars$Bbeta[1, 1], 0.10)
-  # The native posterior M-step must recover a material positive signal rather
-  # than the previous near-zero response-score update.
+  # The ability coefficient must recover a material positive signal, not
+  # merely a finite one near zero.
   expect_gt(fit_one$pars$Abilitybeta[1, 1], 0.10)
 
   fit_many <- do.call(fitIRT, c(fit_args, list(cores = 2L)))
@@ -124,15 +123,11 @@ test_that("laplace returns posterior outputs and finite MIRT parameters", {
   expect_true(all(c("mode", "precision", "precision_chol", "logdet_precision") %in% names(fit$personPosterior)))
   expect_true(is.list(fit$laplaceStatus))
   expect_s3_class(fit, "bigIRT_fit")
-  ## stable_plateau is not in this list: it could only ever be TRUE when
-  ## status$reason == "stability_patience", which no code path sets, so it
-  ## was always FALSE and has been removed (R/fitIRT.R) rather than kept as a
-  ## field that can never be informative.
   expect_true(all(c("converged", "iteration_limit",
     "person_mode_failures", "numerical_failure", "beta_frozen",
     "covariance_retained", "stalled") %in% names(fit$laplaceStatus)))
-  ## (strict_convergence and frozen_effects were aliases of converged and
-  ## beta_frozen, and direct_objective was always TRUE; removed November 2026.)
+  ## No field that only repeats another (an alias of converged or
+  ## beta_frozen) or could only ever read TRUE (direct_objective).
   expect_false(any(c("strict_convergence", "frozen_effects", "direct_objective") %in% names(fit$laplaceStatus)))
   expect_match(paste(capture.output(print(fit)), collapse = "\n"), "Laplace")
   expect_s3_class(summary(fit), "summary.bigIRT_fit")
@@ -184,10 +179,9 @@ test_that("laplace returns posterior outputs", {
   expect_true(all(c("mode", "precision", "precision_chol", "logdet_precision") %in% names(fit$personPosterior)))
   expect_true(all(is.finite(fit$pars$A)))
   expect_identical(fit$laplaceStatus$initialized_from, "prior")
-  ## approximate_gradient is gone, not FALSE: the direct-Laplace item gradient
-  ## is exact now (CLAUDE.md, "The Laplace curvature, and the gradient test
-  ## that proved nothing"), so there is no longer a fact for the field to
-  ## report, and print.bigIRT_fit no longer claims otherwise.
+  ## No approximate_gradient field, not even FALSE: the direct-Laplace item
+  ## gradient is exact (test-laplace-gradients.R), so there is no fact for
+  ## the field to report.
   expect_null(fit$laplaceStatus$approximate_gradient)
 })
 

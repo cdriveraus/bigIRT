@@ -6,13 +6,15 @@
 ## the convergence certificate keeps (bigIRT_certificate_covariance,
 ## bigIRT_block_covariance, the block-Schur route's blocks), the Newton polish,
 ## the covariate errors' marginal correction, checkConvergence and the
-## effective degrees of freedom -- built a block only for a parameter type free
-## on EVERY item, and paired item j with free index j. Anchor one difficulty
-## and the B block disappeared from all of them, so every free difficulty lost
-## its standard error; anchor difficulties on some items and loadings on others
-## and no block survived at all, and itemInformation() stopped.
+## effective degrees of freedom -- builds a block for a parameter type free on
+## ANY item, and pairs each item with its own free index. A block built only
+## for a type free on EVERY item, pairing item j with free index j, would
+## vanish once one difficulty is anchored, taking every free difficulty's
+## standard error with it; with difficulties anchored on some items and
+## loadings on others no block would survive, and itemInformation() would
+## stop.
 ##
-## A fixed (item, parameter) now carries NA, and each item's free sub-block is
+## A fixed (item, parameter) carries NA, and each item's free sub-block is
 ## inverted alone. The references find an item's free parameters from sdat's
 ## fixed flags alone -- free parameters are stored in item order, so item j's
 ## position is the number of items up to j with that parameter free -- never
@@ -167,9 +169,9 @@ check_exact <- function(ii, Vfull, fx, blocks, tolerance){
   expect_true(na_ok)
 }
 
-## 2PL, 30 items: the reported reproduction anchors the difficulty of items
-## 1-4 at its generating value; the second anchors difficulty on 1-3 and the
-## loading on 4-6.
+## 2PL, 30 items: the first design anchors the difficulty of items 1-4 at its
+## generating value; the second anchors difficulty on 1-3 and the loading on
+## 4-6.
 set.seed(101)
 sim <- simIRT(Nsubs = 1000, Nitems = 30, Nscales = 1, ASD = .3, AMean = 1,
               BSD = 1, logitCMean = -20, logitCSD = 0)
@@ -324,8 +326,8 @@ test_that("covariate errors: the marginal correction covers every free item para
   ## Uncentred covariates, a 0/1 indicator and one with mean one. A
   ## difficulty's coupling to a coefficient sums w x over its responses,
   ## which is near zero for a centred covariate, so with rnorm() covariates
-  ## leaving the difficulties out of the correction moved nothing and this
-  ## test passed against the code that did.
+  ## leaving the difficulties out of the correction would move nothing and
+  ## this test could not fail.
   set.seed(101)
   X <- cbind(rbinom(1000, 1, .4), rnorm(1000, 1))
   sx <- simIRT(Nsubs = 1000, Nitems = 30, Nscales = 1, ASD = .3, AMean = 1, BSD = 1,

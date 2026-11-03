@@ -18,20 +18,19 @@
 // hyperparameter) is added back in R, as a border applied through the shared
 // block's Schur complement (bigIRT_laplace_blockdiag_solver_cpp).
 //
-// This used to be assembled in R: sparse V and W, a CHOLMOD factorisation of
-// the N x N person block, and one Fisher-vector product per shared column.
-// With eight threads on 10,000 items that single-threaded build was about 45
-// per cent of wall time. Here each person contributes, independently,
+// It is built here, in parallel, because a single-threaded assembly (sparse V
+// and W, a CHOLMOD factorisation of the N x N person block, one
+// Fisher-vector product per shared column) is about 45 per cent of wall time
+// with eight threads on 10,000 items. Each person contributes, independently,
 //
 //   item block j :  sum_{r in i,j} v_r v_r'  -  u_ij' Ipp_i^-1 u_ij,  u_ij = sum_{r in i,j} w_r v_r'
 //   shared block :  sum_{r in i}   g_r g_r'  -  c_i'  Ipp_i^-1 c_i,   c_i  = sum_{r in i} w_r g_r' - P0 E_mu
 //
 // with v_r and g_r the row's entries in the item's and the shared columns.
-// The R version assumed a person answers an item once, which reduces u to a
-// single row; the sums above do not need that.
+// The sums allow a person to answer an item more than once.
 //
 // Parameters are in the optimiser's coordinates: every derivative is scaled
-// by its par_scale, as the R assembly did with V %*% S.
+// by its par_scale.
 
 #include <RcppEigen.h>
 #include <RcppParallel.h>
@@ -55,7 +54,7 @@ struct FbRow { int item; std::vector<std::pair<int, double> > v; VectorXd w; };
 struct FbData {
   BigIRTView<int> items, fixed_ability, A_ref, B_ref, C_ref, D_ref;
   // 1 where a free loading takes the identity link rather than softplus
-  // (fitIRT's signedLoadings; see the note on the link in laplace_backend.cpp).
+  // (fitIRT's signedLoadings; see the note on the link in bigirt_common.h).
   BigIRTView<int> A_signed;
   BigIRTView<double> theta_mode, person_pred, fixed_ability_value, A_fixed_value, A_pred,
     B_fixed_value, B_pred, C_fixed_value, C_pred, D_fixed_value, D_pred,
@@ -79,7 +78,7 @@ struct FbData {
 
   // The parameters row o touches, without their values: what the ownership
   // pass needs. It depends on the data and layout only, so it costs index
-  // lookups where evaluating every row's derivatives, serially, did not.
+  // lookups rather than a serial evaluation of every row's derivatives.
   inline void touch_one(std::vector<int>& out, const BigIRTView<int>& lay, int ix0) const {
     if (ix0 < 0 || ix0 >= lay.size()) return;
     const int g = lay[ix0] - 1;
@@ -241,8 +240,8 @@ struct FbWorker : public RcppParallel::Worker {
 //   F = sum_i [ sum_{r in i} v_r v_r'  -  c_i' Ipp_i^-1 c_i ],  c_i = sum_{r in i} w_r v_r' - P0 E_mu,
 // over the parameters person i touches, so the coupling between items that
 // runs through shared persons is all there. The Schur term is a rank-K
-// update, B'B with B = L^-1 c_i. Replaces an R assembly (sparse V and W,
-// CHOLMOD on the person block) that was two thirds of a nine-dimensional
+// update, B'B with B = L^-1 c_i. Built here because an R assembly (sparse V
+// and W, CHOLMOD on the person block) costs two thirds of a nine-dimensional
 // fit's wall time.
 struct FbDenseWorker : public RcppParallel::Worker {
   const FbData& D;
@@ -285,9 +284,9 @@ struct FbDenseWorker : public RcppParallel::Worker {
       // Only over the columns where the coupling is nonzero: the term is
       // B'B, and a zero column of c gives a zero row and column of it. A
       // person whose every ability is fixed has c = 0 (unless the ability mean
-      // is estimated), so the whole m x m product was zeros, formed and
-      // scattered anyway -- at 500 items a person, 2,000 such persons cost 26 s
-      // a metric build, against 2 s for the whole of the optimisation.
+      // is estimated), so the whole m x m product is zeros -- at 500 items a
+      // person, forming and scattering it for 2,000 such persons costs 26 s a
+      // metric build, against 2 s for the whole of the optimisation.
       std::vector<int> nz;
       nz.reserve(static_cast<std::size_t>(m));
       for (int j = 0; j < m; ++j) if (c.col(j).squaredNorm() > 0.0) nz.push_back(j);
@@ -424,7 +423,7 @@ static SEXP fb_impl(const bool dense,
 
   // Parameters of each block, in block order, and the inverse of each block
   // with its (diagonal) prior curvature added. A block with no curvature at
-  // all -- no data, no prior -- gets a median diagonal, as the R assembly did.
+  // all -- no data, no prior -- gets a median diagonal.
   std::vector< std::vector<int> > bpar(bdim.size());
   for (int p = 0; p < n; ++p) if (owner[p] >= 0) {
     std::vector<int>& v = bpar[static_cast<std::size_t>(owner[p])];
@@ -434,7 +433,7 @@ static SEXP fb_impl(const bool dense,
   // A diagonal not above 1e-12 of the largest is numerically flat -- a loading
   // on the flat tail of its softplus, curvature 1e-108 -- and is decoupled and
   // given the median below, as bigIRT_metric_decouple does in R: left in, its
-  // inverse moved that coordinate by 1e53 and no line search could recover.
+  // inverse would move that coordinate by 1e53, beyond any line search.
   double top = 0;
   for (std::size_t b = 0; b < bdim.size(); ++b) for (int i = 0; i < bdim[b]; ++i) {
     const double x = w.blocks[static_cast<std::size_t>(bofs[b] + i + bdim[b] * i)] + prior_diag[bpar[b][i]];

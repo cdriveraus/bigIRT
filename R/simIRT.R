@@ -75,7 +75,7 @@ IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
   }
 
   ## Invisibly when plotted, so a plotting call does not also print the
-  ## matrix; it used to return NULL then, contrary to @return.
+  ## matrix.
   if(plot) invisible(p) else p
 }
 
@@ -363,10 +363,7 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
       D=rep(D[,si],times=Nsubs),
       pcorrect=0,score=0)
 
-    ## pcorrect and score are placeholders here and are filled below. pcorrect
-    ## used to be left at its placeholder, so every legacy simulation returned
-    ## a column of zeros under a name that reads like a probability; the
-    ## mirt=TRUE path always populated it.
+    ## pcorrect and score are placeholders here and are filled below.
     simdat$p= C[simdat$Item-(si-1)*Nitems,si]+
       (D[simdat$Item-(si-1)*Nitems,si]-C[simdat$Item-(si-1)*Nitems,si]) / (1+exp(
         -A[simdat$Item-(si-1)*Nitems,si] * #discrimination of item=
@@ -394,8 +391,8 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
   dat <- as.data.table(dat)
   ## Row i of itemPreds belongs to item i of every scale (that is how the
   ## effects were added above), and scale si numbers its items from
-  ## (si - 1) * Nitems + 1. Merging on Item = 1:Nitems was an inner join that
-  ## silently dropped every response to scales 2..K.
+  ## (si - 1) * Nitems + 1. Merging on Item = 1:Nitems would be an inner join
+  ## that silently drops every response to scales 2..K.
   if(!all(is.na(itemPreds))) dat <- merge.data.table(dat,
     data.table(Item = seq_len(Nitems * Nscales),
       as.data.table(itemPreds)[rep(seq_len(Nitems), Nscales)]), by = 'Item')
@@ -416,11 +413,11 @@ simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
 
 ## Truth tables in the shape fitIRT returns, so that comparing a simulation
 ## against a fit is a join rather than a conversion. Both steps of that
-## conversion used to be done by hand at every call site and both had silent
-## failure modes: the units (see Bintercept) and the item ordering (Item is
-## character, so sorting it lexicographically pairs each estimate with the
-## wrong item). Built from `dat`, which carries one row per response with the
-## generating parameters attached, so they cannot drift from what was used.
+## conversion fail silently when done by hand: the units (see Bintercept) and
+## the item ordering (Item is character, so sorting it lexicographically pairs
+## each estimate with the wrong item). Built from `dat`, which carries one row
+## per response with the generating parameters attached, so they cannot drift
+## from what was used.
 ##
 ## `intercept` says whether dat$B is already on fitIRT's scale: TRUE under
 ## mirt = TRUE, FALSE for the legacy path.
@@ -438,10 +435,10 @@ bigIRT_sim_itemPars <- function(dat, intercept){
 }
 
 ## One row per person, one column per dimension, named as fitIRT names them
-## (X1..XK for scales 1..K). This used to take dat$Ability from each person's
-## first row, which is the ability on that row's own scale: at K > 1 "X1" held
-## whichever dimension the person's first item happened to measure, and the
-## others were missing.
+## (X1..XK for scales 1..K). Built from the ability matrix rather than from
+## dat$Ability, which on each row is the ability on that row's own scale: at
+## K > 1 a person's first row would put whichever dimension their first item
+## measures into "X1" and leave the others missing.
 bigIRT_sim_personPars <- function(Ability){
   A <- as.matrix(Ability)
   out <- data.frame(id = seq_len(nrow(A)), A, stringsAsFactors = FALSE)
@@ -452,11 +449,11 @@ bigIRT_sim_personPars <- function(Ability){
 ## Does the returned object reproduce the probabilities that generated the
 ## scores? A cheap assertion over a sample of rows, run on every simulation.
 ##
-## This exists because two defects sat in this function for a long time and
-## neither was visible in any output: `pcorrect` was a column of zeros, and
-## the two generating paths disagreed about whether B was a difficulty or an
-## intercept. A test would only have covered the configurations tested; this
-## covers every configuration anyone runs.
+## Defects here are invisible in output -- a probability column of zeros, or
+## the two generating paths disagreeing about whether B is a difficulty or an
+## intercept -- and produce recovery numbers that look reasonable. A test
+## covers only the configurations it runs; this covers every configuration
+## anyone runs.
 bigIRT_sim_selfcheck <- function(out, intercept, tol = 1e-7, nmax = 5000L){
   d <- as.data.table(out$dat)
   if(!nrow(d)) return(invisible(TRUE))
@@ -468,9 +465,7 @@ bigIRT_sim_selfcheck <- function(out, intercept, tol = 1e-7, nmax = 5000L){
   ## on the item's own scale. In legacy mode each item belongs to exactly one
   ## scale, so the single-scale product is the whole of it; under mirt with
   ## cross-loadings it is not, and the row loadings A_1..A_K have to be used
-  ## against every ability. Writing the one-dimensional formula for both was
-  ## the first thing this check got wrong, which is a fair demonstration of
-  ## why it is here.
+  ## against every ability.
   aco <- grep("^A_[0-9]+$", names(d), value = TRUE)
   K <- if(is.null(dim(out$Ability))) 1L else ncol(out$Ability)
   eta <- if(isTRUE(intercept) && K > 1L && length(aco) == K){

@@ -3,7 +3,7 @@
 ##
 ## The map changes which coefficients the optimiser carries, so every path
 ## that assembles their gradient is checked against central differences, at
-## the 1e-6 bar of test-laplace-direct-gradients.R: the Laplace objective
+## the 1e-6 bar of test-laplace-gradients.R: the Laplace objective
 ## (2PL and 3PL, correlations estimated away from zero, partly fixed persons,
 ## a predictor varying within person), fixed-node quadrature and the joint
 ## MAP. A shared coefficient's gradient is the sum over the entries it stands

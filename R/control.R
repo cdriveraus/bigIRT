@@ -1,7 +1,5 @@
 ## Grouped fitIRT() arguments: how the fit is computed (irtControl) and the
-## prior (irtPriors). Until November 2026 these were 39 separate arguments of
-## fitIRT(), named after the Stan data block they once filled (invspAMeandat,
-## logitCSD, laplaceOuterIter, ...).
+## prior (irtPriors).
 ##
 ## Both constructors return only the fields the caller set, and fitIRT() fills
 ## the rest from the constructor's own defaults. That keeps modifyList() honest:
@@ -19,10 +17,10 @@
 #'   shaped by the Fisher information of the marginal likelihood, including
 #'   the coupling between items that runs through the persons, and which stops
 #'   when the predicted gain in log-likelihood falls below \code{tol}
-#'   nats. \code{"mize"} is the previous path: mize's L-BFGS stopping on the
-#'   change in objective, followed by the block-Newton polish. Measured on
-#'   simulated 2PL to 4PL designs, the Fisher path needed about a third of the
-#'   objective evaluations and half the time, and ended closer to the optimum.
+#'   nats. \code{"mize"} is mize's L-BFGS stopping on the change in
+#'   objective, followed by the block-Newton polish. On simulated 2PL to 4PL
+#'   designs the Fisher path needs about a third of the objective evaluations
+#'   and half the time, and ends closer to the optimum.
 #'   It builds the information as a sparse matrix, and falls back to
 #'   \code{"mize"} when that would exceed about 5e7 nonzeros.
 #' @param maxIter Integer. Maximum optimiser iterations, under
@@ -32,11 +30,11 @@
 #'   Under \code{optimizer = "fisher"}
 #'   it is the predicted remaining gain in log-likelihood, in nats, at which
 #'   the optimiser stops; under \code{"mize"} it is mize's absolute tolerance
-#'   on the change in objective and on the gradient norm. Default is 1e-4
-#'   (1e-3 until September 2026): the predicted gain is itself an estimate,
-#'   and at 1e-3 the block-diagonal metric ended 1.1e-3 to 1.3e-3 nats short of
-#'   the optimum in 6 of 18 large fits; at 1e-4, none of 18 ended more than
-#'   2e-4 short, for 3 to 5 per cent more time.
+#'   on the change in objective and on the gradient norm. Default is 1e-4:
+#'   the predicted gain is itself an estimate, and at 1e-3 the block-diagonal
+#'   metric ends 1.1e-3 to 1.3e-3 nats short of the optimum in 6 of 18 large
+#'   test fits; at 1e-4 none of the 18 ends more than 2e-4 short, for 3 to 5
+#'   per cent more time.
 #' @param gradTol Numeric. A reporting threshold, not a stopping rule: the
 #'   optimiser never reads it. Where the certificate gives no verdict
 #'   (\code{certify = FALSE}, or skipped over its budget), a fit counts as
@@ -50,7 +48,7 @@
 #'   \code{gradTol} is divided by; like \code{gradTol}, it labels a fit and
 #'   does not steer it (\code{tol} is the optimiser's own, unscaled
 #'   predicted-gain criterion under \code{optimizer = "fisher"}).
-#'   \code{\"relative\"} (the default, and the historical behaviour) divides
+#'   \code{\"relative\"} (the default) divides
 #'   the raw gradient norm by the size of the objective. Because the
 #'   objective grows with the number of responses, the same nominal
 #'   tolerance becomes laxer as data grow: on several million responses a
@@ -63,8 +61,9 @@
 #'   should not be carried over unchanged.
 #' @param polish Integer. Maximum block-Newton polish steps taken after
 #'   the quasi-Newton optimizer stops, on the final fit only. L-BFGS gives up
-#'   early on large problems: at eight million responses it reported no further
-#'   progress while a single Newton step still recovered 146 units of objective.
+#'   early on large problems: at eight million responses it can report no
+#'   further progress while a single Newton step recovers 146 units of
+#'   objective.
 #'   The curvature is the per-item information already used for standard errors,
 #'   so a step costs one closed-form assembly and a short backtracking search.
 #'   Applies to \code{optimizer = "mize"} only -- the Fisher-shaped
@@ -78,10 +77,10 @@
 #'   stops. The objective is a sum over persons, and every mode is solved from
 #'   where the previous evaluation left it, so this sets how much the value
 #'   depends on the path that led to it. At 1e-4 the same point evaluated from
-#'   different warm starts differed by about 1e-3 nats at 5,000 persons and 1e-2
+#'   different warm starts differs by about 1e-3 nats at 5,000 persons and 1e-2
 #'   at 40,000 -- above the optimiser's own stopping tolerance
 #'   (\code{tol}). At 1e-6 it is about 1e-5 and 1e-4, for 3 to 5 per
-#'   cent more time per fit. Default is 1e-6 (1e-4 before September 2026).
+#'   cent more time per fit. Default is 1e-6.
 #' @param certify \code{TRUE}, \code{FALSE}, \code{"fast"} or
 #'   \code{"exact"}. How to certify
 #'   convergence on the Laplace path, on the curvature of the objective the
@@ -149,9 +148,7 @@
 #'   correlations with dimension 1. `"normalized_chol"`: a unit-diagonal
 #'   Cholesky factor, rows normalised. Both are bijections onto the
 #'   correlation matrices, so the estimate does not depend on the choice,
-#'   only the optimiser's path. (`"cpc"` was called `"stan_corsqrt"` until
-#'   November 2026, a name that suggested ctsem's `corsqrt`, which is a
-#'   different map and does not reach every matrix.)
+#'   only the optimiser's path.
 #' @param refine Character. Laplace estimator only (for
 #'   \code{"map"} it picks only how \code{logLik()}'s marginal likelihood is
 #'   evaluated). Whether to finish a \code{"laplace"} fit on
@@ -161,35 +158,35 @@
 #'   uses the same optimiser, so it is a short continuation, not a second fit.
 #'   \code{"auto"} (default): with free asymptotes (3PL, 4PL), by quadrature
 #'   at any dimension; without, not at all in one dimension, by quadrature in
-#'   two and three, and by \code{"laplace2"} beyond three, where Laplace put
+#'   two and three, and by \code{"laplace2"} beyond three, where Laplace puts
 #'   2PL loadings 0.12 to 0.22 standard errors low on simulated data and
-#'   quadrature costs about four times as much (earlier versions used
-#'   \code{"laplace2"} from two dimensions on; see below for why that
-#'   changed). \code{"agq"} always refines by quadrature: a product
+#'   quadrature costs about four times as much (the reasons for quadrature at
+#'   two and three dimensions are below). \code{"agq"} always refines by
+#'   quadrature: a product
 #'   Gauss-Hermite rule up to three dimensions, and beyond that an expansion
 #'   of each person's log integral in product rules on every pair (and,
 #'   coarsely, every triple) of dimensions, which on 3PL data at nine
-#'   dimensions, where Laplace was up to seven standard errors off, came
+#'   dimensions, where Laplace is up to seven standard errors off, comes
 #'   within 0.5 of a 16,384-point reference at a twelfth of its cost, and on
 #'   4PL data at five dimensions (Laplace 13 off) within 2 (quasi-Monte Carlo points instead,
 #'   with \code{agqPoints}, need many thousands to be reliable: a 256-point
-#'   refinement at nine dimensions was measured running away). \code{"laplace2"} refines by the
+#'   refinement at nine dimensions runs away). \code{"laplace2"} refines by the
 #'   second-order Laplace approximation, each person's Laplace value plus its
 #'   leading correction from the third and fourth derivatives, which costs the
-#'   same at any dimension; at nine dimensions with cross loadings it cut the
+#'   same at any dimension; at nine dimensions with cross loadings it cuts the
 #'   per-person error of the log marginal from 0.095 to 0.004 nats, against
 #'   0.012 for 256 quasi-Monte Carlo points. \code{"none"} never refines. Why: Laplace is biased when asymptotes are free.
-#'   Measured on simulated 3PL data, the exact-marginal optimum sat about half
+#'   On simulated 3PL data the exact-marginal optimum sits about half
 #'   a standard error above the Laplace one in every discrimination (loadings
 #'   about 5 per cent larger), and on 4PL data nearly one standard error (8 to
 #'   13 per cent); the bias is fixed per person while standard errors shrink
 #'   with N, so intervals under-cover more as data grow. Laplace can also hold
 #'   a fit at an optimum the exact marginal does not have. For the
-#'   one-dimensional 2PL the shift was about 0.03 standard errors, which is
+#'   one-dimensional 2PL the shift is about 0.03 standard errors, which is
 #'   why \code{"auto"} leaves it alone -- under the item priors. Without them (\code{priors = FALSE})
 #'   the 2PL Laplace marginals reward a near-step curve for a weakly
 #'   identified item: on sparse simulated data with 75 training responses per
-#'   item, 75 per cent of one-dimensional Laplace fits had a discrimination
+#'   item, 75 per cent of one-dimensional Laplace fits have a discrimination
 #'   above 10, against 10 per cent of the same fits finished by quadrature and
 #'   5 per cent for an EM quadrature fit (paper/Submission2,
 #'   unregularised_marginal_check.R). Set \code{"agq"} when the item priors
@@ -206,31 +203,33 @@
 #'   also falls short, with the priors on,
 #'   when each person has only a few responses per dimension. On sparse
 #'   three-dimensional 2PL data with about eight fitted responses per person,
-#'   its primary loadings had an RMSE of .283 against .235 for the same fits
-#'   finished by quadrature, and sat higher (mean error +.045 against +.020),
+#'   its primary loadings have an RMSE of .283 against .235 for the same fits
+#'   finished by quadrature, and sit higher (mean error +.045 against +.020),
 #'   in every one of 20 replications; and with 1,350 persons, 2 to 4 per cent
-#'   of its fits were certified at a spurious optimum with one item at a
-#'   discrimination of 4 to 10, where quadrature put it at 1.6 and an EM fit
-#'   below 2 (paper/Submission2, Study 2). That is why \code{"auto"} now
+#'   of its fits are certified at a spurious optimum with one item at a
+#'   discrimination of 4 to 10, where quadrature puts it at 1.6 and an EM fit
+#'   below 2 (paper/Submission2, Study 2). That is why \code{"auto"}
 #'   finishes the 2PL by quadrature up to three dimensions, at four to five
-#'   times the former cost there. At nine dimensions the same data showed
-#'   the smaller, systematic part of the problem (curves recovered slightly
-#'   less closely than by quadrature, no spurious optima in ten fits), and
+#'   times the cost of the second-order finish there. At nine dimensions the
+#'   same data show the smaller, systematic part of the problem (curves
+#'   recovered slightly less closely than by quadrature, no spurious optima in
+#'   ten fits), and
 #'   quadrature there costs about four times as much; set \code{"agq"} for
 #'   sparse high-dimensional fits when accuracy matters more than speed.
 #'   The reported \code{logLik} is then the quadrature marginal;
 #'   \code{laplaceStatus} records both values and what the refinement did.
-#' @param agqNodes,agqPoints Quadrature rule sizes for `refine`.
-#'   \code{refine}. Up to three dimensions the product rule costs
+#' @param agqNodes,agqPoints Quadrature rule sizes for `refine`. Up to three
+#'   dimensions the product rule costs
 #'   \code{agqNodes^K} likelihood passes per person, so the default falls with
 #'   dimension: 9, 7 and 5 for one, two and three dimensions. Beyond three,
 #'   the pairwise expansion costs about \code{K^2 agqNodes^2 / 2} nodes per
 #'   person, default 7, plus a three-way correction at \code{agqNodes3} nodes
 #'   per dimension, about 2,200 nodes in all at nine dimensions.
-#'   uses this many quasi-Monte Carlo points per person instead of the
-#'   pairwise expansion, in antithetic pairs, as importance sampling through
-#'   the Laplace Gaussian. Held fixed during the fit they can be exploited
-#'   unless there are many thousands. Default \code{NULL}.
+#'   \code{agqPoints}, when set, uses this many quasi-Monte Carlo points per
+#'   person instead of the pairwise expansion, in antithetic pairs, as
+#'   importance sampling through the Laplace Gaussian. Held fixed during the
+#'   fit they can be exploited unless there are many thousands. Both default
+#'   to \code{NULL}.
 #' @param keepCovariance Logical. Whether to keep each person's
 #'   posterior covariance matrix (\code{fit$personPosterior$covariance}), which
 #'   \code{\link{reliability}} and \code{\link{looIRT}} need. The precision is
@@ -246,8 +245,8 @@
 #'   hyperparameters are updated when \code{ebayes = TRUE}. \code{"laplace"} (default)
 #'   approximates the integral over the item parameters and maximises the
 #'   resulting profile marginal, which is bounded and needs no floor or
-#'   multiplier. \code{"moment"} keeps the earlier variance-components rule,
-#'   which is faster but relies on a floor.
+#'   multiplier. \code{"moment"} is a variance-components rule, which is
+#'   faster but relies on a floor.
 #' @param ebayesIter Integer. Maximum empirical-Bayes rounds. Each round
 #'   refits, updates the prior hyperparameters from the fit by the EM M-step
 #'   for a normal-normal hierarchy, and stops early once every hyperparameter
@@ -258,8 +257,7 @@
 #'   produce estimates to update the hyperparameters from, so they are run at
 #'   \code{tol * ebayesCoarse}; the final fit always uses
 #'   \code{tol}. Default is 1000, so that with the default
-#'   \code{tol} the rounds stop at 0.1 nats as before (the defaults
-#'   were 100 and 1e-3 until September 2026).
+#'   \code{tol} the rounds stop at 0.1 nats.
 #' @param ebayesMinSD Numeric. Floor on a prior SD estimated by
 #'   \code{ebayesMethod = "moment"}. That rule subtracts a sampling-noise term
 #'   and reaches zero whenever the data cannot support item-level variation, so
@@ -296,9 +294,9 @@
 #'   in the pairwise quadrature expansion used beyond three dimensions; 0
 #'   drops the correction. Default 3.
 #' @param agqInflate Numeric. Scale factor for quasi-Monte Carlo points
-#'   (\code{agqPoints}) about the Laplace Gaussian. Measured at nine
-#'   dimensions, 1.15 gave the smallest error at 256, 1,024 and 4,096 points,
-#'   and 1.5 was worse than none. Default 1.15.
+#'   (\code{agqPoints}) about the Laplace Gaussian. At nine dimensions 1.15
+#'   gives the smallest error at 256, 1,024 and 4,096 points, and 1.5 is
+#'   worse than none. Default 1.15.
 #' @param laplace2Floor Numeric. Optional floor on the curvature in the
 #'   second-order Laplace correction (\code{refine = "laplace2"}), with its
 #'   own exact derivative. Default 0, no floor.
@@ -323,7 +321,7 @@
 #' @param certifyBudget Numeric. Seconds the exact route (\code{certify =
 #'   "exact"}) may take: it is skipped, with a message, when one timed
 #'   evaluation projects past it, and the optimiser's verdict stands.
-#'   (Formerly a number given as \code{certify} itself.) Default \code{Inf}.
+#'   Default \code{Inf}.
 #' @return A list of class `bigIRT_control` holding the settings given.
 #' @seealso [irtPriors()], [fitIRT()]
 #' @examples
@@ -374,7 +372,7 @@ irtControl <- function(optimizer = c("fisher", "mize"), maxIter = 500L, tol = 1e
 #'   Default 10.
 #'
 #' @return A list of class `bigIRT_priors` holding the values given.
-#' @seealso [], [fitIRT()]
+#' @seealso [irtControl()], [fitIRT()]
 #' @examples
 #' irtPriors(Bsd = 1.5, abilitySD = c(1, 1.2))
 #' @export
@@ -428,10 +426,11 @@ bigIRT_complete <- function(x, fn, what){
   full
 }
 
-## Settings that were options(bigIRT.*) until November 2026, and where each
-## went. An option is session state: it changed a fit without appearing in
-## its call, so a fit could not be reproduced from fit$call. A session that
-## still sets one is stopped rather than ignored in silence.
+## Former options(bigIRT.*) names, and the argument that holds each setting.
+## Settings are arguments, never options: an option is session state, which
+## changes a fit without appearing in its call, so the fit cannot be
+## reproduced from fit$call. A session that sets one is stopped rather than
+## ignored in silence.
 bigIRT_removed_options <- c(
   bigIRT.laplace_metric = "irtControl(metric = )",
   bigIRT.dense_metric_max_par = "irtControl(metricDenseMax = )",
@@ -463,7 +462,8 @@ bigIRT_check_options <- function(){
     "\nUnset with options(", set[1], " = NULL).", call. = FALSE)
 }
 
-## Where each former fitIRT() argument went, for the error that names it.
+## Former fitIRT() arguments that are now fields of irtControl(), irtPriors()
+## or `normalise`, and where each one is, for the error that names it.
 bigIRT_moved_args <- c(
   laplaceOptimizer = "control = irtControl(optimizer = )",
   laplaceOuterIter = "control = irtControl(maxIter = )",

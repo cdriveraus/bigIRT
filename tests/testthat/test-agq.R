@@ -10,8 +10,8 @@
 ## in that slack.
 ##
 ## Every case runs a 3PL or 4PL with free asymptotes: the 2PL is where Laplace
-## is least wrong and where a gradient test proves least (see
-## test-laplace-direct-gradients.R on what a 2PL-only test missed for years).
+## is least wrong and where a gradient test proves least, since its observed
+## and expected curvatures coincide and a wrong one cannot show.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 

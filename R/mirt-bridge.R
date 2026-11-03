@@ -110,9 +110,9 @@ as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE){
   ## Guessing and upper asymptote are bounded in (0,1) and mirt's template
   ## carries rows for them even under 2PL and 3PL, where bigIRT leaves them at
   ## their limits. Nudge off the exact boundary so any internal logit stays
-  ## finite, but by far less than the tolerance the coercion is checked at --
-  ## an earlier 1e-4 nudge moved every 2PL and 3PL trace line by exactly that
-  ## much and looked like a parameterisation error.
+  ## finite, but by far less than the tolerance the coercion is checked at: a
+  ## 1e-4 nudge would move every 2PL and 3PL trace line by exactly that much,
+  ## which reads as a parameterisation error.
   gu <- pars$name %in% c("g", "u")
   pars$value[gu] <- pmin(pmax(pars$value[gu], 1e-9), 1 - 1e-9)
   pars$est <- FALSE

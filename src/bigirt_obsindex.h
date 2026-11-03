@@ -1,15 +1,13 @@
 // Person -> response-row index, as compressed sparse rows.
 //
-// Every kernel groups the responses by person. It used to do so with a
-// std::vector<std::vector<int>> built on every call: one heap allocation per
-// person and a push_back per response, serially, before the parallel loop,
-// and twice per objective evaluation. A counting sort does the same in two
-// passes and two allocations, and the rows of person s are then the span
+// Every kernel groups the responses by person. A counting sort does it in
+// two passes and two allocations, where a vector of vectors would allocate
+// once per person, and the rows of person s are then the span
 // order[start[s] .. start[s + 1]).
 //
 // Even the counting sort is two serial passes over every response: 15.6 ms
-// at four million of them, twice per evaluation, which at 16 threads was a
-// third of the evaluation. The row context builds the same index once per
+// at four million of them, twice per evaluation, which at 16 threads is a
+// third of the evaluation. So the row context builds the same index once per
 // fit (person_row_order, person_row_start: R's stable order() and a cumsum
 // of the counts, so the same rows in the same order), and a kernel handed it
 // borrows it instead (bigirt_obs_index below).

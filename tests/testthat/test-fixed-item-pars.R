@@ -76,10 +76,8 @@ test_that("fixedItemPars", {
 
   #check correlation between A and item preds, against the data for each fit.
   ## Not shared against item-specific: under empirical Bayes those are two
-  ## models with different hyperparameters, and agreed only under the old
-  ## moment rule. Measured (truth .14 .40 -.38): shared .09 .44 -.45,
-  ## item-specific .08 .36 -.37; without empirical Bayes both match the old
-  ## Stan fits to two decimals.
+  ## models with different hyperparameters and need not agree. Measured
+  ## (truth .14 .40 -.38): shared .09 .44 -.45, item-specific .08 .36 -.37.
   corrs=round(cor(cbind(fit$pars$A,fitis$pars$A,dat$A, dat$dat[!duplicated(Item),itemPreds,with=FALSE])),2)
   expect_within(corrs[4:6,1], corrs[4:6,3], tolerance = .1)
   expect_within(corrs[4:6,2], corrs[4:6,3], tolerance = .1)
@@ -102,13 +100,10 @@ test_that("fixedItemPars", {
   ## B is checked on RMSE, not elementwise. Item difficulty is estimated with
   ## much more noise in the tails than in the middle -- the extreme items here
   ## carry error sd several times the bulk -- so an elementwise bound on 500
-  ## items is a test of the worst tail draw rather than of recovery. This
-  ## assertion was written when expect_equivalent still meant all.equal's mean
-  ## relative difference; the third edition routes it through waldo, which
-  ## compares element by element, and a dozen tail items then fail a check that
-  ## the estimator passes comfortably on aggregate. RMSE < .15 against a true B
-  ## sd of about .64 is the stricter statement. Slope of estimated on true is
-  ## 1.00, and the fixed items recover exactly.
+  ## items is a test of the worst tail draw rather than of recovery: a dozen
+  ## tail items fail one that the estimator passes comfortably on aggregate.
+  ## RMSE < .15 against a true B sd of about .64 is the stricter statement.
+  ## Slope of estimated on true is 1.00, and the fixed items recover exactly.
   rmseB <- function(est, true) sqrt(mean((as.numeric(est) - as.numeric(true))^2))
   testthat::expect_lt(rmseB(fit$pars$B,   c(dat$B)), .15)
   testthat::expect_lt(rmseB(fitis$pars$B, c(dat$B)), .15)

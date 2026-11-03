@@ -1,15 +1,15 @@
 ## Certifying a Laplace-path fit on the curvature of the objective it ended on.
 ##
 ## What the optimiser's own verdict can say, and what it cannot. The
-## Fisher-shaped L-BFGS stops when it predicts less than `laplaceTol` nats still
-## to gain, and it makes that prediction with an inverse Hessian seeded by the
-## Fisher information of the marginal -- on an objective where F^-1 H has
-## eigenvalues up to 2.3. checkConvergence()'s Newton decrement uses the
-## block-diagonal item curvature the polish steps in, so it certifies its own
-## model. And neither can see a transform that has gone flat: a latent
-## correlation at tanh(20) = 1.000 reports a gradient of exactly zero and a
-## curvature of exactly zero together, which is how the fit that motivated
-## this came to report convergence with its correlation parked at the bound.
+## Fisher-shaped L-BFGS stops when it predicts less than `irtControl(tol)`
+## nats left to gain, and it makes that prediction with an inverse Hessian
+## seeded by the Fisher information of the marginal -- on an objective where
+## F^-1 H has eigenvalues up to 2.3. checkConvergence()'s Newton decrement
+## uses the block-diagonal item curvature the polish steps in, so it
+## certifies its own model. And neither can see a transform that has gone
+## flat: a latent correlation at tanh(20) = 1.000 reports a gradient of
+## exactly zero and a curvature of exactly zero together, so a fit can report
+## convergence with its correlation parked at the bound.
 ##
 ## What is certified instead is the quantity the optimiser is trying to make
 ## zero,
@@ -17,7 +17,7 @@
 ##     gap = 1/2 g' H^-1 g,
 ##
 ## with H the exact Hessian of the objective the fit ended on -- Laplace, or
-## the refined marginal when `laplaceRefine` ran. It is in nats, it is
+## the refined marginal when `irtControl(refine)` ran. It is in nats, it is
 ## invariant to any linear reparameterisation, and under the local quadratic
 ## model it is the objective still available. lambda = sqrt(2 gap) is the
 ## length of the Newton step in the information metric: the joint displacement
@@ -26,8 +26,8 @@
 ## The arithmetic below -- the eigen split into trusted and flat directions,
 ## the probe of the flat ones, the verdicts -- is ctsem's
 ## (R/ctBackendOptimGap.R: .ctBackendInformationSplit, .ctBackendOptimGap,
-## .ctBackendOptimGapProbe, .ctBackendCertify, 2026-09-25), copied rather than
-## shared, as are its matrix tests (tests/testthat/test-certify.R). Two copies
+## .ctBackendOptimGapProbe, .ctBackendCertify), copied rather than shared, as
+## are its matrix tests (tests/testthat/test-certify.R). Two copies
 ## of thirty lines with a test each are cheaper than a dependency between two
 ## packages on different release cycles. Where the copy departs from ctsem it
 ## says so.
@@ -42,8 +42,8 @@
 ## an item and its own persons exact and drops only the coupling between two
 ## items through the persons who answered both. An item's own covariate
 ## coefficients (itemSpecificBetas) are in its block, from the same pass
-## (src/bigirt_item_blocks.h); differencing them instead cost two evaluations
-## each, and over ten minutes on a 500-item fit that took seconds. The
+## (src/bigirt_item_blocks.h); differencing them instead would cost two
+## evaluations each, over ten minutes on a 500-item fit that takes seconds. The
 ## parameters shared across items get full columns: the mean hyperparameters
 ## from the item prior alone, which is all they enter, and the rest -- latent
 ## correlations, the ability mean, shared covariate coefficients -- by
@@ -55,25 +55,26 @@
 ## fit they are the curvature of the refinement's quadrature marginal at the
 ## fitted modes, which the fitted objective's equals up to the Laplace error
 ## near the optimum. Far from it the two can differ even in sign: a Laplace fit
-## stopped after three iterations read "suboptimal" by the exact route and
+## stopped after three iterations can read "suboptimal" by the exact route and
 ## "notmaximum" by this one -- both true, neither certifying. A joint-MAP fit
 ## (marginalApprox = "map") has exact blocks of its own instead, from the same
 ## pass as an evaluation: the profiled Hessian's item blocks, the persons'
 ## absorption of each item included (src/map_backend.cpp, checked against
 ## central differences in test-map.R).
 ##
-## "exact" (`irtControl(certify = "exact")`, or a number of seconds as its
-## budget). Central differences (step 1e-4) of the analytic gradient in every
-## free coordinate, in the optimiser's coordinates. On a quadrature-refined fit the
-## nodes are held at the fitted centre, where the Fisher-identity gradient is
-## the exact gradient of a smooth function and no person mode is re-solved; on
-## a Laplace or second-order Laplace fit every person mode is re-solved to
-## 1e-10 at each perturbed point, since otherwise the quotient measures the
-## frozen-mode curvature (see itemInformation()). Measured on a 40-item 3PL
-## refined by quadrature, the two ways of treating the nodes gave standard
-## errors equal to 1e-4, and the asymmetry of the differenced matrix -- its
-## numerical error -- was 3e-7 with fixed nodes against 2e-2 with re-solved
-## modes, in a matrix of norm 2e4.
+## "exact" (`irtControl(certify = "exact")`, with `irtControl(certifyBudget)`
+## seconds as its budget). Central differences (step 1e-4) of the analytic
+## gradient in every free coordinate, in the optimiser's coordinates. On a
+## quadrature-refined fit the nodes are held at the fitted centre, where the
+## Fisher-identity gradient is the exact gradient of a smooth function and no
+## person mode is re-solved; on a Laplace or second-order Laplace fit every
+## person mode is re-solved to 1e-10 at each perturbed point, since otherwise
+## the quotient measures the frozen-mode curvature (see itemInformation()).
+## On a 40-item 3PL refined by
+## quadrature, the two ways of treating the nodes give standard errors equal
+## to 1e-4, and the asymmetry of the differenced matrix -- its numerical
+## error -- is 3e-7 with fixed nodes against 2e-2 with re-solved modes, in a
+## matrix of norm 2e4.
 ##
 ## Every column is a full gradient, so the coupling between items through
 ## their shared persons costs nothing to keep, and up to
@@ -100,15 +101,15 @@
 ## The fast route's rejections cannot all be believed. Without the coupling
 ## between items, and on an unrefined fit with the quadrature marginal's
 ## curvature in place of the Laplace objective's, it finds negative curvature
-## where the exact route finds none (the case that showed it was a direction
-## only a covariate's prior identifies). Measured on the manuscript's
-## simulations (paper/Submission2/R/recertify_exact.R), refitting identically
-## and asking the exact route: 11 of 11 rejected regularised covariate fits
-## certified, and 9 of 9 regularised three-dimensional ones; of 294 rejected
-## unregularised one-dimensional fits, 93 certified and 79 were boundary
-## maxima; of 629 rejected unregularised three-dimensional ones, 23 and 80.
-## The exact route rejected the rest too -- unregularised fits on that little
-## data often have no maximum.
+## where the exact route finds none, for example along a direction only a
+## covariate's prior identifies. On the manuscript's simulations
+## (paper/Submission2/R/recertify_exact.R), refitting identically and asking
+## the exact route: 11 of 11 rejected regularised covariate fits certify, and
+## 9 of 9 regularised three-dimensional ones; of 294 rejected unregularised
+## one-dimensional fits, 93 certify and 79 are boundary maxima; of 629
+## rejected unregularised three-dimensional ones, 23 and 80. The exact route
+## rejects the rest too -- unregularised fits on that little data often have
+## no maximum.
 ##
 ## So a fast-route "notmaximum" from a negative eigenvalue is re-tested by the
 ## exact route whenever its projected cost (two evaluations per coordinate, one
@@ -158,17 +159,14 @@
 ## it is a constant. Its gradient then vanishes along its own ray -- loadings
 ## and intercept scaled together, the threshold held -- and nothing pulls it
 ## back. Without item priors the optimiser can walk an item out along that ray
-## without bound. The case that found this was a three-dimensional 2PL with
-## `priors = FALSE` and `irtControl(refine = "agq")`: the Laplace stage left an item
-## at a discrimination of 58, the quadrature rounds with held nodes took it to
-## 6197 with an intercept of 3041, and the quadrature objective ended 46 nats
-## below where the refinement started. Halving that item gained 10.7 nats.
-## Against the exact marginal (a 3601-point grid per dimension, possible
-## because the abilities were independent and each item loaded on one) the
-## maximum-likelihood discrimination of that item was 3.3 and the largest of
-## all 24 items was 7.5. The run-off was the approximation's, not the data's.
-## Adaptive quadrature cannot integrate a step either: its error for that item
-## was 1 nat at a discrimination of 3, 8 at 100 and 62 at 6197.
+## without bound, and the run-off is the approximation's, not the data's: on a
+## three-dimensional 2PL with `priors = FALSE`, an item a fit can take to a
+## discrimination of 6197 has a maximum-likelihood discrimination of 3.3
+## against the exact marginal (a 3601-point grid per dimension, possible
+## because the abilities are independent and each item loads on one), and the
+## largest of all 24 items there is 7.5. Adaptive quadrature cannot integrate
+## a step either: its error for that item is 1 nat at a discrimination of 3,
+## 8 at 100 and 62 at 6197.
 ##
 ## So an item is screened as run off when a free loading is steeper than
 ## irtControl(runawaySlope) logits per prior SD of ability (default 20), or its
@@ -176,7 +174,7 @@
 ## prior SDs, or any free parameter of it is not finite. At 20 the curve rises
 ## from 12 to 88 per cent within a fifth of an SD, narrower than any person's
 ## ability is measured. On the exact marginal of the case above, the
-## log-likelihood at a discrimination of 20 was within 0.05 nats of the step.
+## log-likelihood at a discrimination of 20 is within 0.05 nats of the step.
 ## The screen is a magnitude rule, so it is not a verdict on its own. Each
 ## screened item is pulled back along its ray, to the screen and to half,
 ## a quarter and an eighth of it, and the objective looked at. A gain means the
@@ -195,8 +193,8 @@
 ## finite parameter represents, and the point on the ray where it stopped was
 ## set by the optimiser's tolerance. That includes the unregularised Laplace
 ## 2PL's runaways (a discrimination of 373 on 75 responses in
-## test-certify.R), which the curvature alone certified: the gradient and the
-## curvature along the ray vanish together, so the gap does too.
+## test-certify.R), which the curvature alone would certify: the gradient and
+## the curvature along the ray vanish together, so the gap does too.
 ##
 ## ## Verdicts
 ##
@@ -220,11 +218,11 @@
 ## a suboptimal gap; here the saturated coordinates are outside the gap, so a
 ## suboptimal remainder is reported as suboptimal.
 ##
-## The tolerance is ten times `laplaceTol`: the optimiser aims one order inside
-## the bar, as ctsem's aims two (there the inner rule is a limited-memory
-## estimate of the same quantity; here it is too, seeded by Fisher). Round 2
-## measured fits stopped at a predicted 1e-4 ending at most 2e-4 short of a
-## tight reference.
+## The tolerance is ten times `irtControl(tol)`: the optimiser aims one order
+## inside the bar, as ctsem's aims two (there the inner rule is a
+## limited-memory estimate of the same quantity; here it is too, seeded by
+## Fisher). Fits stopped at a predicted 1e-4 end at most 2e-4 short of a
+## tight reference (round 2 of the optimisation review).
 
 ## --- ctsem's arithmetic -------------------------------------------------------
 
@@ -380,9 +378,8 @@ bigIRT_certificate_converged <- function(status){
 }
 
 ## One line for print(). The gap goes out through signif(), never through a
-## fixed number of decimals: ctsem found a certified gap of 1.9e-04 printed as
-## 0 by a summary that rounded to three places, a measurement turned into a
-## claim of exactness.
+## fixed number of decimals, which would print a certified gap of 1.9e-04 as
+## 0 and turn a measurement into a claim of exactness.
 bigIRT_certificate_line <- function(cert){
   status <- cert$status %||% "unknown"
   if(identical(status, "certified"))
@@ -501,8 +498,8 @@ bigIRT_transform_slopes <- function(state, sdat, layout, context,
   ## Without item covariates every response of a parameter sees the same raw
   ## value, so the largest row is the parameter's own: worked out per
   ## parameter, for the parameters some response reaches, rather than per
-  ## response (which built the effective parameters of every response, in
-  ## serial, for 13 per cent of a large fit at 16 threads).
+  ## response, which would build the effective parameters of every response,
+  ## in serial, at 13 per cent of a large fit at 16 threads.
   per_par <- function(block) !isTRUE(as.integer(sdat[[paste0("N", block, "itemPreds")]]) > 0L)
   reached <- function(ref, n) tabulate(ref[ref > 0L & ref <= n], nbins = n) > 0L
   need_rows <- (length(layout$A) && !per_par("A")) || (length(layout$C) && !per_par("C")) ||
@@ -656,8 +653,8 @@ bigIRT_runaway_items <- function(state, sdat, layout, slope = bigIRT_runaway_slo
 ## taking its magnitude (steepest loading in logits per SD, or the intercept,
 ## whichever is larger) to the screen and to 1/2, 1/4 and 1/8 of it, and look.
 ## Returns the best gain per item, and the magnitude it was reached at. Four
-## evaluations an item, so only the `max_items` largest are probed (option
-## irtControl(runawayProbeItems), default 10); the rest are named, gain NA.
+## evaluations an item, so only the `max_items` largest are probed
+## (irtControl(runawayProbeItems), default 10); the rest are named, gain NA.
 bigIRT_runaway_pullback <- function(evaluate, par, runaway, sdat, layout, value,
                                     slope = bigIRT_runaway_slope(sdat),
                                     fractions = c(1, 1/2, 1/4, 1/8),
@@ -717,9 +714,9 @@ bigIRT_runaway_pull <- function(par, r, f, sdat, layout){
 ## The `diverged` verdict, wrapped around `rest` -- the verdict on everything
 ## else -- when anything ran off.
 ## `priors`: whether item priors were in force. Without them the remedy is to
-## turn them on; with them it is not, and saying so sent the reader to a
-## setting already in place (joint MAP with empirical Bayes, whose estimated
-## centre or floored SD let loadings run off with priors = TRUE).
+## turn them on; with them it is not, and the reason must not send the reader
+## to a setting already in place (an estimated prior centre or a floored
+## empirical-Bayes SD can let loadings run off with priors = TRUE).
 bigIRT_runaway_verdict <- function(rest, runaway, pulled, tolerance, nscales,
                                    item_labels = NULL, scale_labels = NULL,
                                    slope = bigIRT_runaway_slope(), priors = FALSE){
@@ -1019,7 +1016,7 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
         tolerance = tolerance, saturated = out$saturated, overshoot = overshoot)
     else list(status = "skipped", certified = FALSE,
       reason = sprintf(paste0("the exact curvature would need %d evaluations, about ",
-        "%.0f s against a budget of %s s (laplaceCertify)"), 2L * m,
+        "%.0f s against a budget of %s s (irtControl(certifyBudget))"), 2L * m,
         out$projected_seconds, format(budget)))
     v <- wrap(v)
     out$status <- v$status; out$certified <- v$certified; out$reason <- v$reason
@@ -1054,8 +1051,8 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
     gap <- bigIRT_optim_gap(H, gk, noise = out$noise)
   } else {
     ## Positions within `keep`, per item, over the parameters the item has
-    ## free. Through its free positions: pairing item j with index j left
-    ## every block with an anchored item out, and its coordinates in the
+    ## free. Through its free positions, not index j, which would leave
+    ## every block with an anchored item out and its coordinates in the
     ## shared block. Its own covariate coefficients (itemSpecificBetas) too,
     ## as on the fast route.
     fp <- bigIRT_item_free_pos(sdat)
@@ -1097,8 +1094,8 @@ bigIRT_certify <- function(final, par, context, state, sdat, prior_precision,
   out$nflat <- gap$nflat; out$nnegative <- gap$nnegative; out$lambda_min <- gap$lambda_min
   probe <- NULL
   ## Only when a direction was excluded: with every direction trusted the
-  ## residual is rounding, and ctsem's `residual_norm > 0` alone spent three
-  ## evaluations probing it.
+  ## residual is rounding, and ctsem's rule, `residual_norm > 0` alone, would
+  ## spend three evaluations probing it.
   if(isTRUE(gap$ok) && isTRUE(gap$nflat > 0L) && isTRUE(gap$residual_norm > 0)){
     direction <- numeric(n); direction[keep] <- gap$residual
     probe <- bigIRT_optim_gap_probe(value_at, par, direction, v0)

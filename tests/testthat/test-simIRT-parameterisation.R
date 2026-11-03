@@ -1,16 +1,16 @@
 ## simIRT's two generating paths and the conventions they imply.
 ##
-## Both of these failed before September 2026 and neither stopped anything
-## from running or looking healthy:
+## Neither property below would stop anything from running or looking
+## healthy if it broke:
 ##
-##   - legacy mode returned pcorrect as a column of zeros, under a name that
-##     reads like a probability. mirt = TRUE always populated it.
+##   - both modes return pcorrect as the generating probability, under a name
+##     that reads like one, so a placeholder column would go unnoticed.
 ##   - legacy mode generates logistic(a (theta - b)) while mirt = TRUE
 ##     generates logistic(a' theta - b), so B means a difficulty in one and
 ##     an intercept in the other, and only the second matches what fitIRT
-##     reports. extractMIRTpars passed the legacy difficulty through
-##     unconverted, so compareIRTmodels compared a difficulty against an
-##     intercept and inflated difficulty RMSE by about 2.5x.
+##     reports. extractMIRTpars converts the legacy difficulty; passed
+##     through unconverted, compareIRTmodels would compare a difficulty
+##     against an intercept and inflate difficulty RMSE by about 2.5x.
 ##
 ## The second is the nastier one: the error is (a-1)b, which cancels in mean
 ## bias, grows with |b| and does not shrink with N. It mimics a calibration
@@ -63,9 +63,8 @@ test_that("extractMIRTpars puts a legacy simulation on the intercept scale", {
 test_that("difficulty recovery is on a sane scale once the units agree", {
   skip_on_cran()
   ## With the conversion in place, difficulty RMSE should be the size of a
-  ## standard error, not of the item population. Against the unconverted
-  ## comparison this came out around 0.31 where the estimator's own error was
-  ## about 0.13.
+  ## standard error, not of the item population. Unconverted, it comes out
+  ## around 0.31 where the estimator's own error is about 0.13.
   set.seed(777)
   s <- simIRT(Nsubs = 1500, Nitems = 40, Nscales = 1, NitemsAnswered = 20L,
               AMean = 1, ASD = .3, BMean = 0, BSD = 1,
@@ -83,9 +82,8 @@ test_that("difficulty recovery is on a sane scale once the units agree", {
 
 test_that("simIRT returns truth tables in fitIRT's shape and convention", {
   ## The point of these is that comparing a simulation against a fit becomes a
-  ## join on Item, with no hand conversion of units and no hand ordering.
-  ## Both of those steps used to be done at every call site and both failed
-  ## silently.
+  ## join on Item, with no hand conversion of units and no hand ordering:
+  ## done by hand at each call site, either step fails silently.
   set.seed(9)
   s <- simIRT(Nsubs = 250, Nitems = 12, Nscales = 1, NitemsAnswered = 8L,
               AMean = 1, ASD = .3, BSD = 1, logitCMean = -20, logitCSD = 0)
@@ -139,9 +137,9 @@ test_that("the self-check actually fires when the object is inconsistent", {
 })
 
 test_that("the fit's prepared data is not called dat", {
-  ## fit$dat held the 86-element prepared object, not the response data, and
-  ## as.data.table(fit$dat) silently returned a recycled frame that looked
-  ## like data. Renamed to fit$prepared.
+  ## The prepared object is not the response data, and under the name dat,
+  ## as.data.table() of it would silently return a recycled frame that looks
+  ## like data. So it is fit$prepared, and fit$dat does not exist.
   set.seed(3)
   s <- simIRT(Nsubs = 150, Nitems = 10, Nscales = 1, NitemsAnswered = 6L,
               logitCMean = -20, logitCSD = 0)

@@ -1,15 +1,12 @@
 ## The Laplace curvature at the person mode is the observed Hessian.
 ##
-## Fisher information was used until September 2026, then briefly selectable,
-## and is now neither: it is still computed, but only for the Newton step,
-## where its guaranteed positive definiteness is what makes the mode solve
-## robust. These tests assert the properties that choice has to satisfy,
-## rather than comparing two settings.
+## Fisher information is computed as well, but only for the Newton step, where
+## its guaranteed positive definiteness is what makes the mode solve robust.
+## These tests assert the properties the observed curvature has to satisfy.
 ##
 ## The gradient consequence -- the item gradient is the true total derivative
-## only with the observed curvature -- is checked in
-## test-laplace-direct-gradients.R, since that is where the finite-difference
-## harness lives.
+## only with the observed curvature -- is checked in test-laplace-gradients.R,
+## since that is where the finite-difference harness lives.
 
 sig <- function(x) 1 / (1 + exp(-x))
 
@@ -21,7 +18,7 @@ test_that("wl is the observed curvature, and w is Fisher information", {
     r1 <- bigIRT_laplace_row_terms_debug(1, eta, cc, dd)
     r0 <- bigIRT_laplace_row_terms_debug(0, eta, cc, dd)
     ## the Laplace curvature is minus the second derivative of the row
-    ## log-likelihood, which the struct already carried
+    ## log-likelihood, which the struct also carries as dgrad_eta_deta
     expect_equal(r1$wl, -r1$dgrad_eta_deta, tolerance = 1e-12)
     ## and the Newton-step curvature is its average over the response
     expect_equal(r1$w, p * r1$wl + (1 - p) * r0$wl, tolerance = 1e-10)
@@ -29,9 +26,9 @@ test_that("wl is the observed curvature, and w is Fisher information", {
 })
 
 test_that("the two curvatures coincide for the 2PL and differ for the 3PL", {
-  ## The canonical link is the whole reason this distinction stayed invisible:
-  ## for the 2PL the second derivative of the log-likelihood contains no y, so
-  ## any test run on 2PL data cannot tell the two apart.
+  ## The canonical link makes this distinction invisible on 2PL data: for the
+  ## 2PL the second derivative of the log-likelihood contains no y, so any
+  ## test run on 2PL data cannot tell the two apart.
   set.seed(3)
   same <- diff3 <- numeric(0)
   for (i in 1:200) {
@@ -46,8 +43,9 @@ test_that("the two curvatures coincide for the 2PL and differ for the 3PL", {
 })
 
 test_that("the observed curvature derivatives match finite differences", {
-  ## These three are the terms the item gradient needs and that Fisher never
-  ## required, so nothing older exercises them.
+  ## These three are the terms the item gradient needs from the observed
+  ## curvature, with no counterpart under Fisher information, so they are
+  ## checked here directly.
   h <- 1e-5
   wl <- function(y, eta, cc, dd)
     bigIRT_laplace_row_terms_debug(y, eta, cc, dd)$wl
@@ -75,7 +73,7 @@ test_that("the curvature is invariant to an exact rewrite of the likelihood", {
   ## writing it with c = 0 plus a constant leaves the integrand untouched. A
   ## curvature that is a property of the integrand cannot notice. Fisher
   ## information does, because it is a property of the assumed model, and
-  ## that is the cleanest demonstration that it was the wrong object here.
+  ## that is the cleanest demonstration that it is the wrong object here.
   set.seed(5)
   eta <- rnorm(40, 0, 2); cc <- 0.25
   sum_over <- function(field, c_used) sum(vapply(eta, function(e)
@@ -103,11 +101,11 @@ test_that("no person is reported less certain than the prior", {
   ## semidefinite, so the posterior SD cannot exceed the prior SD.
   ##
   ## This fails against the unguarded observed curvature: on this seed one
-  ## person in 800 came back at 2.72 against a prior SD of 1, where
-  ## quadrature said 0.81 and Fisher said 0.50. The clipping that enforces it
-  ## is continuous, unlike the switch to Fisher it replaced -- scanning one
-  ## item difficulty across a crossing, the switch stepped 0.8 nats, 1765x
-  ## the adjacent-point change, while clipping passed through at 0.0005.
+  ## person in 800 comes back at 2.72 against a prior SD of 1, where
+  ## quadrature says 0.81 and Fisher 0.50. The clipping that enforces it is
+  ## continuous, where switching to Fisher would not be -- scanning one item
+  ## difficulty across a crossing, a switch steps 0.8 nats, 1765x the
+  ## adjacent-point change, while clipping passes through at 0.0005.
   set.seed(103)
   s <- simIRT(Nsubs = 800, Nitems = 40, Nscales = 1, NitemsAnswered = 25L,
               AMean = 1, ASD = .3, BMean = 0, BSD = 1,
@@ -122,15 +120,14 @@ test_that("partial curvature clipping stays incidental and is counted", {
   skip_on_cran()
   ## Full clipping leaves log|H| exactly constant in the item parameters --
   ## always the case at K = 1. Partial clipping needs K > 1; its gradient is
-  ## the clip's own derivative since November 2026 (test-laplace-clip-gradient.R),
-  ## and before that was an approximation.
+  ## the clip's own derivative (test-laplace-clip-gradient.R).
   ##
-  ## It does occur: a few person-evaluations per fit at three dimensions. A
-  ## scan of converged fits said zero, which was misleading, because the
-  ## optimiser passes through places the converged fit never sits at. It is
-  ## nonetheless harmless at that rate -- with clipping active for 2 of 300
-  ## persons the item gradient still matched central differences at 1.7e-7,
-  ## against 1e-7 unclipped -- so what matters is that it stays incidental.
+  ## It does occur: a few person-evaluations per fit at three dimensions,
+  ## though a converged fit can show none, because the optimiser passes
+  ## through places the converged fit never sits at. The gradient is exact
+  ## through it (with 2 of 300 persons clipped the item gradient matches
+  ## central differences at 1.7e-7, against 1e-7 unclipped); what this test
+  ## pins is the rate.
   ##
   ## The bar here is the same one fitIRT warns at: more partial clips than
   ## there are persons would mean at least one per person across the fit,

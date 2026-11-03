@@ -1,12 +1,10 @@
-## What laplaceRefine = "auto" finishes a two-parameter fit on, by dimension.
-##
-## Up to 0.1.9 the multidimensional 2PL was finished on second-order Laplace
-## at every K >= 2. With few responses per person and dimension that was
-## measurably off the quadrature optimum in every fit, and in 2 to 4 per cent
-## of the paper's three-dimensional fits it certified a spurious optimum with
-## one item at a discrimination of 4 to 10 (paper/Submission2, Study 2). Now:
-## nothing at K = 1, quadrature at K = 2 and 3, second-order Laplace beyond.
-## The first two expectations fail on the old rule.
+## What irtControl(refine = "auto") finishes a two-parameter fit on, by
+## dimension: nothing at K = 1, quadrature at K = 2 and 3, second-order
+## Laplace beyond. Second-order Laplace is cheaper at K = 2-3, but with few
+## responses per person and dimension it sits measurably off the quadrature
+## optimum, and in 2 to 4 per cent of the paper's three-dimensional fits
+## (paper/Submission2, Study 2) it certifies a spurious optimum with one item
+## at a discrimination of 4 to 10.
 skip_on_cran()
 auto_fit <- function(K, refine = "auto", seed = 3100 + K) {
   set.seed(seed)

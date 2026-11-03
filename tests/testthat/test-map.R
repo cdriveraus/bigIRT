@@ -4,8 +4,8 @@
 ## the gradient and the item blocks of the Hessian against central
 ## differences, the objective against a plain-R joint posterior written from
 ## the model's definition, and the person modes against their own
-## stationarity. The tolerances sit two orders above what was measured (the
-## gradient agreed to about 1e-7, the blocks to 2e-9) and far below what a
+## stationarity. The tolerances sit two orders above the measured error
+## (about 1e-7 for the gradient, 2e-9 for the blocks) and far below what a
 ## chain-rule slip produces.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
@@ -158,7 +158,7 @@ test_that("the joint-MAP item blocks are the profiled Hessian's, by central diff
 ## The model's joint log posterior, written from its definition and nothing
 ## else: Bernoulli responses with p = c + (d - c) logistic(a'theta - b),
 ## abilities N(0, I) (constants dropped), and the default item priors. The
-## ability prior's covariance carries the package's jitter (laplaceJitter,
+## ability prior's covariance carries the package's jitter (irtControl(jitter),
 ## 1e-6), which is worth 5e-5 nats here and is part of the model fitted.
 joint_posterior <- function(fit, dat, pl){
   ii <- match(as.character(dat$Item), rownames(fit$pars$B))
@@ -232,7 +232,7 @@ test_that("both estimators take the same arguments and return the same structure
   ## The prepared data are the estimator's input, and identical.
   expect_identical(fm$prepared, fl$prepared)
   ## logLik() is the same model's marginal likelihood at the MAP estimates.
-  ## With laplaceRefine = "none" that is the Laplace objective, which the
+  ## With refine = "none" that is the Laplace objective, which the
   ## Laplace fit maximised: at the MAP estimates it can be no higher, up to
   ## the optimiser's tolerance. (Compared penalised, as optimised; logLik()
   ## removes the item prior, whose share differs between the two points.)
@@ -283,10 +283,12 @@ test_that("old arguments keep working, and unknown ones are refused", {
   s <- simIRT(Nsubs = 60, Nitems = 8, Nscales = 1, NitemsAnswered = 8)
   args <- list(dat = s$dat, pl = 1, marginalApprox = "map", dropPerfectScores = FALSE,
     control = irtControl(certify = FALSE))
-  ## Never changed a result: accepted in silence ("none" too, the old name).
+  ## Arguments that cannot change a result: accepted in silence (as is
+  ## marginalApprox = "none", an alias of "map").
   expect_no_warning(f <- do.call(fitIRT, c(args, list(plot = FALSE, noptimsteps = 3))))
   expect_identical(f$backend, "map")
-  ## Configured the Stan path: accepted, and said to be ignored.
+  ## iter has no effect on this estimator: accepted, and said to be ignored
+  ## in favour of maxIter.
   expect_warning(do.call(fitIRT, c(args, list(iter = 10))), "maxIter")
   ## Anything else is a mistake, and an error rather than a silent no-op.
   expect_error(do.call(fitIRT, c(args, list(laplaceTolerance = 1e-3))),

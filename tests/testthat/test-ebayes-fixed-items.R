@@ -2,21 +2,21 @@
 ## (anchor items through itemDat, fixed loadings).
 ##
 ## Both updates on the Laplace path accumulate per-parameter quantities from
-## the response rows, and both used to index them by something other than
-## what they summed over. Neither showed while every item parameter was free,
-## because then an item's free-parameter index IS the item:
+## the response rows, and must index them by what they sum over. A mismatch
+## cannot show while every item parameter is free, because then an item's
+## free-parameter index IS the item. With some fixed:
 ##
-## 1. bigIRT_laplace_eb_update (ebayesMethod = "moment") summed information by
-##    free-parameter index into a vector of length Nitems. With f parameters
-##    of a block fixed the last f entries stayed zero, entered
-##    mean(1 / pmax(info, 1e-8)) as 1e8 each, and floored that prior SD
-##    whatever the data said.
-## 2. bigIRT_laplace_hyper_pieces (ebayesMethod = "laplace") grouped rows by
-##    B_ref, the free-difficulty index. Rows of an item with a fixed
-##    difficulty fell into group 0 and were dropped from every block, the
-##    unused trailing slices were prior-only and each added log tau to the
-##    marginal, and a fixed loading or asymptote was integrated over as if it
-##    were free.
+## 1. bigIRT_laplace_eb_update (ebayesMethod = "moment") sums information per
+##    free parameter. Summed by free-parameter index into a vector of length
+##    Nitems, the last f entries of a block with f fixed would stay zero,
+##    enter mean(1 / pmax(info, 1e-8)) as 1e8 each, and floor that prior SD
+##    whatever the data say.
+## 2. bigIRT_laplace_hyper_pieces (ebayesMethod = "laplace") forms one block
+##    per item. Grouped by B_ref, the free-difficulty index, rows of an item
+##    with a fixed difficulty would fall into group 0 and drop out of every
+##    block, unused trailing slices would be prior-only and each add log tau
+##    to the marginal, and a fixed loading or asymptote would be integrated
+##    over as if it were free.
 ##
 ## The reference values are built per ITEM from sdat's fixed flags and the
 ## free-parameter vectors, never through B_ref, A_ref or freeXref, and are
@@ -239,8 +239,8 @@ test_that("fitIRT empirical Bayes: anchoring items at their generating values ke
   args <- list(dat = sim2$dat, pl = 2, cores = 2, marginalApprox = "laplace", ebayes = TRUE)
   for(method in c("moment", "laplace")){
     free <- suppressWarnings(do.call(fitIRT, c(args, list(control = irtControl(ebayesMethod = method)))))
-    ## The data warn about dropped perfect scores; the Laplace rule used to
-    ## warn too, from scattering a rowsum's group 0 into out[0].
+    ## Warnings are collected rather than forbidden; a "replacement length"
+    ## one would come from scattering a rowsum's group 0 into out[0].
     warns <- character(0)
     anc <- withCallingHandlers(
       do.call(fitIRT, c(args, list(itemDat = anchors2,
@@ -251,8 +251,8 @@ test_that("fitIRT empirical Bayes: anchoring items at their generating values ke
     expect_false(any(grepl("replacement length", warns)))
     ## Anchoring ten of thirty items at the truth leaves 24 free difficulties
     ## and 24 free loadings drawn from the same population, so the
-    ## dispersion estimates should barely move. The moment rule used to
-    ## floor both at ebayesMinSD.
+    ## dispersion estimates should barely move. Indexed by free parameter, the
+    ## moment rule would floor both at ebayesMinSD.
     for(nm in c("BSDx", "invspASD")){
       ratio <- anc$prepared[[nm]] / free$prepared[[nm]]
       expect_gt(ratio, 0.75)

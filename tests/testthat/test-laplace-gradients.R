@@ -1,17 +1,16 @@
 ## The direct Laplace gradient against central finite differences.
 ##
-## Every slot here was wrong at some point and the errors were quiet ones: the
-## ability_beta slot was missing the Q H^-1 that maps the log-determinant slope
-## through the posterior, and separately had its beta prior overwritten rather
-## than accumulated; the corr slots were missing the adjoint entirely; and the
-## symmetrisation feeding the correlation chain rule aliased in Eigen, which
-## stayed invisible for as long as every contribution to it was symmetric. None
+## Each slot carries a term whose omission is quiet: the ability_beta slot
+## needs the Q H^-1 that maps the log-determinant slope through the posterior,
+## and accumulates its beta prior rather than overwriting it; the corr slots
+## need the mode adjoint; and the symmetrisation feeding the correlation chain
+## rule must not alias in Eigen, which is invisible while every contribution
+## to it is symmetric. None of these would stop a fit from running or looking
+## healthy, so they are checked numerically rather than by eye.
 ##
-## The tolerance is 1e-6 on purpose. The observed error is about 2e-8, and the
-## aliasing bug above was worth 2.5e-4, so a looser 1e-3 would have let it
-## straight back in.
-## of those stopped a fit from running or looking healthy, so they are checked
-## numerically rather than by eye.
+## The tolerance is 1e-6 on purpose. The observed error is about 2e-8, and an
+## aliased symmetrisation is worth 2.5e-4, so a looser 1e-3 would let it
+## through.
 skip_on_cran()
 skip_if(.Machine$sizeof.pointer == 4, "32-bit")
 
@@ -64,17 +63,17 @@ test_that("direct Laplace ability_beta gradient matches finite differences", {
     logitCMean = -20, logitCSD = 0, logitDMean = 20, logitDSD = 0,
     personPreds = matrix(stats::rnorm(Np * 2), Np, 2),
     AbilityPredEffects = matrix(c(.5, -.3, .4, -.2), 2, 2))
-  ## betaScale is deliberately tight: the prior term that used to be
-  ## overwritten scales as 1/betaScale^2 and vanishes under a loose prior.
+  ## betaSD is deliberately tight: the beta prior's gradient term scales as
+  ## 1/betaSD^2, so under a loose prior overwriting it would go unseen.
   d <- direct_evaluator(sim, list(personPreds = c("V1", "V2"), priors = irtPriors(betaSD = 2)))
   expect_gt(length(d$layout$ability_beta), 0L)
   expect_lt(slot_relerr(d, d$layout$ability_beta), 1e-6)
 })
 
 test_that("direct Laplace ability_beta gradient is right with correlations estimated", {
-  ## Together, not separately: the beta adjoint used the prior precision at
-  ## the starting correlation rather than the current one, which only shows
-  ## when both blocks are live and rho is away from its start.
+  ## Together, not separately: the beta adjoint must use the prior precision
+  ## at the current correlation, not the starting one, and the difference
+  ## only shows when both blocks are live and rho is away from its start.
   set.seed(4005)
   Np <- 400
   sim <- simIRT(Nsubs = Np, Nitems = 40, Nscales = 2, NitemsAnswered = 20,
@@ -97,8 +96,8 @@ test_that("direct Laplace correlation gradient matches finite differences", {
   expect_gt(length(d$layout$corr), 0L)
   ## Three scales, and away from zero correlation. At rho = 0 the prior log
   ## determinant is stationary, which zeroes two of the four contributions and
-  ## would let a wrong gradient pass; the Eigen aliasing also only shows up
-  ## with more than one correlation parameter.
+  ## would let a wrong gradient pass; aliasing in the symmetrisation also only
+  ## shows up with more than one correlation parameter.
   d$par[d$layout$corr] <- seq(0.5, by = 0.2, length.out = length(d$layout$corr))
   expect_lt(slot_relerr(d, d$layout$corr), 1e-6)
 })
@@ -107,7 +106,7 @@ test_that("the correlation gradient is right under the default parameterisation"
   ## Every correlation test above uses "normalized_chol", but fitIRT's
   ## default is "cpc" (canonical partial correlations through
   ## tanh). A gradient test that skips the shipped case says nothing about
-  ## it -- the 2PL-only item test was the same mistake.
+  ## it.
   set.seed(4002)
   sim <- simIRT(Nsubs = 500, Nitems = 45, Nscales = 3, NitemsAnswered = 24,
     AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0, AbilitySD = 1,
@@ -158,9 +157,9 @@ test_that("direct Laplace item gradients match finite differences", {
 
 test_that("direct Laplace ability_mean gradient matches finite differences", {
   ## The prior mean needs the same adjoint as the regression coefficients --
-  ## it is the intercept they are measured against -- and without it this ran
-  ## about two per cent short. The slots only exist when the ability mean is
-  ## actually estimated, hence estMeans.
+  ## it is the intercept they are measured against -- and without it this
+  ## gradient is about two per cent short. The slots only exist when the
+  ## ability mean is actually estimated, hence estMeans.
   set.seed(4004)
   sim <- simIRT(Nsubs = 700, Nitems = 50, Nscales = 2, NitemsAnswered = 25,
     AMean = 1, ASD = .3, BMean = 0, BSD = 1, AbilityMean = 0.4, AbilitySD = 1,
@@ -172,11 +171,11 @@ test_that("direct Laplace ability_mean gradient matches finite differences", {
 
 test_that("person-side gradients are right where the data curvature is clipped", {
   ## Hard items with heavy guessing give many persons a negative summed
-  ## observed information, which is clipped to zero (log|H| flat). The item
-  ## kernel zeroed its log-determinant terms for them; the ability-beta and
-  ## correlation terms did not, and missed central differences by up to 85
-  ## per cent. This only exercises anything if persons really are clipped,
-  ## so that is asserted first.
+  ## observed information, which is clipped to zero (log|H| flat). The
+  ## person-side terms (ability beta, correlations) must then drop their
+  ## log-determinant contributions for those persons, as the item kernel
+  ## does. This only exercises anything if persons really are clipped, so
+  ## that is asserted first.
   set.seed(11)
   s <- simIRT(Nsubs = 300, Nitems = 20, Nscales = 1, NitemsAnswered = 6, ASD = .3, BSD = 1,
     logitCMean = -1, logitCSD = .3)
@@ -201,11 +200,9 @@ test_that("person-side gradients are right where the data curvature is clipped",
   expect_lt(slot_relerr(d0, head(lay$C, 3L)), 1e-6)
 })
 
-## Everything above runs pl = 2 on 2PL data, so none of it reaches the C or
-## D slots, and none of it could have detected the curvature bug that the
-## next test guards: for the 2PL the observed Hessian and Fisher
-## information are the same number, so the adjoint got the right matrix by
-## accident.
+## As direct_evaluator, at any pl. At pl = 2 on 2PL data nothing reaches the C
+## or D slots, and the observed Hessian and Fisher information are the same
+## number, so an adjoint built on the wrong one would pass there.
 direct_evaluator_pl <- function(sim, pl) {
   f <- fitIRT(dat = sim$dat, pl = pl, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", verbose = 0,
@@ -231,16 +228,12 @@ direct_evaluator_pl <- function(sim, pl) {
 }
 
 test_that("3PL and 4PL item gradients match finite differences, 1 to 3 dimensions", {
-  ## Everything above runs pl = 2 on 2PL data. That exercises neither the C
-  ## and D slots nor the curvature that feeds the mode adjoint, and for
-  ## years it passed at 2e-8 while the 3PL and 4PL gradient was wrong by
-  ## 1e-3 to 4e-2. The cause was Fisher information being inverted where
-  ## the implicit function theorem needs the actual Hessian; the 2PL could
-  ## not see it because there the two curvatures are the same number.
-  ##
-  ## Fisher is no longer used for the Laplace curvature, so this asserts
-  ## the property directly. If it ever fails, something has put an
-  ## expected-information quantity back into log|H| or the adjoint.
+  ## The mode adjoint applies the implicit function theorem, which needs the
+  ## actual Hessian; inverting Fisher information there instead puts the
+  ## 3PL and 4PL gradient off by 1e-3 to 4e-2, while the 2PL cannot see it
+  ## because there the two curvatures are the same number. So this runs the
+  ## C and D slots, at one to three dimensions. If it fails, something has
+  ## put an expected-information quantity into log|H| or the adjoint.
   for (K in 1:3) {
     for (pl in c(3L, 4L)) {
       set.seed(5200 + 10 * K + pl)
@@ -261,15 +254,14 @@ test_that("3PL and 4PL item gradients match finite differences, 1 to 3 dimension
 })
 
 test_that("the gradient is right with some abilities fixed (personDat)", {
-  ## Two faults, one behind the other. The item kernel took each person's
-  ## log-determinant over every dimension, while the person kernel -- whose
-  ## log-determinant the value uses -- pins fixed abilities out: with 40 of
-  ## 150 persons fixed the gradient was off by 1.06 relative (1.15 in two
-  ## dimensions), against 2e-7 now. And the positive-semidefinite guard ran
-  ## over every dimension, so a fixed ability's curvature could clip the
-  ## free block and drop a log-determinant term that was not flat: 7.8e-2
-  ## in two dimensions with one ability fixed for some persons, once the
-  ## first was fixed. Every case has free asymptotes, covariates and an
+  ## The person kernel -- whose log-determinant the value uses -- pins fixed
+  ## abilities out, so the item kernel must take each person's
+  ## log-determinant over the free dimensions only; over every dimension the
+  ## gradient is off by order one with 40 of 150 persons fixed. The
+  ## positive-semidefinite guard must likewise look at the free block only,
+  ## or a fixed ability's curvature can clip it and drop a log-determinant
+  ## term that is not flat; that needs two dimensions with one ability fixed
+  ## for some persons. Every case has free asymptotes, covariates and an
   ## estimated ability mean, and second-order Laplace inherits the same terms.
   skip_on_cran()
   set.seed(3)
@@ -325,14 +317,13 @@ test_that("the gradient is right with some abilities fixed (personDat)", {
 })
 
 test_that("laplace results do not depend on response row order", {
-  ## Per-person and per-item sums were built with rowsum(reorder = FALSE),
-  ## which returns groups in the order they are encountered rather than in
-  ## level order. Response data usually arrive sorted by person, so the two
-  ## coincided for person sums and the error stayed invisible; grouping by
-  ## item does not coincide, and the item information used by the empirical
-  ## Bayes update came back permuted. It showed up as a Schur complement with
-  ## one negative eigenvalue. Shuffling the rows is the cheap way to catch a
-  ## whole class of these.
+  ## Per-person and per-item sums must come back in level order.
+  ## rowsum(reorder = FALSE) returns groups in the order they are
+  ## encountered instead. Response data usually arrive sorted by person, so
+  ## the two coincide for person sums; for item sums they do not, and the
+  ## item information used by the empirical Bayes update would come back
+  ## permuted (seen as a Schur complement with a negative eigenvalue).
+  ## Shuffling the rows is the cheap way to catch a whole class of these.
   skip_on_cran()
   set.seed(5)
   sim <- simIRT(Nsubs = 400, Nitems = 30, Nscales = 2, NitemsAnswered = 15,
