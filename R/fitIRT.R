@@ -279,6 +279,7 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' @param id Character. The name of the column in \code{dat} representing the individual. Default is 'id'.
 #' @param item Character. The name of the column in \code{dat} representing the item. Default is 'Item'.
 #' @param scale Character. The name of the column in \code{dat} representing the scale of each item. Default is 'Scale'.
+#'   Optional: without such a column the data are one-dimensional.
 #' @param pl Integer. The number of parameters for the logistic model (1PL, 2PL, 3PL, or 4PL). Default is 1.
 #' @param personDat Data frame of abilities to hold fixed: an id column (named
 #'   as `id`) and one column per scale, `NA` where the ability is free.
@@ -657,8 +658,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     stop("`priors` must be TRUE, FALSE or irtPriors().", call. = FALSE)
   pri <- bigIRT_complete(if(is.list(priors)) priors else NULL, irtPriors, "priors")
   priors <- !isFALSE(priors)
-  if(!scale %in% names(dat)) stop("`dat` has no column '", scale, "' (the `scale` argument).", call. = FALSE)
-  Kdat <- length(unique(dat[[scale]]))
+  ## No scale column: one dimension (bigIRT_fit_prepare adds it).
+  Kdat <- if(scale %in% names(dat)) length(unique(dat[[scale]])) else 1L
   ## (Read before anything assigns to it: a correlation supplied is one to hold.)
   abilityCorrGiven <- !is.null(AbilityCorr)
   if(is.null(AbilityCorr)) AbilityCorr <- diag(1, Kdat)
@@ -672,7 +673,7 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
   if(!is.null(startFrom) && !inherits(startFrom, "bigIRT_fit") && is.null(startFrom$prepared))
     stop("startFrom must be a fit from fitIRT().", call. = FALSE)
   trainingRows <- bigIRT_validate_fit_inputs(
-    dat, score, id, item, scale, pl,
+    dat, score, id, item, if(scale %in% names(dat)) scale else character(), pl,
     controls = list(cores = cores, laplaceOuterIter = laplaceOuterIter,
       laplaceTol = laplaceTol, laplaceGradTol = laplaceGradTol,
       laplacePersonTol = laplacePersonTol,
@@ -947,7 +948,8 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     }) else NULL
 
   fit <- list(pars = list(), optim = list(), prepared = sdat)
-  fit$pars <- bigIRT_laplace_constrained_pars(state, sdat, posterior = finalPosterior)
+  fit$pars <- bigIRT_laplace_constrained_pars(state, sdat, posterior = finalPosterior,
+    row_context = directFit$row_context)
   fit$optim <- list(
     method = estimator,
     logLik = directFit$eval$value,

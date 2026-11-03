@@ -149,3 +149,25 @@ extern "C" SEXP _bigIRT_person_covariance_cpp_impl(
   );
   END_RCPP
 }
+
+// Posterior SDs from a K x K x N array of per-person precisions: the square
+// roots of the diagonal of each inverse, as an N x K matrix. fitIRT took them
+// with an R loop of solve() over persons, a second per 100,000 persons in
+// serial at the end of every fit. LU with partial pivoting, as solve() uses,
+// so an indefinite precision gives the same NaN rather than an error.
+extern "C" SEXP _bigIRT_precision_sd_cpp_impl(SEXP precisionSEXP) {
+  BEGIN_RCPP
+  Rcpp::NumericVector P(precisionSEXP);
+  Rcpp::IntegerVector dim = P.attr("dim");
+  if (dim.size() != 3 || dim[0] != dim[1]) Rcpp::stop("precision must be K x K x N.");
+  const int K = dim[0], N = dim[2];
+  Rcpp::NumericMatrix out(N, K);
+  MatrixXd Pi(K, K);
+  for (int i = 0; i < N; ++i) {
+    std::copy(P.begin() + (R_xlen_t)i * K * K, P.begin() + (R_xlen_t)(i + 1) * K * K, Pi.data());
+    const MatrixXd S = Pi.partialPivLu().inverse();
+    for (int k = 0; k < K; ++k) out(i, k) = std::sqrt(S(k, k));
+  }
+  return out;
+  END_RCPP
+}

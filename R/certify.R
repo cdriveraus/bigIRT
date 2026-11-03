@@ -498,10 +498,25 @@ bigIRT_transform_slopes <- function(state, sdat, layout, context,
   n <- bigIRT_laplace_layout_size(layout)
   out <- rep(1, n)
   rc <- context$row_context
+  ## Without item covariates every response of a parameter sees the same raw
+  ## value, so the largest row is the parameter's own: worked out per
+  ## parameter, for the parameters some response reaches, rather than per
+  ## response (which built the effective parameters of every response, in
+  ## serial, for 13 per cent of a large fit at 16 threads).
+  per_par <- function(block) !isTRUE(as.integer(sdat[[paste0("N", block, "itemPreds")]]) > 0L)
+  reached <- function(ref, n) tabulate(ref[ref > 0L & ref <= n], nbins = n) > 0L
+  need_rows <- (length(layout$A) && !per_par("A")) || (length(layout$C) && !per_par("C")) ||
+    (length(layout$D) && !per_par("D"))
   if(length(layout$A) || length(layout$C) || length(layout$D)){
-    re <- bigIRT_laplace_row_effective(state = state, sdat = sdat,
-      rows = context$train_rows, include_raw = TRUE, context = rc)
-    if(length(layout$A)){
+    re <- if(need_rows) bigIRT_laplace_row_effective(state = state, sdat = sdat,
+      rows = context$train_rows, include_raw = TRUE, context = rc) else NULL
+    if(length(layout$A) && per_par("A")){
+      nA <- length(layout$A)
+      best <- ifelse(reached(as.integer(rc$A_ref), nA), 2 * stats::plogis(as.numeric(state$invspApars)[seq_len(nA)]), 0)
+      signedA <- bigIRT_laplace_signed_A(sdat) == 1L
+      if(length(signedA) == length(best) && any(signedA)) best[signedA] <- 1
+      out[layout$A] <- best
+    } else if(length(layout$A)){
       best <- numeric(length(layout$A))
       for(k in seq_len(ncol(rc$A_ref))){
         ref <- rc$A_ref[, k]; hit <- ref > 0L & ref <= length(layout$A)
@@ -516,16 +531,22 @@ bigIRT_transform_slopes <- function(state, sdat, layout, context,
       if(length(signedA) == length(best) && any(signedA)) best[signedA] <- 1
       out[layout$A] <- best
     }
-    if(length(layout$C)){
+    ## c = logistic(x)/2: slope c(1 - 2c), 1/8 at zero.
+    if(length(layout$C) && per_par("C")){
+      nC <- length(layout$C); cc <- cfunc(as.numeric(state$logitCpars)[seq_len(nC)])
+      out[layout$C] <- ifelse(reached(rc$C_ref[!rc$C_fixed], nC), 8 * cc * (1 - 2 * cc), 0)
+    } else if(length(layout$C)){
       hit <- !rc$C_fixed & rc$C_ref > 0L
       cc <- re$c_row[hit]
-      ## c = logistic(x)/2: slope c(1 - 2c), 1/8 at zero.
       out[layout$C] <- bigIRT_group_max(8 * cc * (1 - 2 * cc), rc$C_ref[hit], length(layout$C))
     }
-    if(length(layout$D)){
+    ## d = logistic(x)/2 + 1/2: slope (2d - 1)(1 - d), 1/8 at zero.
+    if(length(layout$D) && per_par("D")){
+      nD <- length(layout$D); dd <- dfunc(as.numeric(state$logitDpars)[seq_len(nD)])
+      out[layout$D] <- ifelse(reached(rc$D_ref[!rc$D_fixed], nD), 8 * (2 * dd - 1) * (1 - dd), 0)
+    } else if(length(layout$D)){
       hit <- !rc$D_fixed & rc$D_ref > 0L
       dd <- re$d_row[hit]
-      ## d = logistic(x)/2 + 1/2: slope (2d - 1)(1 - d), 1/8 at zero.
       out[layout$D] <- bigIRT_group_max(8 * (2 * dd - 1) * (1 - dd), rc$D_ref[hit], length(layout$D))
     }
   }

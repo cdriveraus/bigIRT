@@ -4,13 +4,30 @@
 ## names, and two closures that map a finished fit back to the caller's row
 ## order and labels. Moved out of fitIRT() in November 2026; the code is
 ## unchanged, so its comments still speak of "fitIRT".
+## The codes as.integer(factor(x)) gives, without factor()'s conversion of
+## every value to character first: for a few million integer ids that
+## conversion was most of the recoding. Levels are the sorted unique values,
+## as factor() sorts them (in the locale's collation for character data), and
+## NA stays NA. Doubles and factors take factor() itself, whose character
+## conversion is what decides when two doubles count as one level.
+bigIRT_level_codes <- function(x){
+  if(is.integer(x) && !is.factor(x) || is.character(x)){
+    y <- unique(x)
+    y <- y[order(y)]
+    return(match(x, y[!is.na(y)]))
+  }
+  as.integer(factor(x))
+}
+
 bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, personPreds,
   itemDat, loadings, loadingsFixed, signedLoadings, AitemPreds, BitemPreds, CitemPreds,
   DitemPreds, itemSpecificBetas, priors, pri, AbilityCorr, estMeans, abilityBetaMap,
   dropPerfectScores, trainingRows, normalise){
   ## The prior settings (irtPriors, completed), under the names the prepared
   ## data has always used.
-  Kdat <- length(unique(dat[[scale]]))
+  ## Without a scale column the data are one-dimensional.
+  scaleGiven <- scale %in% names(dat)
+  Kdat <- if(scaleGiven) length(unique(dat[[scale]])) else 1L
   invspAMeandat <- pri$Amean; invspASD <- pri$Asd; AMeanSD <- pri$AmeanSD
   BMeandat <- pri$Bmean; BSD <- pri$Bsd; BMeanSD <- pri$BmeanSD %||% BSD
   logitCMeandat <- pri$Cmean; logitCSD <- pri$Csd; logitCMeanSD <- pri$CmeanSD %||% logitCSD
@@ -27,15 +44,21 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   personPredsref. <- personPreds;
   itemPredsref. <- itemPreds
 
+  keepCols <- c(idref., scoreref., itemref., if(scaleGiven) scaleref., itemPredsref., personPredsref.)
   if(!'data.table' %in% class(dat)){  #drop unused columns from dat and set to data.table (copy if already data table)
-    dat <- data.table::as.data.table(dat)[, c((idref.), (scoreref.), (itemref.), (scaleref.),
-      itemPredsref., personPredsref.), with = FALSE]
+    dat <- data.table::as.data.table(dat)[, keepCols, with = FALSE]
   } else {
-    dat <- data.table::copy(dat[,c((idref.),(scoreref.),(itemref.),(scaleref.),
-      itemPredsref.,personPredsref.),with=FALSE])
+    dat <- data.table::copy(dat[, keepCols, with = FALSE])
+  }
+  if(!scaleGiven){
+    dat[, (scaleref.) := 1L]
+    data.table::setcolorder(dat, c(idref., scoreref., itemref., scaleref.))
   }
   dat[, `__bigIRT_input_row__` := seq_len(.N)]
-  dat[, `__bigIRT_training__` := as.integer(get("__bigIRT_input_row__") %in% trainingRows)]
+  ## trainingRows is validated unique and in range, so as many of them as
+  ## there are rows is every row (and the default): no need to hash them.
+  if(length(trainingRows) == nrow(dat)) dat[, `__bigIRT_training__` := 1L] else
+    dat[, `__bigIRT_training__` := as.integer(get("__bigIRT_input_row__") %in% trainingRows)]
 
   #drop problem people and items
   if(dropPerfectScores)    dat <- dropPerfectScores(dat,scoreref. = scoreref.,itemref. = itemref.,idref. = idref.,
@@ -45,21 +68,25 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   #sort data by subject
   dat <- dat[order(get(idref.)),]
 
-  #setup indices to map user specified categories to sequential integers
-  itemIndex <- data.table(original=as.character(dat[[itemref.]][!duplicated(dat[[itemref.]])]))
-  scaleIndex <- data.table(original=as.character(dat[[scaleref.]][!duplicated(dat[[scaleref.]])]))
-  idIndex <- data.table(original=as.character(dat[[idref.]][!duplicated(dat[[idref.]])]))
+  #setup indices to map user specified categories to sequential integers.
+  ## Each column's first occurrences, taken once: recoding is one-to-one, so
+  ## they are the same rows before and after (they were recomputed six times).
+  first_item <- !duplicated(dat[[itemref.]])
+  first_scale <- !duplicated(dat[[scaleref.]])
+  first_id <- !duplicated(dat[[idref.]])
+  itemIndex <- data.table(original=as.character(dat[[itemref.]][first_item]))
+  scaleIndex <- data.table(original=as.character(dat[[scaleref.]][first_scale]))
+  idIndex <- data.table(original=as.character(dat[[idref.]][first_id]))
 
   #convert categories to sequential integers
   indx <- c(idref.,itemref.,scaleref.)
-  for( ci in indx) set(dat,j = ci,value = as.integer(factor(dat[[ci]])))
-  for( ci in indx) set(dat,j = ci,value = as.integer((dat[[ci]])))
+  for( ci in indx) set(dat,j = ci,value = bigIRT_level_codes(dat[[ci]]))
 
   #include new sequential integers in index lists
-  itemIndex$new <- dat[[itemref.]][!duplicated(dat[[itemref.]])]
-  itemIndex$scale <- dat[[scaleref.]][!duplicated(dat[[itemref.]])]
-  scaleIndex$new <-dat[[scaleref.]][!duplicated(dat[[scaleref.]])]
-  idIndex$new <- dat[[idref.]][!duplicated(dat[[idref.]])]
+  itemIndex$new <- dat[[itemref.]][first_item]
+  itemIndex$scale <- dat[[scaleref.]][first_item]
+  scaleIndex$new <-dat[[scaleref.]][first_scale]
+  idIndex$new <- dat[[idref.]][first_id]
 
   #order indices by new integer
 
@@ -68,13 +95,14 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
   idIndex=idIndex[order(new),]
 
   #checks...
-  if(any(is.na(dat))) stop('Missings found in data! Probably just remove the row/s...')
+  if(any(vapply(dat, anyNA, logical(1)))) stop('Missings found in data! Probably just remove the row/s...')
   if(normalise && any(!is.na(c(itemDat,personDat)))) warning(
     'With fixed values provided you might want to set normalise= FALSE',immediate. = TRUE)
 
-  Nitems <- length(unique(dat[[itemref.]]))
-  Nsubs=length(unique(dat[[idref.]]))
-  Nscales=length(unique(dat[[scaleref.]]))
+  ## (Codes are 1..n, one per first occurrence.)
+  Nitems <- sum(first_item)
+  Nsubs <- sum(first_id)
+  Nscales <- sum(first_scale)
 
   # setup item structure to define fixed / free pars
   itemSetup <- data.table(itemIndex, A=as.numeric(NA), B=as.numeric(NA),

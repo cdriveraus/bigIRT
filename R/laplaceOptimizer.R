@@ -616,15 +616,16 @@ bigIRT_prior_curvature_cached <- function(sdat, layout, n, N, P0, context){
 bigIRT_fisher_kernel_call <- function(entry, ev, sdat, context, layout, ps, prior_diag){
   n <- length(ev$approx_grad); K <- as.integer(sdat$Nscales)
   rc <- context$row_context; st <- ev$state; rows <- context$train_rows
-  person_pred <- rc$person_pred; ab <- st$Abilitybeta
-  if(!length(person_pred) || ncol(person_pred) == 0L){
-    person_pred <- matrix(0, length(rows), 1L); ab <- matrix(0, K, 1L)
+  person_pred <- rc$person_pred_kernel %||% rc$person_pred; ab <- st$Abilitybeta
+  if(ncol(rc$person_pred) == 0L){
+    if(ncol(person_pred) == 0L) person_pred <- matrix(0, length(rows), 1L)
+    ab <- matrix(0, K, 1L)
   }
   item_par <- integer(n); item_par[c(layout$B, layout$A, layout$C, layout$D)] <- 1L
   iv <- function(x) as.integer(if(is.null(x)) integer(0) else x)
   nr <- length(rows)
   a <- list(
-    as.integer(sdat$id[rows]), as.integer(rc$items), as.matrix(ev$posterior$theta_mode),
+    rc$ids_int %||% as.integer(sdat$id[rows]), as.integer(rc$items), as.matrix(ev$posterior$theta_mode),
     as.matrix(person_pred), bigirt_int_matrix(rc$fixed_ability, nr, K), as.matrix(rc$fixed_ability_value),
     bigirt_int_matrix(rc$A_ref, nr, K), as.matrix(rc$fixed_A_value), as.matrix(rc$A_pred),
     as.integer(rc$A_signed %||% bigIRT_laplace_signed_A(sdat)),

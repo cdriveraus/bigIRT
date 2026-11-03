@@ -23,7 +23,10 @@ bigIRT_fit_ebayes <- function(state, sdat, fit_pass, rounds, method, multiplier,
     ## Training rows only. Every row used to go in here, so held-out responses
     ## added their design information to the hyperparameter update (their
     ## scores do not enter, which is why flipping them never showed it).
-    eb_rows <- bigIRT_laplace_row_context(sdat, rows = bigIRT_laplace_training_rows(sdat))
+    ## (The pass's own row context: it depends on the data, which the
+    ## rounds do not change, and not on the priors, which they do.)
+    eb_rows <- directFit$row_context %||%
+      bigIRT_laplace_row_context(sdat, rows = bigIRT_laplace_training_rows(sdat))
     eb_ctx <- bigIRT_laplace_item_context(sdat, row_context = eb_rows)
     eb_state <- directFit$state
     eb_theta <- directFit$eval$posterior$theta_mode
@@ -362,6 +365,16 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
 ## The fit's tables: itemPars and personPars in the caller's labels (`item`
 ## and `id` are the column names given to fitIRT), the covariate effects,
 ## raw and standardised, and the row-level effective parameters.
+## Posterior SDs (N x K) from a K x K x N precision array: sqrt(diag(P^-1))
+## for each person. In one dimension that is 1 / sqrt(P), which is exactly
+## what solve() gave; beyond it a native loop, since an R loop of solve()
+## over persons cost a second per 100,000 of them.
+bigIRT_precision_sd <- function(P){
+  if(dim(P)[1] == 1L) return(matrix(sqrt(1 / as.numeric(P)), ncol = 1L))
+  storage.mode(P) <- "double"
+  .Call(`_bigIRT_precision_sd_cpp_impl`, P)
+}
+
 bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, person_pred_names, preds){
   ###compute some output details
   itemA <- if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2){
@@ -402,8 +415,7 @@ bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, per
      !is.null(fit$personPosterior$precision)){
     P <- fit$personPosterior$precision; K <- ncol(as.matrix(fit$pars$Ability))
     if(length(dim(P)) == 3L && dim(P)[1] == K && dim(P)[3] == nrow(as.matrix(fit$pars$Ability)))
-      fit$pars$sAbilitySD <- t(matrix(vapply(seq_len(dim(P)[3]), function(i)
-        sqrt(diag(solve(matrix(P[, , i], K)))), numeric(K)), nrow = K))
+      fit$pars$sAbilitySD <- bigIRT_precision_sd(P)
   }
   fit$personPars <- data.frame(id=rownames(fit$pars$Ability),fit$pars$Ability)
   colnames(fit$personPars)[1] = id
