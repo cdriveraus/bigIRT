@@ -128,8 +128,14 @@ To compare a legacy simulation against a fit, convert first: the
 generating intercept is \code{A * B}. Comparing the two unconverted costs an
 error of \eqn{(a-1)b}, which cancels in mean bias, grows with the size
 of the difficulty, and does not shrink as the sample grows, so it looks
-like a calibration failure rather than a units error. \code{\link[=compareIRTmodels]{compareIRTmodels()}}
-and \code{\link[=extractMIRTpars]{extractMIRTpars()}} handle the conversion for you.}
+like a calibration failure rather than a units error. \code{Bintercept} and
+\code{itemPars} hold the converted values.}
+\item{Bintercept}{\code{B} on the intercept convention \code{\link[=fitIRT]{fitIRT()}} reports, in
+either mode.}
+\item{itemPars, personPars}{The generating parameters as tables in the
+shape and convention of a fit's \code{itemPars} and \code{personPars}, so a
+recovery comparison is a join:
+\code{merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))}.}
 \item{C}{Matrix/vector of true item guessing parameters. Matrix in legacy
 mode, vector in \code{mirt=TRUE} mode.}
 \item{D}{Matrix/vector of true item upper asymptote parameters. Matrix in legacy

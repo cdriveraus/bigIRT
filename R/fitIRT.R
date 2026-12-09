@@ -487,8 +487,12 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   standardise the reported parameters to the latent distribution's SD
 #'   (`scale`, default 1) and mean (`mean`, default 0) after fitting. The
 #'   optimiser's state stays on the fitted metric, so [itemInformation()]
-#'   refuses a normalised fit; normalise afterwards with [normaliseIRT()] or
-#'   [normaliseMIRT()] if standard errors are wanted too.
+#'   refuses a normalised fit. If standard errors are wanted too, fit with
+#'   `normalise = FALSE` and take the parameters on the new metric from
+#'   [normaliseIRT()]. The map is per dimension, so the loading pattern and
+#'   the latent correlation carry over unchanged. Under
+#'   `marginalApprox = "map"` it warns, because it does not recover that
+#'   estimator's latent scale (see [normaliseIRT()]).
 #' @param control Settings for how the fit is computed: [irtControl()] (or a
 #'   list with its argument names). Only the settings given change.
 #' @param dropPerfectScores Logical. Whether to drop subjects and items whose
@@ -536,7 +540,8 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'     approximate-gradient and covariance-retention flags. \code{estimator} and
 #'     \code{marginal} say which objective was fitted; for \code{"map"},
 #'     \code{marginal_logLik} is the marginal likelihood at the MAP estimates.}
-#'   \item{\code{laplaceDiagnostics}}{When requested, one row per objective
+#'   \item{\code{laplaceDiagnostics}}{With \code{control =
+#'     irtControl(diagnostics = TRUE)}, one row per objective
 #'     evaluation: objective, relative improvement, item and person RMS steps,
 #'     item gradient, posterior SD, person convergence, timings, optimiser
 #'     work and the strict criterion.}
@@ -565,6 +570,29 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'   the person-covariance routines pair those with \code{fit$prepared$id}. Use
 #'   \code{fit$pars$originalRow}, which gives the input row index of each
 #'   internal row, to move between the two.
+#'
+#' @section Working with a fit:
+#' \describe{
+#'   \item{Look at it}{\code{print(fit)} gives the convergence verdict;
+#'     \code{summary(fit)} the item parameters, standard errors, reliability
+#'     and held-out prediction; \code{plot(fit, type)} response curves against
+#'     the data (\code{"icc"}), test information (\code{"information"}), a
+#'     person-item map (\code{"wright"}) or the optimiser's trace
+#'     (\code{"convergence"}); see [plot.bigIRT_fit()].}
+#'   \item{Check it}{[checkConvergence()] for the gradient by parameter block,
+#'     [itemFit()], [empiricalICC()] and [reliability()].}
+#'   \item{Standard errors and information}{[itemInformation()],
+#'     [testInformation()], \code{vcov(fit)}, [tidyIRT()].}
+#'   \item{Compare and validate}{\code{logLik(fit)} ([logLik.bigIRT_fit()]),
+#'     \code{AIC()}, \code{BIC()}, [informationCriteria()], [looIRT()],
+#'     [heldoutResponseMetrics()], [heldoutPersonLogLik()], [heldoutGain()].}
+#'   \item{Improve it}{[scoreTest()], [modificationTests()],
+#'     [improveModel()].}
+#'   \item{Person scores and metric}{\code{fit$personPars}, [wleIRT()],
+#'     [normaliseIRT()].}
+#'   \item{Report and export}{[reportIRT()], [tidyIRT()], [as.mirt()].}
+#' }
+#' @aliases bigIRT_fit
 #' @export
 #'
 #' @examples
@@ -1030,7 +1058,10 @@ fitIRT <- function(dat, score = 'score', id = 'id', item = 'Item', scale = 'Scal
     directSec
   ))
 
-  if(normalise) fit <- bigIRT_fit_normalise(fit, normaliseScale, normaliseMean)
+  if(normalise){
+    if(isMAP) bigIRT_map_normalise_warning()
+    fit <- bigIRT_fit_normalise(fit, normaliseScale, normaliseMean)
+  }
   fit <- bigIRT_fit_tables(fit, itemSetup, item = item, id = id, pl = pl,
     item_pred_names = item_pred_names, person_pred_names = person_pred_names,
     preds = list(A = AitemPreds, B = BitemPreds, C = CitemPreds, D = DitemPreds))

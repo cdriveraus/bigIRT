@@ -1,12 +1,15 @@
-test_that("normalization and comparison helpers are publicly exported", {
-  ns_exports <- getNamespaceExports("bigIRT")
-  expect_true(all(c("normaliseMIRT", "extractMIRTpars", "IRTcurve") %in% ns_exports))
-  ## The descriptive names are exported, and no abbreviated aliases of them.
-  expect_true(all(c("fitArgsFromSpec", "informationCriteria", "checkAsMirt",
-    "heldoutPersonLogLik", "heldoutResponseMetrics", "heldoutGain") %in% ns_exports))
-  expect_false(any(c("specArgs", "IRTic", "checkMirtBridge", "heldoutLogLik",
-    "heldoutMetrics") %in% ns_exports))
-  expect_true(is.function(getExportedValue("bigIRT", "normaliseMIRT")))
-  expect_true(is.function(getExportedValue("bigIRT", "extractMIRTpars")))
-  expect_true(is.function(getExportedValue("bigIRT", "IRTcurve")))
+## The exported interface, exactly. A function joins it on purpose, with its
+## own help page and a reason to be maintained; one that only serves the
+## package (or its development studies) stays internal.
+test_that("the package exports exactly its public interface", {
+  expected <- c(
+    "fitIRT", "irtControl", "irtPriors", "simIRT",
+    "checkConvergence", "itemInformation", "testInformation", "reliability",
+    "itemFit", "empiricalICC", "wleIRT",
+    "heldoutResponseMetrics", "heldoutPersonLogLik", "heldoutGain",
+    "informationCriteria", "looIRT",
+    "scoreTest", "scoreContributions", "modificationTests", "improveModel",
+    "fitArgsFromSpec",
+    "normaliseIRT", "as.mirt", "tidyIRT", "reportIRT")
+  expect_setequal(getNamespaceExports("bigIRT"), expected)
 })

@@ -119,24 +119,28 @@ print.bigIRT_information <- function(x, ...){
 #' average error variance against the prior variance. They disagree when the
 #' estimates are shrunk, so both are reported.
 #'
-#' @param fit A fitted object from [fitIRT()], fitted with
-#'   `control = irtControl(keepCovariance = TRUE)`.
+#' @param fit A fitted object from [fitIRT()].
 #'
 #' @return A data frame with one row per latent dimension.
 #'
 #' @export
 reliability <- function(fit){
-  Sig <- fit$personPosterior$covariance
   th <- as.matrix(fit$pars$Ability)
-  if(is.null(Sig))
-    stop("Reliability needs the person posterior covariances. Refit with `control = irtControl(keepCovariance = TRUE)`.")
-  K <- dim(Sig)[1]
+  K <- ncol(th)
+  ## Each person's error variance on each dimension: the diagonal of their
+  ## posterior covariance when the fit kept it, otherwise of the inverse of
+  ## the posterior precision, which every fit keeps.
+  Sig <- fit$personPosterior$covariance
+  P <- fit$personPosterior$precision
+  ev_person <- if(!is.null(Sig)) t(matrix(apply(Sig, 3, diag), nrow = K)) else
+    if(!is.null(P)) bigIRT_precision_sd(P)^2 else
+    stop("Reliability needs the person posteriors, which this fit did not keep.")
   prior_sd <- as.numeric(fit$abilityPrior$sd)
   out <- data.frame(scale = seq_len(K), mean_error_variance = NA_real_,
     observed_variance = NA_real_, empirical = NA_real_, marginal = NA_real_,
     mean_sem = NA_real_)
   for(k in seq_len(K)){
-    ev <- mean(Sig[k, k, ], na.rm = TRUE)
+    ev <- mean(ev_person[, k], na.rm = TRUE)
     ov <- stats::var(th[, k], na.rm = TRUE)
     pv <- if(length(prior_sd) >= k) prior_sd[k]^2 else ov + ev
     out$mean_error_variance[k] <- ev
@@ -299,17 +303,60 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
   out[order(out$item, out$bin), ]
 }
 
-## Plot a fitted model.
-##
-## `type` picks the view: response curves against the observed proportions,
-## test information with the conditional standard error, a person-item map, or
-## the optimiser trace.
+#' Plot a fitted model
+#'
+#' Four views of a fit from [fitIRT()], chosen by `type`:
+#' \describe{
+#'   \item{`"icc"`}{Item response curves, each with the observed proportion
+#'     correct in bins of ability and its 95 per cent Wilson interval
+#'     ([empiricalICC()]), so the model is compared with the data. `items`
+#'     chooses the items; by default the first six.}
+#'   \item{`"information"`}{Test information over `theta`, with the
+#'     conditional standard error of measurement on the right-hand axis
+#'     ([testInformation()]).}
+#'   \item{`"wright"`}{A person-item map: the abilities above, and below on the
+#'     same axis the item locations, the ability at which each response curve
+#'     is half way between its asymptotes (`B / A`).}
+#'   \item{`"convergence"`}{The optimiser's trace by iteration: objective,
+#'     gradient norm, how far the item and person parameters moved, posterior
+#'     spread, time per evaluation and relative improvement. Needs a fit made
+#'     with `control = irtControl(diagnostics = TRUE)`. [checkConvergence()]
+#'     gives the numbers, by parameter block, for any fit.}
+#' }
+#'
+#' @param x A fit from [fitIRT()].
+#' @param type Which view, as above.
+#' @param items For `"icc"`, the items to draw, by position in `fit$itemPars`.
+#' @param theta For `"icc"` and `"information"`, the ability grid.
+#' @param bins For `"icc"`, the number of ability bins.
+#' @param scale_index In a multidimensional fit, the dimension to show.
+#' @param ... For `"information"`, graphical arguments passed to [plot()].
+#'
+#' @return Invisibly, what was drawn: the [empiricalICC()] table, the
+#'   [testInformation()] table, the abilities and item locations, or the
+#'   optimiser's trace.
+#' @seealso [fitIRT()], whose help lists everything else that takes a fit.
+#' @examples
+#' \donttest{
+#' sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
+#'   control = irtControl(diagnostics = TRUE))
+#' plot(fit, "icc", items = 1:4)
+#' plot(fit, "information")
+#' plot(fit, "wright")
+#' plot(fit, "convergence")
+#' }
 #' @export
 plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "convergence"),
                             items = NULL, theta = seq(-4, 4, 0.05), bins = 10L,
                             scale_index = 1L, ...){
   type <- match.arg(type)
-  if(identical(type, "convergence")) return(plotLaplaceDiagnostics(x))
+  if(identical(type, "convergence")){
+    if(is.null(x$laplaceDiagnostics) || nrow(x$laplaceDiagnostics) == 0)
+      stop("This fit kept no optimiser trace. Refit with control = irtControl(diagnostics = TRUE).",
+        call. = FALSE)
+    return(bigIRT_plot_laplace_diag_df(x$laplaceDiagnostics))
+  }
 
   if(identical(type, "information")){
     ti <- testInformation(x, theta = theta,
@@ -328,9 +375,11 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
   }
 
   if(identical(type, "wright")){
-    ip <- as.data.frame(x$itemPars)
     th <- as.matrix(x$pars$Ability)[, scale_index]
-    b <- as.numeric(ip$B)
+    ## Where each curve is half way between its asymptotes: A theta = B.
+    ## The intercept itself is that location only when A = 1.
+    a <- as.matrix(x$pars$A)[, scale_index]
+    b <- as.numeric(x$pars$B)[a != 0] / a[a != 0]
     op <- graphics::par(mfrow = c(2, 1), mar = c(2, 4.2, 2, 1)); on.exit(graphics::par(op))
     rg <- range(c(th, b), na.rm = TRUE)
     graphics::hist(th, breaks = 30, xlim = rg, col = "grey80", border = "white",
@@ -338,7 +387,7 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
     graphics::par(mar = c(4.2, 4.2, 1, 1))
     graphics::hist(b, breaks = 30, xlim = rg, col = "grey50", border = "white",
       main = "Items", xlab = expression(theta))
-    return(invisible(list(ability = th, difficulty = b)))
+    return(invisible(list(ability = th, location = b)))
   }
 
   ## icc: observed proportions against the fitted curve

@@ -246,6 +246,10 @@ bigIRT_fit_diagnostics <- function(fit, directFit, finalPosterior, seconds, dire
   if(length(directFit$history)){
     fit$laplaceDiagnostics <- data.table::rbindlist(directFit$history, fill = TRUE)
   } else {
+    post_sd <- if(!is.null(finalPosterior$covariance)) bigIRT_posterior_sd_vector(finalPosterior$covariance) else
+      if(length(dim(finalPosterior$precision)) == 3L) as.numeric(bigIRT_precision_sd(finalPosterior$precision)) else
+      NA_real_
+    post_sd <- post_sd[is.finite(post_sd)]
     fit$laplaceDiagnostics <- data.table::data.table(
       outerIter = 1L,
       objective = directFit$eval$value,
@@ -253,8 +257,8 @@ bigIRT_fit_diagnostics <- function(fit, directFit, finalPosterior, seconds, dire
       itemStepRms = NA_real_,
       personStepRms = NA_real_,
       itemGradNorm = directFit$optim$masked_grad_norm,
-      meanPosteriorSD = if("covariance" %in% names(finalPosterior)) mean(bigIRT_posterior_sd_vector(finalPosterior$covariance), na.rm = TRUE) else NA_real_,
-      maxPosteriorSD = if("covariance" %in% names(finalPosterior)) max(unlist(lapply(seq_len(dim(finalPosterior$covariance)[3]), function(ii) sqrt(pmax(diag(finalPosterior$covariance[,,ii]), 0)))), na.rm = TRUE) else NA_real_,
+      meanPosteriorSD = if(length(post_sd)) mean(post_sd) else NA_real_,
+      maxPosteriorSD = if(length(post_sd)) max(post_sd) else NA_real_,
       personConverged = all(finalPosterior$converged),
       itemStepSec = seconds,
       objectiveEvalSec = NA_real_,
@@ -284,76 +288,32 @@ bigIRT_fit_normalise <- function(fit, normaliseScale, normaliseMean){
   ## Marked, because the optimiser's state, the certificate and anything
   ## computed from them (itemInformation) stay on the fitted metric.
   fit$normalised <- TRUE
-  ## Standardise by the latent distribution of the fitted metric (posterior
+  ## Each dimension is standardised by its latent distribution (posterior
   ## modes plus posterior variance), not by the spread of the point
   ## estimates, which are shrunk: that would flatten the discriminations by
-  ## about a fifth at ten responses per person, on a metric the ability prior
-  ## has already fixed. Falls back to the point estimates when the fit kept
-  ## no posterior precision.
-  latentMoments <- bigIRT_latent_moments(fit)
-  if(!is.null(dim(fit$pars$A)) && length(dim(fit$pars$A)) == 2 && ncol(fit$pars$A) > 1){
-    abilityCorrNorm <- NULL
-    if(!is.null(fit$abilityPrior$corr)) abilityCorrNorm <- fit$abilityPrior$corr
-    normpars <- normaliseMIRT(
-      B = fit$pars$B,
-      Ability = fit$pars$Ability,
-      A = fit$pars$A,
-      AbilityCorr = abilityCorrNorm,
-      normaliseScale = normaliseScale,
-      normaliseMean = normaliseMean,
-      AbilitySD = latentMoments$sd,
-      AbilityMean = latentMoments$mean
-    )
-    ## In place, so the item and person labels stay: assigning the
-    ## returned vector would leave pars$B unnamed, and itemPars, scoreTest
-    ## and improveModel would label the items 1..J.
-    fit$pars$Ability[] <- normpars$Ability
-    fit$pars$B[] <- normpars$B
-    fit$pars$A[] <- normpars$A
-
-    ## The abilities moved as theta' = ((theta - center) inv_chol + shift)
-    ## sign rotation (normaliseMIRT); the rest of the person side follows.
-    SR <- diag(normpars$sign, ncol(fit$pars$Ability)) %*% normpars$rotation
-    fit <- bigIRT_normalise_person_side(fit, center = normpars$center,
-      M = normpars$inv_chol %*% SR / normpars$global_scale,
-      shift = as.numeric(normpars$latent_shift %*% SR))
-    if(!is.null(fit$abilityPrior)){
-      ## The normalised metric's latent SDs are normaliseScale by
-      ## construction; the spread of the transformed point estimates is
-      ## smaller and is not the latent quantity.
-      fit$abilityPrior$sd <- rep(normaliseScale, ncol(fit$pars$Ability))
-      ## Keep what the model estimated, as corr_latent, before overwriting
-      ## it. The line below replaces the latent correlation with the
-      ## empirical correlation of the fitted ability point estimates. Those
-      ## are not the same quantity: point estimates are attenuated by their
-      ## own estimation error, so the empirical value is a lower bound on the
-      ## latent one.
-      if(!is.null(fit$abilityPrior$corr))
-        fit$abilityPrior$corr_latent <- as.matrix(fit$abilityPrior$corr)
-      fit$abilityPrior$corr <- stats::cor(fit$pars$Ability, use = "pairwise.complete.obs")
-      fit$abilityPrior$precision <- solve(
-        diag(fit$abilityPrior$sd, ncol(fit$pars$Ability)) %*%
-          fit$abilityPrior$corr %*%
-          diag(fit$abilityPrior$sd, ncol(fit$pars$Ability)) +
-          diag(1e-8, ncol(fit$pars$Ability))
-      )
-    }
-  } else {
-    ## One dimension (the branch above takes every fit with more).
-    a_scale <- as.numeric(fit$pars$A[, 1])
-    normpars <- normaliseIRT(B = as.numeric(fit$pars$B), Ability = fit$pars$Ability[, 1],
-      A = a_scale, normaliseScale = normaliseScale, normaliseMean = normaliseMean,
-      AbilitySD = latentMoments$sd[1], AbilityMean = latentMoments$mean[1])
-    fit$pars$Ability[, 1] <- normpars$Ability
-    fit$pars$B[] <- normpars$B
-    fit$pars$A[, 1] <- normpars$A
-    fit <- bigIRT_normalise_person_side(fit, center = normpars$center,
-      M = 1 / normpars$scale, shift = normaliseMean)
-    if(!is.null(fit$abilityPrior)){
-      ## As in more dimensions: the normalised latent SD is normaliseScale.
-      fit$abilityPrior$sd <- normaliseScale
-      fit$abilityPrior$precision <- matrix(1 / normaliseScale^2, 1, 1)
-    }
+  ## about a fifth at ten responses per person. Falls back to the point
+  ## estimates when the fit kept no posterior precision. The map is
+  ## diagonal, so a loading fixed at zero stays zero and the latent
+  ## correlation is unchanged.
+  K <- ncol(as.matrix(fit$pars$Ability))
+  moments <- bigIRT_latent_moments(fit)
+  normpars <- normaliseIRT(B = fit$pars$B, A = as.matrix(fit$pars$A),
+    Ability = as.matrix(fit$pars$Ability), AbilitySD = moments$sd, AbilityMean = moments$mean,
+    normaliseScale = normaliseScale, normaliseMean = normaliseMean)
+  ## In place, so the item and person labels stay: assigning the returned
+  ## vector would leave pars$B unnamed, and itemPars, scoreTest and
+  ## improveModel would label the items 1..J.
+  fit$pars$Ability[] <- normpars$Ability
+  fit$pars$B[] <- normpars$B
+  fit$pars$A[] <- normpars$A
+  fit <- bigIRT_normalise_person_side(fit, center = normpars$center,
+    M = diag(1 / normpars$scale, K), shift = rep_len(normaliseMean, K))
+  if(!is.null(fit$abilityPrior)){
+    ## The normalised latent SDs are normaliseScale by construction.
+    fit$abilityPrior$sd <- rep(normaliseScale, K)
+    R <- if(!is.null(fit$abilityPrior$corr)) as.matrix(fit$abilityPrior$corr) else diag(K)
+    S <- diag(normaliseScale, K) %*% R %*% diag(normaliseScale, K)
+    fit$abilityPrior$precision <- solve(S + diag(1e-8, K))
   }
   fit
 }
@@ -366,6 +326,26 @@ bigIRT_precision_sd <- function(P){
   if(dim(P)[1] == 1L) return(matrix(sqrt(1 / as.numeric(P)), ncol = 1L))
   storage.mode(P) <- "double"
   .Call(`_bigIRT_precision_sd_cpp_impl`, P)
+}
+
+## Each person's posterior covariance, K x K x N: the array the fit kept under
+## irtControl(keepCovariance = TRUE), otherwise the inverse of the posterior
+## precision, which every fit keeps.
+bigIRT_person_covariance <- function(fit){
+  Sig <- fit$personPosterior$covariance
+  if(!is.null(Sig)) return(Sig)
+  P <- fit$personPosterior$precision
+  if(is.null(P) || length(dim(P)) != 3L)
+    stop("This fit kept no person posteriors.", call. = FALSE)
+  K <- dim(P)[1]
+  if(K == 1L) return(array(1 / as.numeric(P), dim(P)))
+  out <- array(NA_real_, dim(P))
+  for(i in seq_len(dim(P)[3])){
+    Pi <- matrix(P[, , i], K, K)
+    out[, , i] <- tryCatch(chol2inv(chol(Pi)), error = function(e)
+      tryCatch(solve(Pi), error = function(e) matrix(NA_real_, K, K)))
+  }
+  out
 }
 
 ## The fit's tables: itemPars and personPars in the caller's labels (`item`

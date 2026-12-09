@@ -20,7 +20,7 @@
 #'
 #' @return A numeric vector for a single item or a numeric matrix with rows
 #'   corresponding to `theta` points and columns to items.
-#' @export
+#' @noRd
 IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
   plot = TRUE, rescale = FALSE, add = FALSE, item = NULL, ...){
 
@@ -146,8 +146,14 @@ IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
 #'   generating intercept is `A * B`. Comparing the two unconverted costs an
 #'   error of \eqn{(a-1)b}, which cancels in mean bias, grows with the size
 #'   of the difficulty, and does not shrink as the sample grows, so it looks
-#'   like a calibration failure rather than a units error. [compareIRTmodels()]
-#'   and [extractMIRTpars()] handle the conversion for you.}
+#'   like a calibration failure rather than a units error. `Bintercept` and
+#'   `itemPars` hold the converted values.}
+#'   \item{Bintercept}{`B` on the intercept convention [fitIRT()] reports, in
+#'   either mode.}
+#'   \item{itemPars, personPars}{The generating parameters as tables in the
+#'   shape and convention of a fit's `itemPars` and `personPars`, so a
+#'   recovery comparison is a join:
+#'   `merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))`.}
 #'   \item{C}{Matrix/vector of true item guessing parameters. Matrix in legacy
 #'   mode, vector in `mirt=TRUE` mode.}
 #'   \item{D}{Matrix/vector of true item upper asymptote parameters. Matrix in legacy

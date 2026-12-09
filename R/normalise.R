@@ -1,136 +1,161 @@
 ## Putting fits on a common metric: rescaling item and person parameters to
 ## a reference ability distribution.
 
-#' Normalise one-dimensional IRT parameters
+#' Put IRT parameters on a chosen latent metric
 #'
-#' Rescales item and person parameters to a reference ability distribution,
-#' or to the distribution of the difficulties; [normaliseMIRT()] does the same
-#' for several dimensions.
+#' Re-expresses item and person parameters on a metric whose latent ability
+#' distribution has mean `normaliseMean` and standard deviation
+#' `normaliseScale` on every dimension, without changing a single response
+#' curve. With the linear predictor `Ability %*% t(A) - B`, abilities move to
+#' `(Ability - center) / scale + normaliseMean`, loadings to `A * scale` (by
+#' dimension), and intercepts to match. Each dimension is rescaled on its own,
+#' so a loading fixed at zero stays zero and the latent correlation is
+#' unchanged.
 #'
-#' @param B Vector of item difficulty parameters.
-#' @param Ability Vector of persons' ability parameters.
-#' @param A Vector of item discrimination parameters.
-#' @param normbase The base from which the normalisation should be calculated. Can be 'Ability' or 'B'.
-#' @param normaliseScale The scale to normalise to.
-#' @param normaliseMean The mean to normalise to. The default is 0 for the
-#'   supported \code{normbase} values ('Ability' or 'B').
-#' @param robust If TRUE, the location and scale come from the median and the
-#'   interquartile range, the latter converted to a standard deviation
-#'   (divided by 1.349, its value for a normal distribution), so that a
-#'   normal latent variable ends with standard deviation
-#'   \code{normaliseScale}.
-#' @param AbilitySD,AbilityMean Optional latent standard deviation and mean of
-#'   the solution, used in place of the spread and centre of \code{Ability}
-#'   when \code{normbase = 'Ability'}. Supply them when \code{Ability} holds
-#'   point estimates (MAP, EAP): those are shrunk toward the prior mean, so
-#'   their spread understates the latent scale by roughly the square root of
-#'   the reliability, and normalising by it flattens the discriminations by
-#'   the same factor. For a \code{fitIRT} fit, \code{extractMIRTpars()} returns
-#'   them as \code{latent_sd} and \code{latent_mean}.
+#' The transform has to come from the latent distribution, not from the
+#' spread of ability point estimates. Point estimates (MAP, EAP) are shrunk
+#' toward the prior mean, so their standard deviation understates the latent
+#' one by roughly the square root of the reliability, and standardising by it
+#' flattens the discriminations by the same factor: about a fifth at ten
+#' responses per person. Given a fit, the latent mean and SD come from its
+#' person posteriors (the variance of the posterior modes plus the mean
+#' posterior variance). Given parameters, pass `AbilitySD` and `AbilityMean`
+#' unless `Ability` is the latent variable itself, as a simulation's
+#' generating abilities are.
 #'
-#' @return A list containing the normalised A, B, and Ability parameters, and
-#'   for \code{normbase} 'Ability' or 'B' the \code{center} and \code{scale}
-#'   of the transform: the normalised abilities are
-#'   \code{(Ability - center) / scale + normaliseMean}.
+#' Normalising sets each solution's own latent distribution to the target.
+#' Two solutions are on a common metric afterwards only if they describe the
+#' same population; fits to different samples need their item parameters
+#' linked instead. Conversely, two solutions that already share an
+#' identification, such as a [fitIRT()] fit and the [simIRT()] data it was fitted
+#' to (both with standard normal abilities), are on the same metric already and
+#' need no normalising.
+#'
+#' Nor does normalising put a joint-MAP fit (`marginalApprox = "map"`) on the
+#' metric of a marginal one. Its latent scale is set by the priors, and the
+#' person posteriors do not recover it: on simulated 2PL data, loadings 5.9
+#' times the generating values came out 1.3 times them after normalising. It
+#' warns; link the item parameters instead.
+#'
+#' @param fit A fit from [fitIRT()]. Its item parameters, abilities and latent
+#'   moments are used. Give either `fit` or `B`, `A` and `Ability`, by name.
+#' @param B Item intercepts, one per item, on the convention [fitIRT()]
+#'   reports: the linear predictor is `Ability %*% t(A) - B`. A difficulty `b`
+#'   in `A * (Ability - b)` corresponds to the intercept `A * b`.
+#' @param A Item loadings: a vector (one dimension) or an item-by-dimension
+#'   matrix.
+#' @param Ability Person abilities: a vector (one dimension) or a
+#'   person-by-dimension matrix.
+#' @param AbilitySD,AbilityMean The latent standard deviation and mean of each
+#'   dimension on the solution's own metric. By default the latent moments of
+#'   `fit`, or the spread and centre of `Ability`.
+#' @param normaliseScale Target latent standard deviation.
+#' @param normaliseMean Target latent mean, one value or one per dimension.
+#' @param robust Logical. When the moments are taken from `Ability`, use the
+#'   median and the interquartile range (converted to a standard deviation,
+#'   divided by 1.349) in place of the mean and standard deviation.
+#'
+#' @return A list: `A`, `B` and `Ability` on the new metric, in the shapes
+#'   they were given (a fit's `A` and `Ability` are matrices), and the
+#'   transform, `center` and `scale`, one value per dimension.
+#' @seealso [fitIRT()]'s `normalise` argument, which returns the whole fit on
+#'   the new metric.
 #' @export
 #' @examples
-#' B <- rnorm(100,2,1)
-#' Ability <- rnorm(500,3,.5)
-#' A <- rnorm(100,1.4,.05)
-#' normaliseIRT(B, Ability, A, normbase='B')
-#'
-#'
-normaliseIRT <- function(B,Ability, A,normbase='Ability',normaliseScale=1,  normaliseMean=0,robust=TRUE,
-                         AbilitySD=NULL, AbilityMean=NULL){
+#' ## A solution whose abilities have mean 3 and SD 0.5, put on the standard
+#' ## normal metric. The response curves are unchanged.
+#' set.seed(1)
+#' Ability <- rnorm(500, 3, .5)
+#' A <- rlnorm(20, 0, .2)
+#' B <- rnorm(20, 3, 1)
+#' n <- normaliseIRT(B = B, A = A, Ability = Ability, AbilitySD = .5, AbilityMean = 3)
+#' range((Ability %o% A - rep(B, each = 500)) -
+#'   (n$Ability %o% n$A - rep(n$B, each = 500)))
+normaliseIRT <- function(fit = NULL, B = NULL, A = NULL, Ability = NULL,
+  AbilitySD = NULL, AbilityMean = NULL, normaliseScale = 1, normaliseMean = 0,
+  robust = FALSE){
+  if(!is.null(fit)){
+    if(!inherits(fit, "bigIRT_fit"))
+      stop("`fit` must be a fit from fitIRT(). To normalise parameters, give them by name: ",
+        "normaliseIRT(B = , A = , Ability = ).", call. = FALSE)
+    if(!is.null(B) || !is.null(A) || !is.null(Ability))
+      stop("Give either `fit`, or `B`, `A` and `Ability`, not both.", call. = FALSE)
+    if(identical(fit$backend, "map")) bigIRT_map_normalise_warning()
+    B <- fit$pars$B
+    A <- as.matrix(fit$pars$A)
+    Ability <- as.matrix(fit$pars$Ability)
+    moments <- bigIRT_latent_moments(fit)
+    if(is.null(moments) && (is.null(AbilitySD) || is.null(AbilityMean)))
+      warning("This fit kept no person posterior precision, so the latent moments are taken ",
+        "from the ability point estimates, whose spread understates the latent SD.", call. = FALSE)
+    if(is.null(AbilitySD)) AbilitySD <- moments$sd
+    if(is.null(AbilityMean)) AbilityMean <- moments$mean
+  }
+  if(is.null(B) || is.null(A) || is.null(Ability))
+    stop("Give a fit from fitIRT(), or `B`, `A` and `Ability`.", call. = FALSE)
 
-  # if(!robust){
-  #   includePersons <- 1:length(Ability)
-  #   includeItems <- 1:length(B)
-  # }
-  # if(robust){
-  #   includePersons <- which(Ability %in% boxplot(Ability, plot = F)$out)
-  #   includeItems <- which(B %in% boxplot(B, plot = F)$out & A %in% boxplot(A, plot = F)$out)
-  # }
+  B_names <- names(B)
+  A_vector <- is.null(dim(A)); Ability_vector <- is.null(dim(Ability))
+  Am <- if(A_vector) matrix(as.numeric(A), ncol = 1L, dimnames = list(names(A), NULL)) else as.matrix(A)
+  Thm <- if(Ability_vector) matrix(as.numeric(Ability), ncol = 1L, dimnames = list(names(Ability), NULL)) else
+    as.matrix(Ability)
+  storage.mode(Am) <- "double"; storage.mode(Thm) <- "double"
+  B <- as.numeric(B)
+  K <- ncol(Am)
+  if(nrow(Am) != length(B)) stop("`A` needs one row (or element) per item in `B`.", call. = FALSE)
+  if(ncol(Thm) != K) stop("`A` and `Ability` must have the same number of dimensions.", call. = FALSE)
+  per_dim <- function(x, what){
+    if(is.null(x)) return(NULL)
+    x <- as.numeric(x)
+    if(length(x) == 1L) x <- rep(x, K)
+    if(length(x) != K) stop("`", what, "` needs one value per dimension.", call. = FALSE)
+    x
+  }
+  AbilitySD <- per_dim(AbilitySD, "AbilitySD")
+  AbilityMean <- per_dim(AbilityMean, "AbilityMean")
+  target_mean <- per_dim(normaliseMean, "normaliseMean")
 
   ## The interquartile range of a normal variable is 1.349 standard deviations.
   iqr_sd <- function(x) diff(stats::quantile(x, probs = c(.25, .75), na.rm = TRUE)) / (2 * stats::qnorm(.75))
-  if(normbase %in% c('Ability','B')){
-    if(normbase =='Ability'){
-      nsd <- (if(!is.null(AbilitySD)) as.numeric(AbilitySD)[1] else if(robust) iqr_sd(Ability) else sd(Ability)) / (normaliseScale)
-      nm <- if(!is.null(AbilityMean)) as.numeric(AbilityMean)[1] else if(robust) median(Ability) else mean(Ability)
-    }
+  center <- if(!is.null(AbilityMean)) AbilityMean else
+    apply(Thm, 2, if(robust) stats::median else mean, na.rm = TRUE)
+  latent_sd <- if(!is.null(AbilitySD)) AbilitySD else
+    apply(Thm, 2, if(robust) iqr_sd else function(x) stats::sd(x, na.rm = TRUE))
+  bad <- !is.finite(latent_sd) | latent_sd <= 0
+  if(any(bad)) stop("The latent SD of dimension ", paste(which(bad), collapse = ", "),
+    " is zero or not finite.", call. = FALSE)
+  center <- unname(as.numeric(center)); scale <- unname(as.numeric(latent_sd)) / normaliseScale
 
-    if(normbase =='B'){
-      nsd <- (if(robust) iqr_sd(B) else sd(B)) / (normaliseScale)
-      nm <- if(robust) median(B) else mean(B)
-    }
-    nsd <- unname(nsd); nm <- unname(nm)
+  ## Ability'_k = (Ability_k - center_k) / scale_k + mean_k and A'_k =
+  ## A_k scale_k leave Ability'A' - B' equal to Ability A - B when
+  ## B' = B - A center + A' mean: shifting B by itself would move every curve
+  ## whose loading differs from one.
+  Thn <- sweep(sweep(Thm, 2, center, "-"), 2, scale, "/")
+  Thn <- sweep(Thn, 2, target_mean, "+")
+  An <- sweep(Am, 2, scale, "*")
+  Bn <- B - as.numeric(Am %*% center) + as.numeric(An %*% target_mean)
+  names(Bn) <- B_names
+  dimnames(An) <- dimnames(Am); dimnames(Thn) <- dimnames(Thm)
 
-    ## With eta = A * Ability - B, let Ability' = (Ability - nm) / nsd
-    ## + normaliseMean.  The curve-preserving counterpart is A' = A * nsd
-    ## and B' = B - A * nm + A' * normaliseMean.  Shifting B on the latent
-    ## scale independently of A would change response curves whenever
-    ## discriminations differ from one.
-    Ability <- (Ability - nm) / nsd + normaliseMean
-    A <- A * nsd
-    B <- B - A / nsd * nm + A * normaliseMean
-    return(list(A=A,B=B,Ability=Ability,center=nm,scale=nsd))
-  }
-
-  # if(normbase == 'A'){
-  #   logA <- log(A)
-  #   nsd <- ifelse(robust,diff(quantile(logA,probs=c(.25,.75))), sd(logA)) / (normaliseScale)
-  #   if(is.na(nsd)) stop('Error calculating sd of discrimination parameters -- do they vary or are any negative?')
-  #   nm <- ifelse(robust, median(logA),mean(logA))
-  #   normaliseMean <- log(normaliseMean)
-  #
-  #   Ability <- (Ability -nm)/ nsd +normaliseMean
-  #   B  <- ( B-nm) / nsd +normaliseMean
-  #   logA <-  (logA -nm)/nsd +normaliseMean
-  # }
-
-  return(list(A=A,B=B,Ability=Ability))
+  list(
+    A = if(A_vector) stats::setNames(as.numeric(An), rownames(An)) else An,
+    B = Bn,
+    Ability = if(Ability_vector) stats::setNames(as.numeric(Thn), rownames(Thn)) else Thn,
+    center = center,
+    scale = scale)
 }
 
-#' Normalize Multidimensional IRT Parameters
-#'
-#' Applies a curve-preserving affine transform to a multidimensional IRT
-#' solution so that the latent ability distribution is centered and whitened,
-#' with optional orthogonal alignment to a reference loading matrix.
-#'
-#' @param B Numeric vector of item intercept/difficulty parameters.
-#' @param Ability Numeric matrix of person abilities with rows corresponding to
-#'   persons and columns to latent factors. Its mean and covariance define the
-#'   transform, so it should represent the latent distribution: true or
-#'   generating abilities, or draws from the fitted posterior. Point estimates
-#'   (MAP, EAP) are shrunk toward the prior mean, so their spread understates
-#'   the latent scale by roughly the square root of the reliability, and the
-#'   loadings come out flattened by the same factor -- about a fifth at ten
-#'   responses per person. Solutions that already share an identification (the
-#'   same fixed latent distribution and a confirmatory loading pattern) need
-#'   no transform at all.
-#' @param A Numeric item-by-factor loading matrix.
-#' @param AbilityCorr Optional latent correlation matrix. If omitted, the
-#'   correlation is estimated from `Ability`.
-#' @param AbilitySD,AbilityMean Optional latent standard deviations and means,
-#'   one per factor, used in place of the spread and centre of `Ability`. Pass
-#'   them whenever `Ability` holds point estimates; [extractMIRTpars()]
-#'   returns them for `bigIRT` and `mirt` fits as `latent_sd` and
-#'   `latent_mean`.
-#' @param normaliseScale Numeric scalar giving the target latent SD after
-#'   whitening. Defaults to 1.
-#' @param normaliseMean Numeric scalar or vector giving the target latent mean
-#'   after normalization. Defaults to 0.
-#' @param jitter Small positive constant added for numerical stability.
-#' @param referenceA Optional reference loading matrix used for orthogonal
-#'   Procrustes alignment.
-#' @param align Character string, either `"none"` or `"orthogonal"`.
-#'
-#' @return A list containing normalized `A`, `B`, `Ability`, and associated
-#'   affine transform pieces (`center`, `chol_cov`, `inv_chol`, `AbilityCorr`,
-#'   `sign`, and `rotation`).
-#' @export
-normaliseMIRT <- function(B, Ability, A, AbilityCorr = NULL,
+## Whitening, for comparing solutions up to rotation (compareIRTmodels): a
+## curve-preserving affine map under which the latent distribution is centred
+## with covariance normaliseScale^2 I, its signs set so each dimension's
+## primary loadings are positive on average, optionally rotated onto
+## `referenceA` by orthogonal Procrustes. Unlike normaliseIRT() it mixes the
+## dimensions whenever they are correlated, so a confirmatory pattern does not
+## survive it. `Ability`'s mean and covariance define the map unless
+## AbilitySD/AbilityMean (latent moments, from extractMIRTpars) and
+## AbilityCorr are given; point estimates are shrunk, and standardising by
+## their spread flattens the loadings.
+bigIRT_normalise_whiten <- function(B, Ability, A, AbilityCorr = NULL,
   normaliseScale = 1, normaliseMean = 0, jitter = 1e-8,
   referenceA = NULL, align = c("none", "orthogonal"),
   AbilitySD = NULL, AbilityMean = NULL){
@@ -150,7 +175,7 @@ normaliseMIRT <- function(B, Ability, A, AbilityCorr = NULL,
   if(!is.null(AbilityMean) && length(AbilityMean) != K) stop("AbilityMean needs one value per factor.")
   if(K <= 1L){
     out <- normaliseIRT(B = B, Ability = as.numeric(Ability[,1]), A = as.numeric(A[,1]),
-      normbase = "Ability", normaliseScale = normaliseScale, normaliseMean = normaliseMean, robust = FALSE,
+      normaliseScale = normaliseScale, normaliseMean = normaliseMean, robust = FALSE,
       AbilitySD = AbilitySD, AbilityMean = AbilityMean)
     sd1 <- if(!is.null(AbilitySD)) as.numeric(AbilitySD) else stats::sd(Ability[,1], na.rm = TRUE)
     mu1 <- if(!is.null(AbilityMean)) as.numeric(AbilityMean) else mean(Ability[,1], na.rm = TRUE)
@@ -256,6 +281,19 @@ normaliseMIRT <- function(B, Ability, A, AbilityCorr = NULL,
   )
 }
 
+## A joint-MAP fit's latent scale is set by the priors, and no latent variance
+## read from its person posteriors undoes it. On simulated 2PL data, loadings
+## 5.9 times the generating ones came out 1.32 times them after normalising,
+## and still about 1.15 times with the modes' shrinkage undone, so it is not
+## only the mean posterior variance counted on top of unshrunk modes: the joint
+## mode distorts more than the scale.
+bigIRT_map_normalise_warning <- function(){
+  warning("This is a joint-MAP fit, whose latent scale is set by the priors. Normalising ",
+    "removes most of that but not all (on simulated 2PL data, loadings 5.9 times the ",
+    "generating values came out 1.3 times them). To compare it with another fit, link ",
+    "the item parameters.", call. = FALSE)
+}
+
 ## The latent mean and SD of a fit's ability metric, from the posterior rather
 ## than from the point estimates. By the law of total variance, Var(theta) =
 ## Var(E[theta | y]) + E[Var(theta | y)]; the posterior modes stand in for the
@@ -263,7 +301,7 @@ normaliseMIRT <- function(B, Ability, A, AbilityCorr = NULL,
 ## simulated 2PL with ten responses per person and a N(0, 1) prior, the modes
 ## have SD .75 and this gives .98. Person covariates are included: the point
 ## estimates carry them and the posterior variance is that of the base. NULL
-## when the fit kept no per-person precision (the JMAP path).
+## when the fit kept no per-person precision.
 bigIRT_latent_moments <- function(object){
   P <- object$personPosterior$precision
   ab <- as.matrix(object$pars$Ability)

@@ -36,3 +36,7 @@ Hessian of the fitted objective instead; it is returned as \code{certificate},
 and it is the verdict \code{converged} follows.
 }
 
+\seealso{
+\code{plot(fit, "convergence")} (\code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}) for the
+optimiser's trace, iteration by iteration.
+}

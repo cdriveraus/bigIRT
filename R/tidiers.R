@@ -187,7 +187,7 @@ tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
 #' @return A one-row data frame of backend, log-likelihood, degrees of freedom,
 #'   AIC, BIC, sample sizes, convergence, reliability and held-out log loss.
 #'
-#' @export
+#' @noRd
 glanceIRT <- function(x, ...){
   st <- x$laplaceStatus
   ll <- tryCatch(logLik(x), error = function(e) NULL)
@@ -228,7 +228,7 @@ glanceIRT <- function(x, ...){
 #' @return A data frame of row index, observed response, fitted probability,
 #'   training flag, residual and standardised residual.
 #'
-#' @export
+#' @noRd
 augmentIRT <- function(x, ...){
   sdat <- x$prepared
   ord <- x$pars$originalRow
@@ -299,7 +299,8 @@ reportIRT <- function(fit, file = "bigIRT-report.html", title = "bigIRT model re
   rmarkdown::render(tpl, output_file = basename(file), output_dir = dirname(file),
     params = list(fit = fit, title = title, method = method,
                   max_icc = max_icc, cores = cores),
-    envir = new.env(parent = globalenv()), quiet = isTRUE(quiet))
+    intermediates_dir = tempdir(),
+    envir = new.env(parent = asNamespace("bigIRT")), quiet = isTRUE(quiet))
   message("wrote ", file)
   invisible(file)
 }

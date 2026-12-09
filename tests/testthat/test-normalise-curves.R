@@ -19,7 +19,7 @@ build_mirt_model <- function(A_true){
 
 response_surface <- function(state){
   theta <- state$Ability
-  bigIRT::IRTcurve(
+  IRTcurve(
     A = state$A,
     B = state$B,
     C = state$C,
@@ -30,7 +30,7 @@ response_surface <- function(state){
 }
 
 normalised_state <- function(state){
-  norm <- normaliseMIRT(
+  norm <- bigIRT_normalise_whiten(
     B = state$B,
     Ability = state$Ability,
     A = state$A,
@@ -46,7 +46,7 @@ normalised_state <- function(state){
   )
 }
 
-test_that("1D normaliseMIRT resolves reference sign ambiguity and preserves curves", {
+test_that("1D whitening resolves reference sign ambiguity and preserves curves", {
   set.seed(2500)
   Ability <- matrix(rnorm(200, mean = 0.2, sd = 1.4), ncol = 1)
   A <- matrix(runif(6, min = 0.7, max = 1.3), ncol = 1)
@@ -54,7 +54,7 @@ test_that("1D normaliseMIRT resolves reference sign ambiguity and preserves curv
   C <- rep(0, 6)
   D <- rep(1, 6)
 
-  ref_norm <- normaliseMIRT(B = B, Ability = Ability, A = A)
+  ref_norm <- bigIRT_normalise_whiten(B = B, Ability = Ability, A = A)
 
   shift <- -0.4
   scale <- 1.8
@@ -64,7 +64,7 @@ test_that("1D normaliseMIRT resolves reference sign ambiguity and preserves curv
   ## A * theta - B with A_alt = A * scale and B_alt = B - A * shift.
   B_alt <- B - A * shift
 
-  alt_norm <- normaliseMIRT(
+  alt_norm <- bigIRT_normalise_whiten(
     B = B_alt,
     Ability = Ability_alt,
     A = A_alt,
@@ -92,7 +92,35 @@ test_that("normaliseIRT preserves 1D response curves with unequal discrimination
   expect_equal_abs(after_curve, before, tolerance=1e-10)
 })
 
-test_that("3D 4PL response curves are invariant to normaliseMIRT for bigIRT and mirt", {
+test_that("normaliseIRT rescales each dimension on its own and preserves curves", {
+  set.seed(2502)
+  K <- 3L; n <- 4000L
+  R <- matrix(.5, K, K); diag(R) <- 1
+  Ability <- sweep(matrix(stats::rnorm(n * K), n, K) %*% chol(R), 2, c(2, .5, 1.5), "*")
+  Ability <- sweep(Ability, 2, c(1, -2, .3), "+")
+  A <- matrix(0, 12, K); for(k in 1:K) A[(4 * k - 3):(4 * k), k] <- stats::runif(4, .6, 1.6)
+  A[1, 2] <- .4                                  # one cross-loading
+  B <- stats::rnorm(12)
+  out <- normaliseIRT(B = B, A = A, Ability = Ability, normaliseScale = 1.2,
+    normaliseMean = c(0, .5, -1))
+  ## Asserted first, so the rest cannot pass by nothing having moved.
+  expect_gt(max(abs(out$A - A)), .5)
+  expect_equal_abs(IRTcurve(A = out$A, B = out$B, theta = out$Ability, plot = FALSE),
+    IRTcurve(A = A, B = B, theta = Ability, plot = FALSE), tolerance = 1e-10)
+  expect_equal(unname(apply(out$Ability, 2, stats::sd)), rep(1.2, K), tolerance = 1e-10)
+  expect_equal(unname(colMeans(out$Ability)), c(0, .5, -1), tolerance = 1e-10)
+  ## The pattern and the correlation are the solution's own.
+  expect_identical(out$A == 0, A == 0)
+  expect_equal(stats::cor(out$Ability), stats::cor(Ability), tolerance = 1e-10)
+  ## Given latent moments, those define the map, not the spread of Ability.
+  shrunk <- normaliseIRT(B = B, A = A, Ability = Ability * .7,
+    AbilitySD = apply(Ability, 2, stats::sd), AbilityMean = colMeans(Ability) * .7)
+  expect_equal(unname(shrunk$scale), unname(apply(Ability, 2, stats::sd)), tolerance = 1e-10)
+  expect_error(normaliseIRT(B, A, Ability), "give them by name")
+  expect_error(normaliseIRT(B = B, A = A, Ability = Ability, AbilitySD = 1:2), "one value per dimension")
+})
+
+test_that("3D 4PL response curves are invariant to normalisation for bigIRT and mirt", {
   skip_if_not_installed("mirt")
 
   set.seed(2501)
@@ -186,4 +214,12 @@ test_that("3D 4PL response curves are invariant to normaliseMIRT for bigIRT and 
   expect_equal(dim(p_mirt_raw), c(nrow(mirt_state$Ability), n_items))
   expect_equal_abs(p_bigirt_norm, p_bigirt_raw, tolerance = 1e-8)
   expect_equal_abs(p_mirt_norm, p_mirt_raw, tolerance = 1e-8)
+
+  ## The exported normalisation, straight from the fit: the same curves, the
+  ## confirmatory pattern kept.
+  nf <- normaliseIRT(fit_bigirt)
+  p_fit_norm <- IRTcurve(A = nf$A, B = nf$B, C = bigirt_state$C, D = bigirt_state$D,
+    theta = nf$Ability, plot = FALSE)
+  expect_equal_abs(unname(p_fit_norm), unname(p_bigirt_raw), tolerance = 1e-8)
+  expect_identical(unname(nf$A == 0), unname(as.matrix(fit_bigirt$pars$A) == 0))
 })

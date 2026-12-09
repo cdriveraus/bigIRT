@@ -74,13 +74,20 @@ bigIRT_laplace_evaluator <- function(state, sdat, prior_precision, context, layo
     if(isTRUE(collect_history)){
       cur_theta <- res$posterior$theta_mode
       cov_arr <- res$posterior$covariance
-      if(!is.null(cov_arr)){
+      prec_arr <- res$posterior$precision
+      ## From the covariance when it is kept, otherwise from the precision
+      ## every evaluation solves for.
+      post_sd <- if(!is.null(cov_arr)){
         ## Diagonals of a K x K x N array sit at a fixed stride; an lapply over
         ## persons to take them is a loop over the whole sample.
         Kc <- dim(cov_arr)[1]; Nc <- dim(cov_arr)[3]
         sel <- rep((seq_len(Kc) - 1L) * (Kc + 1L) + 1L, times = Nc) +
           rep((seq_len(Nc) - 1L) * Kc * Kc, each = Kc)
-        post_sd <- sqrt(pmax(as.numeric(cov_arr)[sel], 0))
+        sqrt(pmax(as.numeric(cov_arr)[sel], 0))
+      } else if(!is.null(prec_arr) && length(dim(prec_arr)) == 3L){
+        as.numeric(bigIRT_precision_sd(prec_arr))
+      }
+      if(!is.null(post_sd)){
         post_sd <- post_sd[is.finite(post_sd)]
         if(length(post_sd)){
           mean_post_sd <- mean(post_sd, na.rm = TRUE)

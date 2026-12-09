@@ -45,8 +45,6 @@ test_that("personPreds2PL", {
     priors = irtPriors(betaSD = 100),
     normalise = F,ebayes = T,control = irtControl(tol = 1e-2, ebayesMultiplier = 2))
 
-  parsfit<-normaliseIRT(B = fit$itemPars$B,Ability = fit$personPars$X1,A = fit$itemPars$A)
-  parstrue<-normaliseIRT(B = dat$B,Ability = dat$Ability,A = dat$A)
 
   # apply(fit$pars$invspAbeta,1,mean)
   # apply(fit$pars$Bbeta,2,mean)
@@ -59,7 +57,6 @@ test_that("personPreds2PL", {
   # abline(0,1)
 
   lmf=lm(fit$pars$Abilitypars ~ fit$prepared$personPreds[!duplicated(fit$prepared$id),])
-  lm(parstrue$Ability ~ fit$prepared$personPreds[!duplicated(fit$prepared$id),])
   expect_within(c(fit$covariateEffects$AbilityStd), c(predBetaStd), tolerance = .1)
 })
 

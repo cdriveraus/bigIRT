@@ -275,11 +275,13 @@ importance sampling through the Laplace Gaussian. Held fixed during the
 fit they can be exploited unless there are many thousands. Both default
 to \code{NULL}.}
 
-\item{keepCovariance}{Logical. Whether to keep each person's
-posterior covariance matrix (\code{fit$personPosterior$covariance}), which
-\code{\link{reliability}} and \code{\link{looIRT}} need. The precision is
-always kept. Covariances are otherwise retained only when the fit needs
-them (estimated correlations, empirical Bayes). Default is FALSE.}
+\item{keepCovariance}{Logical. Whether to also store each person's
+posterior covariance matrix (\code{fit$personPosterior$covariance}). The
+precision is always kept, and the functions that need a covariance
+(\code{\link{reliability}}, \code{\link{looIRT}}, \code{vcov(fit, "person")})
+invert it when no covariance was stored. Covariances are otherwise stored
+only when the fit needs them (estimated correlations, empirical Bayes).
+Default is FALSE.}
 
 \item{diagnostics}{Logical. Whether to store per-evaluation
 optimiser diagnostics in \code{fit$diagnostics}. Default is FALSE.}

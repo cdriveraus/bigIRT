@@ -20,10 +20,12 @@ empirical-Bayes prior adaptation.
 Post-estimation, see \code{\link[=itemInformation]{itemInformation()}} and \code{\link[=testInformation]{testInformation()}} for
 information and standard errors, \code{\link[=reliability]{reliability()}}, \code{\link[=itemFit]{itemFit()}} and
 \code{\link[=empiricalICC]{empiricalICC()}} for measurement diagnostics, \code{\link[=checkConvergence]{checkConvergence()}} and
-\code{\link[=plotLaplaceDiagnostics]{plotLaplaceDiagnostics()}} for the optimiser, \code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}, \code{\link[=informationCriteria]{informationCriteria()}}
+\code{plot(fit, "convergence")} (\code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}) for the optimiser,
+\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}, \code{\link[=informationCriteria]{informationCriteria()}}
 and \code{\link[=looIRT]{looIRT()}} for model comparison, \code{\link[=tidyIRT]{tidyIRT()}} and \code{\link[=reportIRT]{reportIRT()}} for
 reporting, \code{\link[=as.mirt]{as.mirt()}} for handing a fit to \code{mirt}, and \code{\link[=simIRT]{simIRT()}} to
-generate data in the shape \code{\link[=fitIRT]{fitIRT()}} expects.
+generate data in the shape \code{\link[=fitIRT]{fitIRT()}} expects. The help for \code{\link[=fitIRT]{fitIRT()}}
+lists everything that takes a fit.
 }
 \examples{
 # Generate simple 2PL data and fit a model.
