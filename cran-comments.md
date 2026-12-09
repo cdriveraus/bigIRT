@@ -7,6 +7,9 @@ This is a first submission.
 0 errors | 0 warnings | 1 note
 
 * New submission.
+* Possibly misspelled words in DESCRIPTION: Tierney, Kadane and Pinheiro
+  are author names in the two citations, and DIF is the abbreviation for
+  differential item functioning, spelled out where it first appears.
 
 ## Notes for the reviewer
 
