@@ -2,33 +2,29 @@
 % Please edit documentation in R/inference.R
 \name{informationCriteria}
 \alias{informationCriteria}
-\title{Information criteria for a marginal fit}
+\title{AIC and BIC for a marginal fit}
 \usage{
 informationCriteria(fit, cores = 1L)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{cores}{Integer. Cores for the effective-parameter calculation.}
+\item{cores}{Number of threads.}
 }
 \value{
-A data frame of criterion, degrees-of-freedom type, sample-size
-type, degrees of freedom and value.
+A data frame with the criterion, the kind of degrees of freedom and
+of sample size, the degrees of freedom and the value.
 }
 \description{
-Person parameters are integrated out of the marginal likelihood, so they
-are not free parameters of it and are not counted; counting them would
-penalise a model for the size of its sample. For a joint-MAP fit the
-likelihood is that same marginal, evaluated at the MAP estimates (see
-\code{\link[=logLik.bigIRT_fit]{logLik.bigIRT_fit()}}), so the criteria compare fits by either estimator on
-one scale. Effective and nominal degrees of freedom
-are both reported, as are BIC on persons and on responses, since the two
-answer different questions.
+Abilities are integrated out of the marginal likelihood, so they are not
+counted as parameters. Each criterion is given with the effective and the
+nominal number of parameters, and BIC with persons and with responses as the
+sample size.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 informationCriteria(fit)
 }

@@ -42,7 +42,7 @@
 
         if(!knownItems) itemdat<-itemdat[0:0,]
 
-        fit <- fitIRT(dat$dat, cores=1, pl=fitpl, plot=F, verbose=0,
+        fit <- fitIRT(dat$dat, cores=1, pl=fitpl, verbose=0,
           priors = irtPriors(abilitySD = priorMultiply), estMeans = T, itemDat = itemdat,
           dropPerfectScores = FALSE, normalise = F, ebayes = F)
 

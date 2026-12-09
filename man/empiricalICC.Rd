@@ -2,47 +2,46 @@
 % Please edit documentation in R/measurement.R
 \name{empiricalICC}
 \alias{empiricalICC}
-\title{Observed against model-implied response curves}
+\title{Observed and model-implied response curves}
 \usage{
 empiricalICC(fit, items = NULL, bins = 10L, scale = NULL, training_only = TRUE)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{items}{Optional items to restrict to, by label, as in the first
-column of \code{fit$itemPars}.}
+\item{items}{Items to include, by label as in the first column of
+\code{fit$itemPars}. Default all.}
 
-\item{bins}{Integer. Number of ability bins.}
+\item{bins}{Number of ability groups.}
 
-\item{scale}{The dimension to bin on, by its label in the data (a column
-name of \code{fit$pars$Ability}). Required when the fit has more than one.}
+\item{scale}{The dimension, by its label in the data (a column name of
+\code{fit$pars$Ability}). Required when the fit has more than one.}
 
-\item{training_only}{Logical. Use training rows only.}
+\item{training_only}{Use the training rows only.}
 }
 \value{
-A data frame of item (its label), bin, count, mean ability,
-observed and expected proportion, and a Wilson interval.
+A data frame with the item label, the group, its size and mean
+ability, the observed and expected proportions correct, and a 95 per cent
+Wilson interval for the observed one.
 }
 \description{
-People are binned by fitted ability and the observed proportion correct in
-each bin is compared with the model's prediction, which says how an item
-misfits rather than only that it does.
+Persons are grouped by estimated ability, and in each group the observed
+proportion correct on each item is compared with the model's prediction.
+This shows how an item misfits, not only whether it does.
 }
 \section{Note}{
 
-Bins are formed on estimated ability, which is shrunk and measured with
-error, so people sort partly by noise and the observed curve flattens
-against the model. On correctly specified data the model falls inside the
-nominal 95 per cent interval for about 80 per cent of bins. Read a mild
-symmetric shortfall as that artefact, and a one-sided or localised departure
-as misfit.
+The groups are formed on estimated abilities, which are shrunk and measured
+with error, so the observed curve comes out flatter than the model's even
+when the model is right: on simulated data from the model, about 80 per cent
+of the intervals contain the model curve. Read a mild shortfall on both
+sides as this effect, and a one-sided or local departure as misfit.
 }
 
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
-## Items by their labels in the data
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 empiricalICC(fit, items = c("1", "2"), bins = 5)
 }

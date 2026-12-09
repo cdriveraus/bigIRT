@@ -13,7 +13,7 @@ fit_case <- function(dat, estimate_corr){
   started <- proc.time()[3]
   fit <- fitIRT(dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
     dropPerfectScores = FALSE, normalise = TRUE, marginalApprox = "laplace",
-    estimateAbilityCorr = estimate_corr, verbose = 0, plot = FALSE,
+    estimateAbilityCorr = estimate_corr, verbose = 0,
     control = irtControl(maxIter = 80, gradTol = 1e-2, diagnostics = TRUE))
   elapsed <- proc.time()[3] - started
   list(fit = fit, elapsed = elapsed)

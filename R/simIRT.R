@@ -80,91 +80,73 @@ IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
 }
 
 
-#' Simulate IRT data
+#' Simulate item response data
 #'
-#' @param Nsubs Integer. Number of subjects.
-#' @param Nitems Integer. Number of items per scale.
-#' @param Nscales Integer. Number of scales.
-#' @param NitemsAnswered Integer (or length-`Nscales` integer vector). Number
-#'   of items answered per person per scale. Values below `Nitems` generate
-#'   sparse-response datasets.
-#' @param ASD Numeric. SD of simulated item discrimination values (`A`)
-#' @param AMean Numeric. Mean of simulated item discrimination values (`A`).
-#' @param BSD Numeric. SD of simulated item difficulty values (`B`).
-#' @param BMean Numeric. Mean of simulated item difficulty values (`B`).
-#' @param logitCSD Numeric. SD of simulated guessing values on logit scale.
-#' @param logitCMean Numeric. Mean of simulated guessing values on logit scale.
-#' @param logitDSD Numeric. SD of simulated upper asymptote values on logit scale.
-#' @param logitDMean Numeric. Mean of simulated upper asymptote values on logit scale.
-#' @param AbilitySD Numeric. SD of simulated person abilities.
-#' @param AbilityMean Numeric. Mean of simulated person abilities.
-#' @param itemPreds Optional matrix/data frame of item-level predictors. Rows
-#'   should align with items.
-#' @param AitemPredEffects Optional numeric matrix/vector of effects of
-#'   `itemPreds` on item discrimination values.
-#' @param BitemPredEffects Optional numeric matrix/vector of effects of
-#'   `itemPreds` on item difficulty values.
-#' @param logitCitemPredEffects Optional numeric matrix/vector of effects of
-#'   `itemPreds` on guessing values (logit scale).
-#' @param logitDitemPredEffects Optional numeric matrix/vector of effects of
-#'   `itemPreds` on upper asymptote values (logit scale).
-#' @param personPreds Optional matrix/data frame of person-level predictors.
-#'   Rows should align with subjects.
-#' @param AbilityPredEffects Optional matrix of effects of `personPreds` on
-#'   person ability by scale.
-#' @param mirt Logical. If `TRUE`, simulate a multidimensional response process
-#'   where each item can load on multiple latent factors. In this mode, `Nitems`
-#'   is the total number of items (not items-per-scale).
-#' @param loadingSparsity Numeric in `[0,1]`. Probability that a non-primary
-#'   loading is active when `mirt=TRUE` and `loadings` is not supplied.
-#' @param primaryScale Optional integer vector of length `Nitems` giving each
-#'   item's primary scale index (`1..Nscales`) when `mirt=TRUE`.
-#' @param loadings Optional numeric `Nitems x Nscales` matrix of true item
-#'   loadings used directly when `mirt=TRUE`. If omitted, loadings are sampled.
-#' @param crossLoadingSD Numeric. SD of sampled non-primary loading values when
-#'   `mirt=TRUE` and `loadings` is not supplied.
-#' @param returnRowLoadings Logical. If `TRUE` and `mirt=TRUE`, include per-row
-#'   loading columns (`A_1`, ..., `A_K`) in `dat`.
+#' Simulates binary responses in the long format [fitIRT()] expects, and
+#' returns the generating parameters as tables shaped like a fit's, so that a
+#' recovery check is a merge. The defaults give equal loadings of 1 and lower
+#' asymptotes around 0.12 (a logit of -2), with no upper asymptote.
 #'
-#' @param AbilityCorr Matrix. Correlation matrix for the latent abilities,
-#'   used when `Nscales > 1`. Defaults to the identity.
+#' By default (`mirt = FALSE`) each item measures one scale, with `Nitems`
+#' items per scale, and responses follow
+#' \eqn{p = C + (D - C)\,\mathrm{logistic}(A(\theta - B))}, so `B` is a
+#' difficulty. With `mirt = TRUE`, `Nitems` is the total number of items, an
+#' item may load on several dimensions, and
+#' \eqn{p = C + (D - C)\,\mathrm{logistic}(A'\theta - B)}, so `B` is an
+#' intercept. [fitIRT()] reports intercepts: to compare the default mode's `B`
+#' with a fit, use `Bintercept` (`A * B`) or `itemPars`, which hold intercepts
+#' in either mode.
+#'
+#' @param Nsubs Number of persons.
+#' @param Nitems Number of items per scale, or in total with `mirt = TRUE`.
+#' @param Nscales Number of scales (dimensions).
+#' @param NitemsAnswered Items each person answers on each scale: one value,
+#'   or one per scale. Fewer than `Nitems` gives sparse data, each person
+#'   answering a random subset.
+#' @param AMean,ASD Mean and SD of the loadings.
+#' @param BMean,BSD Mean and SD of `B`.
+#' @param logitCMean,logitCSD Mean and SD of the lower asymptotes, on the logit
+#'   scale. A mean of -20 gives none.
+#' @param logitDMean,logitDSD Mean and SD of the upper asymptotes, on the logit
+#'   scale. A mean of 20 gives none.
+#' @param AbilityMean,AbilitySD Mean and SD of the abilities.
+#' @param AbilityCorr Correlation matrix of the abilities when `Nscales > 1`.
+#'   Default the identity.
+#' @param itemPreds Optional matrix of item covariates, one row per item.
+#' @param AitemPredEffects,BitemPredEffects,logitCitemPredEffects,logitDitemPredEffects
+#'   Effects of `itemPreds` on the loadings, on `B`, and on the asymptotes (on
+#'   the logit scale).
+#' @param personPreds Optional matrix of person covariates, one row per person.
+#' @param AbilityPredEffects Effects of `personPreds` on ability, by scale.
+#' @param mirt Simulate a model in which items may load on several dimensions
+#'   (see above). Needs `Nscales >= 2`.
+#' @param loadingSparsity,primaryScale,loadings,crossLoadingSD With
+#'   `mirt = TRUE`: the probability that a loading off an item's primary scale
+#'   is non-zero; each item's primary scale; a loading matrix to use instead of
+#'   sampled loadings; and the SD of sampled cross-loadings.
+#' @param returnRowLoadings With `mirt = TRUE`, add each row's loadings to
+#'   `dat` as `A_1`, ..., `A_K`.
 #' @return A list with:
 #' \describe{
-#'   \item{Ability}{Matrix of true person abilities (`Nsubs x Nscales`).}
-#'   \item{A}{Matrix of true item discriminations (`Nitems x Nscales`).}
-#'   \item{B}{Matrix/vector of true item difficulties. Matrix in legacy mode,
-#'   vector in `mirt=TRUE` mode.
-#'
-#'   **The two modes use different parameterisations, and `B` is not on the
-#'   same scale as the `B` that [fitIRT()] reports.** Legacy mode generates
-#'   \eqn{p = C + (D-C)\,\mathrm{logistic}(a(\theta - b))}, so `B` is a
-#'   difficulty in the classical sense. `mirt = TRUE` generates
-#'   \eqn{p = C + (D-C)\,\mathrm{logistic}(a'\theta - b)}, so `B` is an
-#'   intercept, which is the convention [fitIRT()] estimates and reports.
-#'
-#'   To compare a legacy simulation against a fit, convert first: the
-#'   generating intercept is `A * B`. Comparing the two unconverted costs an
-#'   error of \eqn{(a-1)b}, which cancels in mean bias, grows with the size
-#'   of the difficulty, and does not shrink as the sample grows, so it looks
-#'   like a calibration failure rather than a units error. `Bintercept` and
-#'   `itemPars` hold the converted values.}
-#'   \item{Bintercept}{`B` on the intercept convention [fitIRT()] reports, in
-#'   either mode.}
-#'   \item{itemPars, personPars}{The generating parameters as tables in the
-#'   shape and convention of a fit's `itemPars` and `personPars`, so a
-#'   recovery comparison is a join:
-#'   `merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))`.}
-#'   \item{C}{Matrix/vector of true item guessing parameters. Matrix in legacy
-#'   mode, vector in `mirt=TRUE` mode.}
-#'   \item{D}{Matrix/vector of true item upper asymptote parameters. Matrix in legacy
-#'   mode, vector in `mirt=TRUE` mode.}
-#'   \item{dat}{Long-format response data as a `data.table`.}
+#'   \item{`dat`}{The responses, a data.table with one row per response: `id`,
+#'     `Item`, `Scale`, the generating `Ability`, `A`, `B`, `C` and `D` of the
+#'     row, `pcorrect`, the probability of a correct response, and `score`.}
+#'   \item{`itemPars`, `personPars`}{The generating parameters, named and
+#'     shaped like a fit's `itemPars` and `personPars` (`B` an intercept), so
+#'     `merge(sim$itemPars, fit$itemPars, by = "Item")` pairs them.}
+#'   \item{`Ability`, `A`, `B`, `C`, `D`}{The generating parameters as
+#'     matrices or vectors. `B` is a difficulty unless `mirt = TRUE`.}
+#'   \item{`Bintercept`}{`B` as an intercept, in either mode.}
 #' }
 #' @export
-#'
 #' @examples
-#' sim <- simIRT(Nsubs = 100, Nitems = 40, Nscales = 1, ASD = .2, BSD = .8)
+#' sim <- simIRT(Nsubs = 300, Nitems = 20, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
 #' head(sim$dat)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+#' m <- merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))
+#' cor(m$A.true, m$A.fit)
+#' cor(m$B.true, m$B.fit)
 simIRT <- function(Nsubs=100,Nitems=200,Nscales=1, NitemsAnswered=Nitems,
   ASD=0,AMean=1,BSD=1,BMean=0,logitCSD=1,logitCMean=-2,logitDSD=0,logitDMean=20,AbilitySD=1,AbilityMean=0,
   AbilityCorr=diag(1, Nscales),

@@ -278,18 +278,17 @@ test_that("the output functions work on a joint-MAP fit", {
     expect_s3_class(suppressWarnings(looIRT(fit, draws = 50L, seed = 1)), "loo")
 })
 
-test_that("old arguments keep working, and unknown ones are refused", {
+test_that("moved arguments say where they went, and unknown ones are refused", {
   set.seed(61)
   s <- simIRT(Nsubs = 60, Nitems = 8, Nscales = 1, NitemsAnswered = 8)
   args <- list(dat = s$dat, pl = 1, marginalApprox = "map", dropPerfectScores = FALSE,
     control = irtControl(certify = FALSE))
-  ## Arguments that cannot change a result: accepted in silence (as is
-  ## marginalApprox = "none", an alias of "map").
-  expect_no_warning(f <- do.call(fitIRT, c(args, list(plot = FALSE, noptimsteps = 3))))
-  expect_identical(f$backend, "map")
-  ## iter has no effect on this estimator: accepted, and said to be ignored
-  ## in favour of maxIter.
-  expect_warning(do.call(fitIRT, c(args, list(iter = 10))), "maxIter")
+  ## Arguments of the GitHub versions that no longer exist are errors too.
+  expect_error(do.call(fitIRT, c(args, list(plot = FALSE))), "unused argument: plot")
+  expect_error(do.call(fitIRT, c(args, list(noptimsteps = 3, carefulfit = TRUE))),
+    "unused arguments: noptimsteps, carefulfit")
+  ## One that moved names its new place.
+  expect_error(do.call(fitIRT, c(args, list(iter = 10))), "irtControl\\(maxIter")
   ## Anything else is a mistake, and an error rather than a silent no-op.
   expect_error(do.call(fitIRT, c(args, list(laplaceTolerance = 1e-3))),
     "unused argument: laplaceTolerance")

@@ -50,8 +50,8 @@ Score contributions have mean zero, for every person and conditionally on
 the person's covariates, when the model is right. A covariate that is
 related to ability is therefore part of the model: left out, its effect on
 ability shows up as DIF in every item. So it goes into `personPreds`, in a
-form flexible enough to carry the relation -- here a spline, since the
-impact is a step that a linear term would not capture.
+form flexible enough to carry the relation. Here that is a spline, since
+the impact is a step that a linear term would not capture.
 
 ```{r fit}
 Bz <- splines::ns(z, df = 3)
@@ -95,9 +95,9 @@ The first screen flags the four DIF items, and also a few clean ones with
 positive slopes. That is contamination, not noise: four items easier for
 high `z` pull those persons' ability posteriors up, and the ability
 coefficient on `z` with them, so the clean items look harder for them.
-`purify = TRUE` anchors on the unflagged items -- every person's posterior and
-the ability coefficients are recomputed from those alone, the item
-parameters held -- and retests every item against that anchor, until the
+`purify = TRUE` anchors on the unflagged items: every person's posterior and
+the ability coefficients are recomputed from those items alone, with the item
+parameters held, and every item is retested against that anchor, until the
 flagged set stops changing. It needs the fit rather than its scores, but no
 refit.
 
@@ -127,7 +127,7 @@ list(unadjusted = flag(plain), adjusted = flag(adjusted), refit = flag(dif))
 ```
 
 With the adjustment the screen is the one on the fit that had `z` in its
-ability model, item for item -- including items 8, 11 and 14, the
+ability model, item for item, including items 8, 11 and 14, the
 contamination the previous section removes. Without it the test is not
 valid: unmodelled impact makes every item look easier for high `z`. Here
 that happens to cancel the contamination, which makes the clean items look
@@ -168,8 +168,8 @@ scoreTest(sc, cov[c("id", "w")], parameters = "Ability")$tests
 
 ## Covariates that vary within person
 
-Covariates can also be given per response -- one row per row of the data
-passed to `fitIRT()` -- for example age at the time of each response, or the
+Covariates can also be given per response, one value per row of the data
+passed to `fitIRT()`: age at the time of each response, for example, or the
 item's position in the test. Then `by = "all"` tests one coefficient shared by
 every item, and a vector of item groups tests one per group.
 

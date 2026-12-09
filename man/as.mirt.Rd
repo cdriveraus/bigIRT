@@ -2,41 +2,37 @@
 % Please edit documentation in R/mirt-bridge.R
 \name{as.mirt}
 \alias{as.mirt}
-\title{Coerce a fit to a fixed-parameter mirt object}
+\title{Convert a fit to a mirt model}
 \usage{
 as.mirt(fit, max_cells = 5e+07, verbose = FALSE, check = TRUE)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{max_cells}{Numeric. Refuse a wide matrix larger than this.}
+\item{max_cells}{The largest person-by-item matrix to build.}
 
-\item{verbose}{Logical. Passed to \code{mirt::mirt()}.}
+\item{verbose}{Passed to \code{mirt::mirt()}.}
 
-\item{check}{Logical. Verify the response curves, as above.}
+\item{check}{Compare the response curves, as above.}
 }
 \value{
-A \code{SingleGroupClass} object with every parameter fixed at this
-fit's values. With \code{check = TRUE}, \code{attr(, "bigIRT")$curve_check} holds
+A mirt \code{SingleGroupClass} object with every parameter fixed at the
+fit's values. With \code{check = TRUE}, \code{attr(x, "bigIRT")$curve_check} holds
 the largest probability difference found and the item it was found on.
 }
 \description{
-Opens mirt's diagnostic suite -- \code{itemfit()}, \code{personfit()}, \code{M2()},
-\code{residuals(type = "Q3")}, \code{itemplot()}, \code{DIF()} -- none of which is worth
-reimplementing, because all of them need the wide person-by-item matrix and
-that, not the arithmetic, is the binding constraint. Data too large to hold
-as one cannot cross, and is refused rather than attempted.
+Converts a fit to a 'mirt' model object with every parameter fixed at the
+fit's values. That gives access to mirt's diagnostics, such as \code{itemfit()},
+\code{personfit()}, \code{M2()}, \code{residuals(type = "Q3")}, \code{itemplot()} and \code{DIF()}.
+These need the full person-by-item matrix, so data too large for it are
+refused (\code{max_cells}).
 }
 \details{
 The two packages parameterise the response function differently, and a
-translation that is quietly wrong produces diagnostics that look entirely
-reasonable. So by default the coerced object's own trace lines are compared
-with bigIRT's response function for every item, on a grid of abilities that
-moves each dimension alone and all of them together, and a difference
-beyond \code{1e-6} in any probability is an error. This checks the translation
-and nothing else: it involves no integration over abilities, so it cannot
-confuse a coercion error with the difference between Laplace and
-quadrature.
+wrong conversion would give diagnostics that look plausible. So by default
+every item's response curve in the mirt object is compared with the fit's
+own over a grid of abilities, and the conversion stops if any probability
+differs by more than 1e-6.
 }
 \examples{
 \donttest{
@@ -44,9 +40,8 @@ if (requireNamespace("mirt", quietly = TRUE)) {
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 m <- as.mirt(fit)
-## Every item's response curve was checked against the fit's own.
 attr(m, "bigIRT")$curve_check
 head(mirt::coef(m, simplify = TRUE)$items)
 }

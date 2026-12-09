@@ -2,167 +2,127 @@
 ## promising, keeping each only if the held-out persons' marginal likelihood
 ## improves; with its checkpointing.
 
-#' Improve a model by score tests and held-out likelihood
+#' Build a model by score tests and held-out persons
 #'
-#' Starting from a base model, repeatedly tests candidate changes at the
-#' current fit ([modificationTests()]), refits the promising ones, and keeps
-#' a change only if it improves the marginal likelihood of persons held out of
-#' the fit entirely ([heldoutPersonLogLik()]). Changes come in four kinds, each
-#' refitted as a batch: covariates of ability (indicators, or a 3-df natural
-#' spline), DIF on item intercepts or slopes for the flagged items along
-#' person or response covariates, freed lower or upper asymptotes for the
-#' flagged items, and group dimensions for item sets with local dependence
-#' (each set's items load on a dimension of its own, uncorrelated with the
-#' rest). A candidate must be significant after Benjamini-Hochberg within its
-#' kind and large enough to matter (`minEffect` change in the probability of
-#' a correct answer for DIF, `minAsymptote` for an asymptote, `minGroupSD` for
-#' a group dimension's SD on the logit scale); a batch must raise the held-out
-#' log-likelihood by at least `minGain`.
+#' Starting from a base model, repeatedly screens candidate changes with score
+#' tests at the current fit ([modificationTests()]), refits the promising ones,
+#' and keeps a change only if it improves the likelihood of persons held out of
+#' the fit ([heldoutPersonLogLik()]).
 #'
-#' Within a round the kinds are taken in turn (`order`), the more general
-#' first: ability, then dimensions, then asymptotes, then DIF (with the
-#' impact of DIF covariates just before it). Each kind is screened and judged
-#' at the model as it stands after the batches kept before it. So DIF is
-#' judged with the dimensions in, where a group difference specific to one
-#' subdomain can be the covariate's effect on that dimension rather than DIF
-#' on its items (in one dimension it looks exactly like DIF, and is kept as
-#' such in 90 to 100 per cent of simulated runs with none). An unmodelled
-#' asymptote likewise looks like DIF between groups of different ability. A
-#' covariate's effect on ability is in the model before DIF along it is
-#' judged (DIF absorbs impact otherwise). Each kind is screened when its turn
-#' comes, for itself alone.
+#' @details
+#' Candidate changes are of four kinds:
+#' \itemize{
+#'   \item `"ability"`: covariates of ability (indicators, or a natural spline
+#'   with 3 degrees of freedom).
+#'   \item `"dimensions"`: group dimensions for sets of items whose responses
+#'   depend on each other beyond the model. Each set's items also load on a
+#'   dimension of their own, uncorrelated with the rest.
+#'   \item `"asymptotes"`: lower or upper asymptotes freed for flagged items.
+#'   \item `"dif"`: DIF in item intercepts or loadings along person or
+#'   response covariates.
+#' }
+#' A candidate must be significant after Benjamini-Hochberg correction within
+#' its kind (`alpha`) and large enough to matter (`minEffect`, `minAsymptote`,
+#' `minGroupSD`). The candidates of a kind are refitted together, and the batch
+#' is kept if the held-out persons' log-likelihood rises by at least `minGain`
+#' nats and `minZ` standard errors.
 #'
-#' * DIF along each covariate (and parameter) is a batch of its own, the
-#'   strongest first, so each covariate's DIF has to earn its place.
-#' * With `difImpact`, a DIF covariate whose effect on ability the model lacks
-#'   in any form (judged by the span of the ability predictors) first gets it,
-#'   as a batch of its own; a response covariate's within-person effect
-#'   included.
-#' * With `asymptotePooled`, the screened asymptotes have an alternative: the
-#'   asymptote free on every item, pooled by its prior.
-#' * Group dimensions go in one per round, the strongest first. With
-#'   `partitions`, an item-set column that covers every item (a partition,
-#'   such as subdomains) is offered as an alternative: its levels as
-#'   correlated ability dimensions.
-#' * With `commonEffects`, a dimension is judged on the dependence it
-#'   explains, not on group differences: the ability predictors keep one
-#'   effect common to a partition's dimensions and have none on a group
-#'   dimension. Freed by dimension, a covariate's effects would let a
-#'   dimension take in DIF on a few of its items. In the DIF stage each DIF
-#'   covariate's effect on ability is then also screened for differing by
-#'   dimension (DIF on all of a dimension's items at once), by a score test
-#'   of its own: a dimension's abilities take up most of such a gap, so the
-#'   item DIF screens barely see it. Where a covariate has both, the two are
-#'   alternatives; the next round screens both again. A covariate's effect is
-#'   carried by the predictor of that name, the terms added for it here, and
-#'   any `abilityTerms` names for it.
+#' Within a round the kinds are taken in the order `order` gives, the more
+#' general first, and each is screened at the model as it stands after the
+#' batches already kept. The order matters: in a one-dimensional model a group
+#' difference on one subdomain looks like DIF on its items, an unmodelled
+#' asymptote looks like DIF between groups of different ability, and DIF takes
+#' up a covariate's effect on ability unless that effect is modelled first. DIF
+#' along each covariate is a batch of its own, and group dimensions are added
+#' one per round.
 #'
-#' Of alternatives that pass the gate, the one with fewer terms is kept,
-#' unless a larger one beats it on the held-out persons by the gate itself
-#' (`minGain`, `minZ`, the larger against the smaller). Chosen by the larger
-#' gain alone, near ties go to noise: DIF on all of a subdomain's items can
-#' beat the subdomain's own effect, 20 terms against 2, by under 3 nats out
-#' of about 100. The comparison is in `path` (`vs_smaller_gain`,
-#' `vs_smaller_z`).
+#' `difImpact`, `asymptotePooled`, `partitions`, `commonEffects` and
+#' `combineBydim` offer other descriptions of the same signal: a DIF
+#' covariate's effect on ability, an asymptote free on every item, a partition
+#' of the items as correlated dimensions, or a covariate's effect differing by
+#' dimension in place of DIF on that dimension's items. Of the alternatives
+#' that pass, the one with fewer terms is kept unless a larger one beats it on
+#' the held-out persons by the same test. The comparison is recorded in `path`.
 #'
-#' The next round screens the result, for the kinds whose verdict could have
-#' changed: a kind is tried again only if it was kept, or a kind after it
-#' was, in the round before (a kind rejected in a round was already judged
-#' against every batch kept before it). The final model is refitted on all
-#' persons.
+#' A kind is screened again in the next round only if it, or a kind after it,
+#' was kept in the round before. The final model is refitted on all persons.
+#' Its standard errors do not allow for the data having chosen the model; the
+#' held-out gain is the measure of what the changes are worth.
 #'
-#' Selection uses the data, so the final model's estimates and standard
-#' errors are conditional on it: the held-out gain is the honest measure of
-#' what the changes are worth, not the in-sample fit.
+#' With `checkpoint`, each completed step is saved, and a rerun resumes from
+#' the saved steps when the data, holdout, settings and model are unchanged.
 #'
-#' On large data a run takes hours, so with `checkpoint` a directory keeps
-#' each completed step (the base fit, each round's screens, each batch's
-#' result and the fits kept) and a rerun resumes from them. A step is reused
-#' only when the data size, holdout, settings and model specification it was
-#' made under are identical; anything else is recomputed. Only completed steps
-#' are written. Fits are kept uncompressed and can be gigabytes.
-#'
-#' @param dat Long data, one row per response.
-#' @param score,id,item,scale,pl As for [fitIRT()]; the base model.
-#' @param personPreds Person predictors in the base model's ability
-#'   regression.
+#' @param dat Data in long format, one row per response.
+#' @param score,id,item,scale,pl As for [fitIRT()]; they define the base model.
+#' @param personPreds Covariates of ability in the base model.
 #' @param personCovariates,responseCovariates,itemSets,dif,difCovariates,asymptotes
 #'   What to test; see [modificationTests()].
 #' @param holdout Share of persons held out to judge changes.
-#' @param alpha FDR level for candidates.
-#' @param minEffect,minAsymptote,minGroupSD Smallest changes worth adding.
-#' @param minZ,minGain A batch is kept when the held-out persons' log-
-#'   likelihood rises, compared person by person: by at least `minGain` nats
-#'   in total and by at least `minZ` standard errors of the per-person
-#'   differences (default the one-sided 5 per cent point). In simulation (50
-#'   replications per truth) this found 80 per cent of DIF items and the
-#'   testlet in 88 to 94 per cent of runs, where z = 2 found 70 and 72 to 84,
-#'   and with no true change it added nothing at either.
-#' @param nsimDim Simulations for the null of the exploratory dimensions (0
-#'   turns them off); see [modificationTests()].
-#' @param maxRounds,maxGroups Limits on rounds and on group dimensions. Group
-#'   dimensions are added one per round, the strongest set first, so two
-#'   dimensions need two rounds: until a real dimension is modelled, other sets
-#'   look dependent too.
-#' @param seed For the holdout split.
-#' @param cores Threads.
+#' @param alpha False discovery rate for candidates.
+#' @param minEffect,minAsymptote,minGroupSD The smallest changes worth adding:
+#'   for DIF, the change in the probability of a correct answer; for an
+#'   asymptote, the one-step estimate of its distance from 0 (lower) or 1
+#'   (upper); for a group dimension, its SD on the logit scale.
+#' @param minZ,minGain A batch is kept when the held-out persons'
+#'   log-likelihood rises by at least `minGain` nats in total and by at least
+#'   `minZ` standard errors of the per-person differences (by default the
+#'   one-sided 5 per cent point).
+#' @param nsimDim Simulations for the null distribution of exploratory
+#'   dimensions; 0 turns exploratory dimensions off. See [modificationTests()].
+#' @param maxRounds,maxGroups Maximum numbers of rounds and of group
+#'   dimensions.
+#' @param seed Seed for the holdout split.
+#' @param cores Number of threads.
 #' @param verbose Print progress.
-#' @param fitArgs Further [fitIRT()] arguments (default `irtControl(refine = "agq")`).
-#'   Leave `dropPerfectScores` at its default (FALSE): dropping all-correct
-#'   persons biases the upper-asymptote screen (null size 15 per cent on a
-#'   simulated adaptive bank, against 5 with them kept).
-#' @param checkpoint A directory to keep completed steps in, so that an
-#'   interrupted run resumes; `NULL` (default) keeps nothing.
-#' @param checkpointCompress Logical. Write checkpoint steps gzip-compressed:
-#'   a large fit shrinks about sevenfold, at a few minutes a write, which
-#'   suits a disk shared with other work. Default `FALSE`, for speed.
-#' @param difImpact,asymptotePooled,partitions Offer the impact of DIF
-#'   covariates, pooled asymptotes and partitions into correlated dimensions
-#'   (see Details).
-#' @param order The kinds in the order they are screened and judged within a
-#'   round: each of "ability", "dimensions", "asymptotes" and "dif" once
-#'   (default in that order, the more general first; see Details).
-#' @param commonEffects Judge dimensions with the ability predictors'
-#'   effects common to them, and offer each DIF covariate's effect by
-#'   dimension as an alternative to its item DIF (see Details). `FALSE`
-#'   gives every dimension its own effects as soon as it is added.
-#' @param abilityTerms A named list: for a covariate, the `personPreds` that
-#'   carry its effect on ability under other names (an age covariate entering
-#'   as a person mean and a deviation, say), freed with it by dimension.
-#' @param combineBydim Where a covariate's effect by dimension and its item
-#'   DIF both pass their screens, offer a third alternative besides the two:
-#'   the effect by dimension together with item DIF screened again at the
-#'   model that has the effect. Item DIF flagged against a common effect
-#'   covers a dimension's items wholesale where the gap differs by
-#'   dimension, so without this a gap specific to one dimension with true
-#'   DIF inside it can be described only as one or the other: on simulated
-#'   data the item DIF wins, takes in the gap on many of the dimension's
-#'   items, and the next round cannot undo it.
-#' @param gateCluster Optional: a column of `dat`, constant within person,
-#'   naming the cluster each person belongs to (a school, say). The gate's z
-#'   (and the comparison between alternatives) then uses a cluster-robust
-#'   (CR1) standard error of the summed per-person gain, for held-out persons
-#'   who are not independent. With every person their own cluster it equals
-#'   the default.
-#' @return A `bigIRT_improved` object: `fit` (final model, all persons),
-#'   `spec` (the terms added), `path` (each batch tried: round, kind, terms,
-#'   held-out log-likelihood before and after, gain and its z, accepted,
-#'   seconds to fit and evaluate, for a larger alternative its gain and z
-#'   over the smaller, the batch fit's warnings, such as a fit that stopped
-#'   on unresolved person modes, and the training log-likelihood and free
-#'   parameters before and after, `train_loglik_before`,
-#'   `train_loglik_after`, `df_before`, `df_after`, `train_persons`: what a
-#'   likelihood ratio, AIC or BIC would judge the batch by; the free
-#'   parameters leave out item-specific coefficients whose covariate is zero
-#'   on all of the item's training responses), `screens` (each kind's tests, from the
-#'   screen it was last judged on), `screens_all` (every screen made, named by
-#'   step: a round's first screen `round1_screens`, then
-#'   `round1_screens-<kind>`), `base_fit` (the base model on the training persons),
-#'   `holdout_persons`, `timing` (seconds: base fit, each screen, final fit),
-#'   `base` (the settings a specification is built under: to refit `spec`
-#'   elsewhere, pass this rather than rebuilding it), `fit_warnings` (the
-#'   base and final fits' warnings).
-#' @seealso [modificationTests()], [heldoutPersonLogLik()]
+#' @param fitArgs Further arguments to [fitIRT()]. Keep `dropPerfectScores`
+#'   at `FALSE`: dropping persons with all responses correct biases the test
+#'   for upper asymptotes.
+#' @param checkpoint Directory in which to save completed steps, so that an
+#'   interrupted run can resume. `NULL` saves nothing.
+#' @param checkpointCompress Save the steps compressed: about seven times
+#'   smaller, but slower to write.
+#' @param difImpact,asymptotePooled,partitions Offer the alternatives described
+#'   in Details: a DIF covariate's effect on ability, an asymptote free on every
+#'   item, and item-set columns that cover every item (subdomains, say) as
+#'   correlated dimensions.
+#' @param order The order in which the kinds are screened within a round: each
+#'   of `"ability"`, `"dimensions"`, `"asymptotes"` and `"dif"` once.
+#' @param commonEffects Give each covariate one effect on ability shared by a
+#'   partition's dimensions, and none on group dimensions, so that a dimension
+#'   is judged by the dependence it explains rather than by group differences.
+#'   A covariate's effect differing by dimension is then tested as an
+#'   alternative to DIF. `FALSE` gives every dimension its own effects.
+#' @param abilityTerms A named list giving, for a covariate, the `personPreds`
+#'   that carry its effect on ability under other names (age as a person mean
+#'   and a deviation from it, for example).
+#' @param combineBydim Where a covariate's effect by dimension and its DIF
+#'   both pass, also offer the two together, with DIF screened again given the
+#'   effect.
+#' @param gateCluster Optional column of `dat`, constant within person, giving
+#'   each person's cluster (a school, say). The test of each batch then uses a
+#'   cluster-robust (CR1) standard error, for held-out persons who are not
+#'   independent.
+#' @return A `bigIRT_improved` object, a list with:
+#' \describe{
+#'   \item{`fit`}{The final model, fitted on all persons.}
+#'   \item{`spec`}{The terms added. [fitArgsFromSpec()] turns it, with `base`,
+#'     into [fitIRT()] arguments.}
+#'   \item{`path`}{Each batch tried: round, kind, terms, held-out
+#'     log-likelihood before and after, gain and its z, whether it was kept,
+#'     timings, the comparison with a smaller alternative, the batch fit's
+#'     warnings, and the training log-likelihood and number of parameters
+#'     before and after (`train_loglik_before`, `train_loglik_after`,
+#'     `df_before`, `df_after`, `train_persons`).}
+#'   \item{`screens`, `screens_all`}{Each kind's last screen, and every screen
+#'     made, named by step.}
+#'   \item{`base_fit`, `holdout_persons`}{The base model fitted to the
+#'     training persons, and the persons held out.}
+#'   \item{`base`}{The settings the specification is built under.}
+#'   \item{`timing`, `fit_warnings`}{Seconds per step, and the warnings of the
+#'     base and final fits.}
+#' }
+#' @seealso [modificationTests()], [heldoutPersonLogLik()],
+#'   [fitArgsFromSpec()]
 #' @examples
 #' \donttest{
 #' set.seed(1)
@@ -172,7 +132,7 @@
 #' d$group <- d$id %% 2
 #' ## Item 3 is one logit harder for group 1.
 #' hard <- d$Item == 3 & d$group == 1
-#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
 #' r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
 #' r
 #' r$spec

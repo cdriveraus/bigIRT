@@ -654,79 +654,59 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 
 #' Score contributions of a fitted model
 #'
-#' Each response's contribution to the score of the marginal likelihood in
-#' its item's parameters, with the matching observed information, and each
-#' person's contribution to the score in the ability distribution's mean. They
-#' are what score-based tests of differential item functioning and of ability
-#' covariates are built from (see [scoreTest()]), and they can be summed by any
-#' grouping for other diagnostics.
+#' Each response's contribution to the score of the marginal likelihood in its
+#' item's parameters, with the matching observed information, and each
+#' person's contribution to the score in the mean of the ability distribution.
+#' [scoreTest()] builds its tests from these, and they can be summed over any
+#' grouping.
 #'
-#' A person's marginal score is the posterior expectation of the
-#' complete-data score (the Fisher identity), taken here by adaptive
-#' Gauss-Hermite quadrature centred at the person's Laplace mode; the
-#' information is the Louis identity on the same nodes. Under the fitted model
-#' these contributions have mean zero for every person, conditionally on the
-#' person's covariates, which is the property score-based tests rest on. The
-#' plug-in score at an estimated ability does not have it: the ability
-#' estimate's own error leaves a residual pattern in ability, and when a
-#' covariate is related to ability that pattern is ordered by the covariate.
-#' `nodes = 1` returns that plug-in score, at the posterior mode, for
-#' comparison.
+#' A person's score is the posterior expectation of the complete-data score,
+#' computed by adaptive Gauss-Hermite quadrature around the person's mode; the
+#' information comes from Louis' formula on the same nodes. Under the fitted
+#' model these contributions have mean zero given the person's covariates,
+#' which is what score tests rely on. The plug-in score at an estimated ability
+#' does not have that property; `nodes = 1` returns it, for comparison.
 #'
-#' The scores are those of the quadrature marginal, so they sum to (nearly)
-#' zero over an item's responses only when the item parameters sit at that
-#' marginal's optimum. A fit that ended on the Laplace objective (the default
-#' for a one-dimensional 2PL) is close to it but not at it; [scoreTest()]
-#' allows for the gap, but with few responses per person a fit refined with
-#' `irtControl(refine = "agq")` is the cleaner basis. Measured with ten items per
-#' person, 5,000 persons and a covariate related to ability: refining shrank
-#' the item score sums fifteenfold and moved the LM test's false-positive rate
-#' from 5.3 to 4.0 per cent (600 tests each).
+#' The scores belong to the quadrature marginal likelihood, so they sum to
+#' about zero over an item's responses only at that likelihood's optimum. A fit
+#' that ended on the Laplace approximation (by default a one-dimensional 1PL or
+#' 2PL) is close to it. With few responses per person, a fit with
+#' `irtControl(refine = "agq")` is the better basis.
 #'
-#' Scores are in the coordinates the model is estimated in, which are also the
-#' ones item covariate effects act on: `B` is the intercept in
-#' \eqn{\eta = a'\theta - B} (positive is harder); `A` the loading's raw
-#' coordinate (softplus link, or the loading itself when signed); `C` and `D`
-#' the logits of the half-range asymptote links.
+#' Scores are on the scale the parameters are estimated on: `B` is the
+#' intercept in \eqn{\eta = a'\theta - B} (positive is harder), `A` the
+#' loading's raw value (`log(1 + exp(raw))` is the loading, unless the loading
+#' is signed), and `C` and `D` logits.
 #'
-#' @param fit A fit from [fitIRT()], by either estimator, with
-#'   `normalise = FALSE` (or `keepInternals = TRUE`).
-#' @param nodes Integer. Quadrature nodes per dimension. Default: the fit's own
-#'   rule if it was refined by quadrature, otherwise 9, 7 and 5 for one to
-#'   three dimensions and the anchored pairwise rule beyond. `1` gives the
-#'   plug-in score at the posterior mode.
-#' @param information Logical. Also return each response's observed
-#'   information in its item's slots. Default TRUE.
-#' @param cores Integer. Threads for the person-level kernels.
-#' @param exclude Optional item labels whose responses are held out of every
-#'   person's posterior -- the anchoring step of DIF purification (see
-#'   `purify` in [scoreTest()]). The ability distribution's mean (if the fit
-#'   estimated it) and the person-covariate coefficients are then
-#'   re-estimated on the remaining items, the item parameters held, since the
-#'   excluded items' DIF pulled on them too. Held-out responses are still
-#'   scored (column `held`), each against the posterior from the remaining
-#'   items with its own likelihood added, as if it were the person's only
-#'   other response.
-#'
+#' @param fit A fit from [fitIRT()], by either estimator. A normalised fit
+#'   needs `keepInternals = TRUE`.
+#' @param nodes Quadrature nodes per dimension. By default the fit's own rule if
+#'   it was refined by quadrature, and otherwise 9, 7 and 5 in one, two and
+#'   three dimensions, with pairwise rules beyond. `1` gives the plug-in score
+#'   at the posterior mode.
+#' @param information Also return each response's observed information.
+#' @param cores Number of threads.
+#' @param exclude Item labels whose responses are left out of every person's
+#'   posterior, as in purification ([scoreTest()]). The ability mean (if
+#'   estimated) and the covariate coefficients are then estimated again without
+#'   them, the item parameters held. The excluded responses are still scored
+#'   (column `held`), each against the posterior from the other items.
 #' @return An object of class `bigIRT_scores`, a list with
-#'   \describe{
-#'   \item{`rows`}{A data.table, one row per training response: `row` (its
-#'     row in the data passed to [fitIRT()]), `id`, `Item`, internal indices
-#'     `person` and `item`, the response `y`, the score in each free parameter
-#'     type (`B`, `A` or `A1`, `A2`, ..., `C`, `D`; zero where the response's
-#'     item has that parameter fixed), `eta`, the score in the linear
-#'     predictor (for the 2PL, the response minus its posterior-expected
-#'     probability), `ppred`, the probability of a correct response given the
-#'     person's other responses (the row's leave-one-out posterior
-#'     predictive), and, with `information`, the observed information entries
-#'     `I.<a>.<b>`.}
-#'   \item{`persons`}{A data.table per person: `id`, `person`, the posterior
-#'     mean and SD of (base) ability on each dimension, the score in the
-#'     ability mean (`mu`, `mu1`, ...) and its information `Imu.<k>.<l>`.}
+#' \describe{
+#'   \item{`rows`}{A data.table with one row per training response: `row` (its
+#'     row in the data given to [fitIRT()]), `id`, `Item`, internal indices
+#'     `person` and `item`, the response `y`, the score in each parameter (`B`,
+#'     `A` or `A1`, `A2`, ..., `C`, `D`; zero where the item has that parameter
+#'     fixed), `eta`, the score in the linear predictor, `ppred`, the
+#'     probability of a correct response given the person's other responses,
+#'     and with `information` the information entries `I.<a>.<b>`.}
+#'   \item{`persons`}{A data.table with one row per person: `id`, `person`, the
+#'     posterior mean and SD of ability on each dimension, the score in the
+#'     ability mean (`mu`, or `mu1`, `mu2`, ...) and its information
+#'     `Imu.<k>.<l>`.}
 #'   \item{`slots`, `K`, `rule`, `item_free`, `item_labels`, `id_name`,
 #'     `item_name`}{Bookkeeping used by [scoreTest()].}
-#'   }
-#'
+#' }
 #' @seealso [scoreTest()]
 #' @examples
 #' set.seed(1)
@@ -736,8 +716,8 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 #' d$group <- d$id %% 2
 #' ## Item 3 is one logit harder for group 1.
 #' hard <- d$Item == 3 & d$group == 1
-#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
-#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1)
 #' sc <- scoreContributions(fit)
 #' sc
 #' ## Computed once, the contributions serve any number of tests.
@@ -909,28 +889,24 @@ print.bigIRT_scores <- function(x, ...){
 
 #' Score contributions as an estimating-function matrix
 #'
-#' Arranges the score contributions of [scoreContributions()] as the matrix
-#' [sandwich::estfun()] returns: one row per person (the person's marginal
-#' score, summed over their responses) or per response, one column per free
-#' item parameter. Tools built on `estfun`, such as the generalised
-#' fluctuation tests of `strucchange::gefp()` and `strucchange::sctest()`,
-#' then run on a bigIRT fit as they do on `mirt` fits.
+#' Arranges the output of [scoreContributions()] as the matrix
+#' [sandwich::estfun()] returns: one row per person (the sum of the person's
+#' response scores) or per response, and one column per free item parameter.
+#' Tools built on `estfun`, such as `strucchange::gefp()` and
+#' `strucchange::sctest()`, then work on a bigIRT fit.
 #'
-#' Persons are independent and are the units such tools assume; responses
-#' within a person are not, so `level = "row"` is for bookkeeping (a
-#' covariate given per response), not for tests that treat rows as
-#' independent -- [scoreTest()] handles those. Those tools decorrelate with
-#' the outer product of these scores; [scoreTest()] uses each response's
-#' expected information instead, which on thin items is better calibrated.
+#' Persons are independent; the responses of one person are not. Use
+#' `level = "row"` to line the scores up with a covariate given per response,
+#' not for tests that treat rows as independent ([scoreTest()] handles those).
 #'
-#' @param x A `bigIRT_scores` object.
-#' @param items Items to include, by label, as in the first column of
-#'   `fit$itemPars` (default all). Each free parameter is a column, so for
-#'   large banks choose items.
-#' @param parameters Parameter types to include: any of `"B"`, `"A"` (all
+#' @param x A `bigIRT_scores` object from [scoreContributions()].
+#' @param items Items to include, by label as in the first column of
+#'   `fit$itemPars`. Default all; each free parameter is a column, so for large
+#'   item banks choose a few.
+#' @param parameters Parameters to include: any of `"B"`, `"A"` (all
 #'   loadings), `"C"`, `"D"`.
-#' @param level `"person"` (default) or `"row"`.
-#' @param ... Unused.
+#' @param level `"person"` or `"row"`.
+#' @param ... Not used.
 #' @return A matrix with rows in the order of `x$persons` (or `x$rows`) and
 #'   columns named `item:parameter`.
 #' @examples
@@ -938,15 +914,12 @@ print.bigIRT_scores <- function(x, ...){
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' sc <- scoreContributions(fit)
-#' ## Each person's score for item 3's intercept and loading. A fluctuation
-#' ## test orders these by a covariate, e.g. with strucchange::gefp(sc,
-#' ## fit = NULL, order.by = z, scores = function(x) sandwich::estfun(x,
-#' ## items = "3")).
+#' ## Each person's score for item 3's intercept and loading.
 #' S <- sandwich::estfun(sc, items = "3")
 #' head(S)
-#' colSums(S)  # near zero at the fitted optimum, up to the item prior
+#' colSums(S)  # near zero at the optimum, apart from the item prior's pull
 #' }
 #' @rawNamespace S3method(sandwich::estfun, bigIRT_scores)
 estfun.bigIRT_scores <- function(x, items = NULL, parameters = c("B", "A", "C", "D"),

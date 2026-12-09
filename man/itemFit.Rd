@@ -2,37 +2,36 @@
 % Please edit documentation in R/measurement.R
 \name{itemFit}
 \alias{itemFit}
-\title{Item fit by standardised residuals}
+\title{Infit and outfit}
 \usage{
 itemFit(fit, training_only = TRUE)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{training_only}{Logical. Score training rows only.}
+\item{training_only}{Use the training rows only.}
 }
 \value{
-A data frame of item (its label), response count, infit, outfit
-and a standardised outfit.
+A data frame with the item label, the number of responses, infit,
+outfit and standardised outfit.
 }
 \description{
-Outfit is the mean squared standardised residual, and so is pulled about by
-unexpected responses far from an item's difficulty; infit weights by
-information and is the more stable of the two. Both are one pass over the
-responses.
+Mean squared standardised residuals for each item, in one pass over the
+responses. Outfit is the plain mean, and is sensitive to unexpected
+responses far from the item's difficulty; infit weights the residuals by
+information and is more stable.
 }
 \section{Note}{
 
-These are Rasch-family statistics. Their reference distributions are only
-well behaved for one- and two-parameter models, and should not be read as
-calibrated tests under a three- or four-parameter fit.
+These are Rasch-family statistics. Their usual reference values hold for
+one- and two-parameter models, not for 3PL or 4PL fits.
 }
 
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 head(itemFit(fit))
 }
 \seealso{

@@ -2,32 +2,32 @@
 % Please edit documentation in R/inference.R
 \name{heldoutResponseMetrics}
 \alias{heldoutResponseMetrics}
-\title{Predictive performance, per held-out response}
+\title{Prediction of held-out responses}
 \usage{
 heldoutResponseMetrics(fit, eps = 1e-12)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}, fitted with \code{trainingRows}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}} made with \code{trainingRows}.}
 
-\item{eps}{Numeric. Probability clamp for the log loss.}
+\item{eps}{Probabilities are kept within \code{eps} of 0 and 1 for the log loss.}
 }
 \value{
-A list of held-out response count, log loss, Brier score, AUC,
-accuracy and the item-base-rate Brier score, or \code{NULL} when nothing was
-held out.
+A list with the number of held-out responses, log loss, Brier
+score, AUC, accuracy and the item success-rate Brier score; \code{NULL} when
+nothing was held out.
 }
 \description{
-Scores the rows excluded by \code{trainingRows} against the item base rate, which
-predicts each item's training success rate and ignores the person. That is
-the fitted model with zero discrimination, so it lies inside the model's own
-parameter space and is a fair floor.
+Scores the responses left out of the fit by \code{trainingRows}: log loss, Brier
+score, AUC and accuracy. For comparison it also gives the Brier score of
+predicting each item's training success rate, which is the model with every
+loading at zero.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
 train <- sample(nrow(sim$dat), 0.8 * nrow(sim$dat))
-fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 heldoutResponseMetrics(fit)
 }
 \seealso{

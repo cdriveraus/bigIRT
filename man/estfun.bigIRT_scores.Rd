@@ -13,52 +13,45 @@ estfun.bigIRT_scores(
 )
 }
 \arguments{
-\item{x}{A \code{bigIRT_scores} object.}
+\item{x}{A \code{bigIRT_scores} object from \code{\link[=scoreContributions]{scoreContributions()}}.}
 
-\item{items}{Items to include, by label, as in the first column of
-\code{fit$itemPars} (default all). Each free parameter is a column, so for
-large banks choose items.}
+\item{items}{Items to include, by label as in the first column of
+\code{fit$itemPars}. Default all; each free parameter is a column, so for large
+item banks choose a few.}
 
-\item{parameters}{Parameter types to include: any of \code{"B"}, \code{"A"} (all
+\item{parameters}{Parameters to include: any of \code{"B"}, \code{"A"} (all
 loadings), \code{"C"}, \code{"D"}.}
 
-\item{level}{\code{"person"} (default) or \code{"row"}.}
+\item{level}{\code{"person"} or \code{"row"}.}
 
-\item{...}{Unused.}
+\item{...}{Not used.}
 }
 \value{
 A matrix with rows in the order of \code{x$persons} (or \code{x$rows}) and
 columns named \code{item:parameter}.
 }
 \description{
-Arranges the score contributions of \code{\link[=scoreContributions]{scoreContributions()}} as the matrix
-\code{\link[sandwich:estfun]{sandwich::estfun()}} returns: one row per person (the person's marginal
-score, summed over their responses) or per response, one column per free
-item parameter. Tools built on \code{estfun}, such as the generalised
-fluctuation tests of \code{strucchange::gefp()} and \code{strucchange::sctest()},
-then run on a bigIRT fit as they do on \code{mirt} fits.
+Arranges the output of \code{\link[=scoreContributions]{scoreContributions()}} as the matrix
+\code{\link[sandwich:estfun]{sandwich::estfun()}} returns: one row per person (the sum of the person's
+response scores) or per response, and one column per free item parameter.
+Tools built on \code{estfun}, such as \code{strucchange::gefp()} and
+\code{strucchange::sctest()}, then work on a bigIRT fit.
 }
 \details{
-Persons are independent and are the units such tools assume; responses
-within a person are not, so \code{level = "row"} is for bookkeeping (a
-covariate given per response), not for tests that treat rows as
-independent -- \code{\link[=scoreTest]{scoreTest()}} handles those. Those tools decorrelate with
-the outer product of these scores; \code{\link[=scoreTest]{scoreTest()}} uses each response's
-expected information instead, which on thin items is better calibrated.
+Persons are independent; the responses of one person are not. Use
+\code{level = "row"} to line the scores up with a covariate given per response,
+not for tests that treat rows as independent (\code{\link[=scoreTest]{scoreTest()}} handles those).
 }
 \examples{
 if (requireNamespace("sandwich", quietly = TRUE)) {
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 sc <- scoreContributions(fit)
-## Each person's score for item 3's intercept and loading. A fluctuation
-## test orders these by a covariate, e.g. with strucchange::gefp(sc,
-## fit = NULL, order.by = z, scores = function(x) sandwich::estfun(x,
-## items = "3")).
+## Each person's score for item 3's intercept and loading.
 S <- sandwich::estfun(sc, items = "3")
 head(S)
-colSums(S)  # near zero at the fitted optimum, up to the item prior
+colSums(S)  # near zero at the optimum, apart from the item prior's pull
 }
 }

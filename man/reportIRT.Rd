@@ -2,7 +2,7 @@
 % Please edit documentation in R/tidiers.R
 \name{reportIRT}
 \alias{reportIRT}
-\title{Render a model report}
+\title{HTML report of a fit}
 \usage{
 reportIRT(
   fit,
@@ -15,29 +15,28 @@ reportIRT(
 )
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}, fitted with
-\code{keepInternals = TRUE}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{file}{Character. Output path.}
+\item{file}{Path of the HTML file.}
 
-\item{title}{Character. Report title.}
+\item{title}{Report title.}
 
-\item{method}{Character. Passed to \code{\link[=itemInformation]{itemInformation()}}.}
+\item{method}{Passed to \code{\link[=itemInformation]{itemInformation()}}.}
 
-\item{max_icc}{Integer. Worst-fitting items to draw curves for.}
+\item{max_icc}{Number of worst-fitting items to draw.}
 
-\item{cores}{Integer. Cores for the information calculation.}
+\item{cores}{Number of threads.}
 
-\item{quiet}{Logical. Passed to \code{rmarkdown::render()}.}
+\item{quiet}{Passed to \code{rmarkdown::render()}.}
 }
 \value{
-The output path, invisibly.
+The path of the report, invisibly.
 }
 \description{
-A self-contained HTML report: convergence, the item table, information and
-reliability, person and item coverage, item fit, the worst-fitting response
-curves, and held-out performance. Everything in it comes from the exported
-functions, so it is a convenience rather than a second implementation.
+Writes a self-contained HTML report: convergence, the item parameters,
+information and reliability, person and item coverage, item fit, response
+curves for the worst-fitting items, and the prediction of held-out
+responses. Needs the rmarkdown package and pandoc.
 }
 \examples{
 \donttest{
@@ -45,7 +44,7 @@ if (requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 reportIRT(fit, file = tempfile(fileext = ".html"))
 }
 }

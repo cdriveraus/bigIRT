@@ -7,27 +7,28 @@
 heldoutGain(a, b, clusters = NULL)
 }
 \arguments{
-\item{a, b}{Results of \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}} for the two fits; the gain is
+\item{a, b}{Results of \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}} for two fits; the gain is of
 \code{b} over \code{a}.}
 
 \item{clusters}{Optional cluster label per person, named by person id, for
-a cluster-robust (CR1) standard error, as \code{improveModel(gateCluster = )}.}
+a cluster-robust (CR1) standard error.}
 }
 \value{
-A list: \code{gain} (nats, summed over persons) and \code{z}.
+A list with \code{gain} (in nats, summed over persons) and \code{z}.
 }
 \description{
-The difference between two fits' held-out marginal log-likelihoods
-(\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}), over the persons both held out, with its z statistic:
-the gate \code{\link[=improveModel]{improveModel()}} applies to every change.
+The difference between two fits' held-out log-likelihoods
+(\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}), over the persons both held out, with a z
+statistic from the per-person differences. \code{\link[=improveModel]{improveModel()}} applies this
+test to every change.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-train <- which(sim$dat$id > 60)
-f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1, verbose = 0)
-f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+train <- which(sim$dat$id > 60)  # persons 1 to 60 held out
+f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1)
+f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 ## Does the 2PL predict the held-out persons better than the 1PL?
 heldoutGain(heldoutPersonLogLik(f1), heldoutPersonLogLik(f2))
 }

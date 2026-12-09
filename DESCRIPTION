@@ -4,17 +4,19 @@ Version: 0.2.0
 Authors@R:
     person(given = "Charles",
            family = "Driver",
-           role = c("aut", "cre"),
+           role = c("aut", "cre", "cph"),
            email = "charles.driver@psychologie.uzh.ch",
            comment = c(ORCID = "0000-0002-4174-2970"))
-Description: Fits binary item response theory (IRT) models for large and sparse
-    data in long format, by marginal maximum likelihood with a Laplace
-    approximation to the integral over person abilities, or by the joint
-    posterior mode over items and persons. Supports 1PL to 4PL models,
-    multidimensional and confirmatory loading structures with an estimated
-    latent correlation, covariate effects on ability and on each item
-    parameter, empirical-Bayes prior adaptation, and post-estimation tools for
-    information, reliability, item fit, held-out prediction and simulation.
+Description: Fits binary item response theory (IRT) models to large, sparse
+    data in long format, without forming the person-by-item matrix.
+    Estimation is by marginal maximum likelihood, with a Laplace approximation
+    to the integral over abilities that is refined by adaptive quadrature
+    where needed, or by the joint posterior mode. Models range from one- to
+    four-parameter logistic, in one or several dimensions, with covariates on
+    ability and on each item parameter. Also provides score tests for
+    differential item functioning (DIF) and ability covariates, held-out
+    validation, item and test information, reliability, item fit and data
+    simulation.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

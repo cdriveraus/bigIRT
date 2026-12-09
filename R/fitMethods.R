@@ -114,6 +114,26 @@ print.bigIRT_fit <- function(x, ...){
   invisible(x)
 }
 
+#' Summarise a fit
+#'
+#' The main results of a fit in one place: convergence, the numbers of persons,
+#' items, responses and dimensions, the spread of the item parameters and
+#' abilities, typical standard errors, the effective number of parameters,
+#' reliability, AIC, and the prediction of held-out responses when
+#' `trainingRows` left some out.
+#'
+#' @param object A fit from [fitIRT()].
+#' @param se Include standard errors. They come from the fit's convergence
+#'   certificate when it stored them; otherwise from a quick approximation,
+#'   which needs `keepInternals = TRUE`.
+#' @param ... Not used.
+#' @return An object of class `summary.bigIRT_fit`, which prints itself.
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+#' summary(fit)
 #' @export
 summary.bigIRT_fit <- function(object, se = TRUE, ...){
   ability <- as.matrix(object$pars$Ability)

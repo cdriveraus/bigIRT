@@ -8,35 +8,30 @@
 ##
 ## `conf.int` costs a call to itemInformation(); with `method = "profile"` that
 ## is free, and with "hessian" it is two objective evaluations per parameter.
-#' Tidy the item parameters
+#' Item parameters as a tidy data frame
 #'
-#' One row per item parameter, with a standard error and Wald interval when
-#' asked. Standard errors are carried onto the reported parameter scale by the
-#' delta method, since discrimination is estimated as a softplus pre-image and
-#' the asymptotes as logits; a signed loading (`signedLoadings` in [fitIRT()])
-#' is estimated as itself and needs none. On a fit with signed loadings every
-#' free cross-loading also gets a row, term `A_<scale>`, whose standard error
-#' comes from the exact covariance (`method = "exact"`). A parameter fixed
-#' through `itemDat` is not estimated, so its standard error and interval are
-#' `NA`. Registered against `broom::tidy()` when broom is installed.
+#' One row per item parameter, with standard errors and Wald intervals when
+#' asked for. Standard errors are carried from the scale the parameters are
+#' estimated on to the reported scale by the delta method. On a fit with signed
+#' loadings each free cross-loading also gets a row, `A_<scale>`. A parameter
+#' fixed through `itemDat` has no standard error. With the broom package
+#' installed, `broom::tidy()`, `broom::glance()` and `broom::augment()` also
+#' work on a fit.
 #'
-#' @param x A fitted object from [fitIRT()].
-#' @param conf.int Logical. Compute standard errors and intervals.
-#' @param conf.level Numeric. Interval coverage.
-#' @param method Character. Passed to [itemInformation()]. By default
-#'   `"exact"` when the fit's convergence certificate kept the exact
-#'   covariance, which costs nothing, and `"profile"` otherwise.
-#' @param cores Integer. Cores for the information calculation.
-#' @param ... Unused.
-#'
-#' @return A data frame of item, term and estimate and, when requested,
-#'   standard error and interval.
-#'
+#' @param x A fit from [fitIRT()].
+#' @param conf.int Add standard errors and confidence intervals.
+#' @param conf.level Confidence level.
+#' @param method Passed to [itemInformation()]. By default `"exact"` when the
+#'   fit's convergence certificate stored it, otherwise `"profile"`.
+#' @param cores Number of threads.
+#' @param ... Not used.
+#' @return A data frame with `item`, `term` and `estimate`, and with
+#'   `conf.int` the standard error and interval.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' head(tidyIRT(fit, conf.int = TRUE))
 #' @export
 tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
@@ -261,31 +256,28 @@ augmentIRT <- function(x, ...){
 ## Everything in it comes from the functions above, so the report is a
 ## convenience rather than a separate implementation; if a number looks wrong
 ## here it is wrong in the function that produced it.
-#' Render a model report
+#' HTML report of a fit
 #'
-#' A self-contained HTML report: convergence, the item table, information and
-#' reliability, person and item coverage, item fit, the worst-fitting response
-#' curves, and held-out performance. Everything in it comes from the exported
-#' functions, so it is a convenience rather than a second implementation.
+#' Writes a self-contained HTML report: convergence, the item parameters,
+#' information and reliability, person and item coverage, item fit, response
+#' curves for the worst-fitting items, and the prediction of held-out
+#' responses. Needs the rmarkdown package and pandoc.
 #'
-#' @param fit A fitted object from [fitIRT()], fitted with
-#'   `keepInternals = TRUE`.
-#' @param file Character. Output path.
-#' @param title Character. Report title.
-#' @param method Character. Passed to [itemInformation()].
-#' @param max_icc Integer. Worst-fitting items to draw curves for.
-#' @param cores Integer. Cores for the information calculation.
-#' @param quiet Logical. Passed to `rmarkdown::render()`.
-#'
-#' @return The output path, invisibly.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param file Path of the HTML file.
+#' @param title Report title.
+#' @param method Passed to [itemInformation()].
+#' @param max_icc Number of worst-fitting items to draw.
+#' @param cores Number of threads.
+#' @param quiet Passed to `rmarkdown::render()`.
+#' @return The path of the report, invisibly.
 #' @examples
 #' \donttest{
 #' if (requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()) {
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' reportIRT(fit, file = tempfile(fileext = ".html"))
 #' }
 #' }

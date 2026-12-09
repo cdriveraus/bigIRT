@@ -2,7 +2,7 @@
 % Please edit documentation in R/simIRT.R
 \name{simIRT}
 \alias{simIRT}
-\title{Simulate IRT data}
+\title{Simulate item response data}
 \usage{
 simIRT(
   Nsubs = 100,
@@ -36,117 +36,88 @@ simIRT(
 )
 }
 \arguments{
-\item{Nsubs}{Integer. Number of subjects.}
+\item{Nsubs}{Number of persons.}
 
-\item{Nitems}{Integer. Number of items per scale.}
+\item{Nitems}{Number of items per scale, or in total with \code{mirt = TRUE}.}
 
-\item{Nscales}{Integer. Number of scales.}
+\item{Nscales}{Number of scales (dimensions).}
 
-\item{NitemsAnswered}{Integer (or length-\code{Nscales} integer vector). Number
-of items answered per person per scale. Values below \code{Nitems} generate
-sparse-response datasets.}
+\item{NitemsAnswered}{Items each person answers on each scale: one value,
+or one per scale. Fewer than \code{Nitems} gives sparse data, each person
+answering a random subset.}
 
-\item{ASD}{Numeric. SD of simulated item discrimination values (\code{A})}
+\item{AMean, ASD}{Mean and SD of the loadings.}
 
-\item{AMean}{Numeric. Mean of simulated item discrimination values (\code{A}).}
+\item{BMean, BSD}{Mean and SD of \code{B}.}
 
-\item{BSD}{Numeric. SD of simulated item difficulty values (\code{B}).}
+\item{logitCMean, logitCSD}{Mean and SD of the lower asymptotes, on the logit
+scale. A mean of -20 gives none.}
 
-\item{BMean}{Numeric. Mean of simulated item difficulty values (\code{B}).}
+\item{logitDMean, logitDSD}{Mean and SD of the upper asymptotes, on the logit
+scale. A mean of 20 gives none.}
 
-\item{logitCSD}{Numeric. SD of simulated guessing values on logit scale.}
+\item{AbilityMean, AbilitySD}{Mean and SD of the abilities.}
 
-\item{logitCMean}{Numeric. Mean of simulated guessing values on logit scale.}
+\item{AbilityCorr}{Correlation matrix of the abilities when \code{Nscales > 1}.
+Default the identity.}
 
-\item{logitDSD}{Numeric. SD of simulated upper asymptote values on logit scale.}
+\item{itemPreds}{Optional matrix of item covariates, one row per item.}
 
-\item{logitDMean}{Numeric. Mean of simulated upper asymptote values on logit scale.}
+\item{AitemPredEffects, BitemPredEffects, logitCitemPredEffects, logitDitemPredEffects}{Effects of \code{itemPreds} on the loadings, on \code{B}, and on the asymptotes (on
+the logit scale).}
 
-\item{AbilitySD}{Numeric. SD of simulated person abilities.}
+\item{personPreds}{Optional matrix of person covariates, one row per person.}
 
-\item{AbilityMean}{Numeric. Mean of simulated person abilities.}
+\item{AbilityPredEffects}{Effects of \code{personPreds} on ability, by scale.}
 
-\item{AbilityCorr}{Matrix. Correlation matrix for the latent abilities,
-used when \code{Nscales > 1}. Defaults to the identity.}
+\item{mirt}{Simulate a model in which items may load on several dimensions
+(see above). Needs \code{Nscales >= 2}.}
 
-\item{itemPreds}{Optional matrix/data frame of item-level predictors. Rows
-should align with items.}
+\item{loadingSparsity, primaryScale, loadings, crossLoadingSD}{With
+\code{mirt = TRUE}: the probability that a loading off an item's primary scale
+is non-zero; each item's primary scale; a loading matrix to use instead of
+sampled loadings; and the SD of sampled cross-loadings.}
 
-\item{AitemPredEffects}{Optional numeric matrix/vector of effects of
-\code{itemPreds} on item discrimination values.}
-
-\item{BitemPredEffects}{Optional numeric matrix/vector of effects of
-\code{itemPreds} on item difficulty values.}
-
-\item{logitCitemPredEffects}{Optional numeric matrix/vector of effects of
-\code{itemPreds} on guessing values (logit scale).}
-
-\item{logitDitemPredEffects}{Optional numeric matrix/vector of effects of
-\code{itemPreds} on upper asymptote values (logit scale).}
-
-\item{personPreds}{Optional matrix/data frame of person-level predictors.
-Rows should align with subjects.}
-
-\item{AbilityPredEffects}{Optional matrix of effects of \code{personPreds} on
-person ability by scale.}
-
-\item{mirt}{Logical. If \code{TRUE}, simulate a multidimensional response process
-where each item can load on multiple latent factors. In this mode, \code{Nitems}
-is the total number of items (not items-per-scale).}
-
-\item{loadingSparsity}{Numeric in \verb{[0,1]}. Probability that a non-primary
-loading is active when \code{mirt=TRUE} and \code{loadings} is not supplied.}
-
-\item{primaryScale}{Optional integer vector of length \code{Nitems} giving each
-item's primary scale index (\verb{1..Nscales}) when \code{mirt=TRUE}.}
-
-\item{loadings}{Optional numeric \verb{Nitems x Nscales} matrix of true item
-loadings used directly when \code{mirt=TRUE}. If omitted, loadings are sampled.}
-
-\item{crossLoadingSD}{Numeric. SD of sampled non-primary loading values when
-\code{mirt=TRUE} and \code{loadings} is not supplied.}
-
-\item{returnRowLoadings}{Logical. If \code{TRUE} and \code{mirt=TRUE}, include per-row
-loading columns (\code{A_1}, ..., \code{A_K}) in \code{dat}.}
+\item{returnRowLoadings}{With \code{mirt = TRUE}, add each row's loadings to
+\code{dat} as \code{A_1}, ..., \code{A_K}.}
 }
 \value{
 A list with:
 \describe{
-\item{Ability}{Matrix of true person abilities (\verb{Nsubs x Nscales}).}
-\item{A}{Matrix of true item discriminations (\verb{Nitems x Nscales}).}
-\item{B}{Matrix/vector of true item difficulties. Matrix in legacy mode,
-vector in \code{mirt=TRUE} mode.
-
-\strong{The two modes use different parameterisations, and \code{B} is not on the
-same scale as the \code{B} that \code{\link[=fitIRT]{fitIRT()}} reports.} Legacy mode generates
-\eqn{p = C + (D-C)\,\mathrm{logistic}(a(\theta - b))}, so \code{B} is a
-difficulty in the classical sense. \code{mirt = TRUE} generates
-\eqn{p = C + (D-C)\,\mathrm{logistic}(a'\theta - b)}, so \code{B} is an
-intercept, which is the convention \code{\link[=fitIRT]{fitIRT()}} estimates and reports.
-
-To compare a legacy simulation against a fit, convert first: the
-generating intercept is \code{A * B}. Comparing the two unconverted costs an
-error of \eqn{(a-1)b}, which cancels in mean bias, grows with the size
-of the difficulty, and does not shrink as the sample grows, so it looks
-like a calibration failure rather than a units error. \code{Bintercept} and
-\code{itemPars} hold the converted values.}
-\item{Bintercept}{\code{B} on the intercept convention \code{\link[=fitIRT]{fitIRT()}} reports, in
-either mode.}
-\item{itemPars, personPars}{The generating parameters as tables in the
-shape and convention of a fit's \code{itemPars} and \code{personPars}, so a
-recovery comparison is a join:
-\code{merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))}.}
-\item{C}{Matrix/vector of true item guessing parameters. Matrix in legacy
-mode, vector in \code{mirt=TRUE} mode.}
-\item{D}{Matrix/vector of true item upper asymptote parameters. Matrix in legacy
-mode, vector in \code{mirt=TRUE} mode.}
-\item{dat}{Long-format response data as a \code{data.table}.}
+\item{\code{dat}}{The responses, a data.table with one row per response: \code{id},
+\code{Item}, \code{Scale}, the generating \code{Ability}, \code{A}, \code{B}, \code{C} and \code{D} of the
+row, \code{pcorrect}, the probability of a correct response, and \code{score}.}
+\item{\code{itemPars}, \code{personPars}}{The generating parameters, named and
+shaped like a fit's \code{itemPars} and \code{personPars} (\code{B} an intercept), so
+\code{merge(sim$itemPars, fit$itemPars, by = "Item")} pairs them.}
+\item{\code{Ability}, \code{A}, \code{B}, \code{C}, \code{D}}{The generating parameters as
+matrices or vectors. \code{B} is a difficulty unless \code{mirt = TRUE}.}
+\item{\code{Bintercept}}{\code{B} as an intercept, in either mode.}
 }
 }
 \description{
-Simulate IRT data
+Simulates binary responses in the long format \code{\link[=fitIRT]{fitIRT()}} expects, and
+returns the generating parameters as tables shaped like a fit's, so that a
+recovery check is a merge. The defaults give equal loadings of 1 and lower
+asymptotes around 0.12 (a logit of -2), with no upper asymptote.
+}
+\details{
+By default (\code{mirt = FALSE}) each item measures one scale, with \code{Nitems}
+items per scale, and responses follow
+\eqn{p = C + (D - C)\,\mathrm{logistic}(A(\theta - B))}, so \code{B} is a
+difficulty. With \code{mirt = TRUE}, \code{Nitems} is the total number of items, an
+item may load on several dimensions, and
+\eqn{p = C + (D - C)\,\mathrm{logistic}(A'\theta - B)}, so \code{B} is an
+intercept. \code{\link[=fitIRT]{fitIRT()}} reports intercepts: to compare the default mode's \code{B}
+with a fit, use \code{Bintercept} (\code{A * B}) or \code{itemPars}, which hold intercepts
+in either mode.
 }
 \examples{
-sim <- simIRT(Nsubs = 100, Nitems = 40, Nscales = 1, ASD = .2, BSD = .8)
+sim <- simIRT(Nsubs = 300, Nitems = 20, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
 head(sim$dat)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+m <- merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))
+cor(m$A.true, m$A.fit)
+cor(m$B.true, m$B.fit)
 }

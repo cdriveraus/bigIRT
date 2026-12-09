@@ -2,35 +2,32 @@
 % Please edit documentation in R/wleIRT.R
 \name{wleIRT}
 \alias{wleIRT}
-\title{Compute Weighted Likelihood Estimate (WLE) and Standard Error (SE)}
+\title{Weighted likelihood estimates of ability}
 \usage{
 wleIRT(fit)
 }
 \arguments{
-\item{fit}{A fitted object returned by \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 }
 \value{
-A list with:
-\describe{
-\item{wle}{Matrix of weighted likelihood estimates by subject and scale.}
-\item{wleSE}{Matrix of approximate standard errors for \code{wle}.}
-}
+A list with \code{wle}, a persons-by-scales matrix of estimates, and
+\code{wleSE}, their standard errors.
 }
 \description{
-Computes the WLE and SE for each subject and scale in a bigIRT model.
-}
-\details{
-The item parameters are the fit's own, in its parameterisation
-(\eqn{p = c + (d - c)\,\mathrm{logistic}(a\theta - b)}), per response, so
-item covariates are included. The estimate uses every response the person
-gave, held-out rows included, and neither the ability prior nor person
-covariates: it is a likelihood-based score, which is the point of a WLE.
-Each scale is estimated separately from the responses to its items; with
-cross-loadings only the loading on that scale is used, and a warning says so.
+Warm's (1989) weighted likelihood estimate of each person's ability on each
+scale, with its standard error, from the fit's item parameters (including
+the effects of item covariates). It uses every response the person gave,
+held-out rows included, and neither the ability prior nor person covariates.
+Each scale is estimated separately from its own items; with cross-loadings
+only the loading on that scale is used, and a warning says so.
 }
 \examples{
-sim <- simIRT(Nsubs = 60, Nitems = 20, Nscales = 1)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, dropPerfectScores = FALSE)
+sim <- simIRT(Nsubs = 100, Nitems = 20)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 wle <- wleIRT(fit)
-str(wle)
+head(wle$wle)
+}
+\references{
+Warm, T. A. (1989). Weighted likelihood estimation of ability in item
+response theory. \emph{Psychometrika}, 54(3), 427-450.
 }

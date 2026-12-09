@@ -300,195 +300,149 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
     p_bb = 1 - bigIRT_sup_bb_cdf(obs[["DM"]])^p)
 }
 
-#' Score-based tests of covariate relations after a fit
+#' Score tests of DIF and of ability covariates
 #'
 #' Tests whether item parameters depend on a covariate (differential item
-#' functioning, uniform or not), or whether ability does, using only the
-#' fitted model's score contributions ([scoreContributions()]). No model is
-#' refitted, so any number of covariates can be screened after one large fit.
+#' functioning, DIF) or whether ability does, from the score contributions of
+#' one fitted model ([scoreContributions()]). Nothing is refitted, so many
+#' covariates can be screened after one large fit.
 #'
-#' Two families of test are available.
+#' @details
+#' There are two kinds of test.
 #' \describe{
-#'   \item{Parametric (`form = "linear"`, `"spline"`, `"factor"`)}{The score
-#'     (Lagrange multiplier) test of adding the covariate, through the chosen
-#'     basis, to the tested parameters. Exact chi-square reference. Each test
-#'     also gives the one-step estimate of the coefficients it tests -- for
-#'     items, what [fitIRT()] with the covariate in `BitemPreds` (or
-#'     `AitemPreds`, ...) and `itemSpecificBetas = TRUE` would estimate, on the
-#'     same coordinates; for ability, what it would estimate with the
-#'     covariate in `personPreds` -- with a standard error.}
-#'   \item{Fluctuation (`form = "fluctuation"`)}{The nonparametric CUSUM tests
-#'     of Merkle and Zeileis (double maximum `DM`, Cramer-von Mises `CvM`,
-#'     `maxLM`), which order persons by the covariate and need no functional
-#'     form. The process's covariance is computed from the information
-#'     accrued between breakpoints and the p-values are simulated from it,
-#'     so they stay valid when information does not accrue uniformly along
-#'     the covariate (impact does that). `p_DM_bb` is the classical Brownian
-#'     bridge p-value, for comparison.}
+#'   \item{Parametric (`form` `"linear"`, `"spline"` or `"factor"`)}{The score
+#'     (Lagrange multiplier) test of adding the covariate to the tested
+#'     parameters, with a chi-square reference. Each test also gives a one-step
+#'     estimate of the coefficients, with a standard error: for items, roughly
+#'     what [fitIRT()] would estimate with the covariate in `BitemPreds` (or
+#'     `AitemPreds`, ...) and `itemSpecificBetas = TRUE`; for ability, with the
+#'     covariate in `personPreds`.}
+#'   \item{Fluctuation (`form = "fluctuation"`)}{The tests of Merkle and
+#'     Zeileis (2013): double maximum (`DM`), Cramer-von Mises (`CvM`) and
+#'     `maxLM`. They order persons by the covariate and assume no functional
+#'     form. The p-values are simulated from the covariance of the score
+#'     process, so they remain valid when information is spread unevenly along
+#'     the covariate, as it is when the covariate is related to ability.
+#'     `p_DM_bb` is the classical Brownian bridge p-value.}
 #' }
-#' In both, each item's own other parameters are projected out exactly
-#' (Neyman's C(alpha) construction), so testing one parameter while the others
-#' are estimated is accounted for, and the small pull of the item priors on the
-#' fit is too.
+#' Each test allows for the item's other parameters being estimated, and for
+#' the pull of the item priors.
 #'
-#' **Impact.** A covariate related to ability has to be in the ability model
-#' for its DIF tests to be valid; otherwise every item inherits the
-#' unmodelled ability difference. When `fit` is a fit and the covariate is not
-#' among its `personPreds`, `adjust = "auto"` (the default) puts it there
-#' after the fact: a natural spline of it (`adjustDf` degrees of freedom), or
-#' indicators for a factor, centred, enters the ability regression, its
-#' coefficients are estimated with the item parameters held, and the
-#' contributions are recomputed under that model before testing. A
-#' response-level covariate enters per response, so ability may also change
-#' with it within person (age at the response, say). The item parameters stay
-#' as the fit estimated them, without the covariate; each item's test projects
-#' out the resulting discrepancy in its own parameters. `adjust = "none"`
-#' tests against the fit as it is, and then warns when a person-level
-#' covariate is related to ability but absent from the model.
-#' The same is true of the uniform part of DIF that every item shares: it is
-#' indistinguishable from an ability difference, and DIF is measured relative
-#' to it.
+#' **Impact.** A covariate related to ability must be in the ability model, or
+#' every item inherits the group difference and appears to show DIF. With
+#' `adjust = "auto"`, a covariate missing from the fit's `personPreds` is first
+#' added to the ability model (a natural spline with `adjustDf` degrees of
+#' freedom, or indicators for a factor), its coefficients estimated with the
+#' item parameters held. DIF shared by every item cannot be told apart from a
+#' difference in ability, so DIF is measured relative to it.
 #'
-#' **Purification.** When several items have DIF in the same direction, their
-#' DIF pulls every person's ability posterior (and the ability model's
-#' coefficient on the covariate) towards explaining it, and the clean items
-#' then show DIF the other way. `purify = TRUE` screens, flags the items whose
-#' Benjamini-Hochberg adjusted p is below `purifyAlpha`, recomputes the score
-#' contributions with the flagged items' responses left out of every person's
-#' posterior and the ability coefficients re-estimated on the rest
-#' (`exclude` in [scoreContributions()]), and retests the rest against that
-#' anchor; flagged items are retested against the same anchor, each response
-#' scored against the anchor posterior with its own likelihood added, in the
-#' same pass. It repeats until the flagged set stops changing. Only the person side is
-#' recomputed, so this needs the fit, not its score contributions, but no
-#' refit.
+#' **Purification.** When several items have DIF in the same direction they
+#' pull the ability estimates, and the clean items then show DIF the other way.
+#' `purify = TRUE` flags the items whose Benjamini-Hochberg adjusted p is below
+#' `purifyAlpha`, recomputes each person's posterior from the other items (the
+#' anchors), tests every item again against them, and repeats until the flagged
+#' set stops changing. This needs the fit rather than its score contributions,
+#' but no refit.
 #'
 #' **Ability.** `parameters = "Ability"` tests the covariate as a predictor of
-#' ability (on every dimension, or those in `dims`), with the ability mean
-#' and the fit's existing person predictors projected out.
+#' ability beyond the person covariates already in the fit.
 #'
 #' @param fit A fit from [fitIRT()], or its [scoreContributions()].
-#' @param covariates The covariates to test. Person-level: a data frame with
-#'   the fit's id column (or `id`) and one column per covariate. Row-level: a
-#'   vector or data frame with one row per row of the data passed to
-#'   [fitIRT()] (a covariate can then vary within person, e.g. age at the
-#'   time of the response).
-#' @param parameters Which parameters to test: any of `"B"` (uniform DIF),
-#'   `"A"` (every loading of the item), `"C"`, `"D"`, tested jointly; or
-#'   `"Ability"`.
-#' @param form `"linear"`, `"spline"` (natural cubic spline with `df` degrees
-#'   of freedom), `"factor"`, or `"fluctuation"`. Default: `"factor"` for a
-#'   factor, character or logical covariate or a numeric one with at most
-#'   four distinct values, as model building treats them; `"linear"`
-#'   otherwise.
-#' @param by `"item"` for one test per item, `"all"` for one coefficient
-#'   shared by every item, or a vector naming a group for each item (in the
-#'   order of `fit$itemPars`) for coefficients shared within groups.
-#' @param items Optional items to test, by label, as in the first column of
-#'   `fit$itemPars` (default all).
-#' @param df Degrees of freedom of the spline basis.
-#' @param dims For `"Ability"`, the dimensions tested, by position: 1 to K,
-#'   in the order of the columns of `fit$pars$Ability`, as the output names
-#'   them (`Ability1`, `Ability2`, ...). Default all.
-#' @param level `"auto"`, `"person"` or `"row"`; see `covariates`.
-#' @param ngrid,trim,nsim Fluctuation tests: maximum number of breakpoints
-#'   (blocks of persons in covariate order), the trimming fraction for
-#'   `maxLM`, and the number of simulated null paths (increased tenfold
-#'   automatically when a p-value lies near the first batch's resolution).
-#' @param seed Optional seed for the simulated p-values.
-#' @param minN Minimum number of responses for an item to be tested.
-#' @param purify,purifyAlpha,purifyMaxIter Iterative purification against
-#'   DIF contamination (see above), the adjusted-p threshold for flagging,
-#'   and the maximum number of anchoring rounds. Item tests by item only.
-#' @param purifyMinAnchor The fewest items purification may leave as anchors:
-#'   a share of the tested items when below 1 (default .1), a count
-#'   otherwise. When the flagged set would leave fewer, the items with the
-#'   least evidence of DIF (largest p) are kept as anchors instead -- a
-#'   rank-based constant anchor (Woods, 2009; Kopf, Zeileis & Strobl, 2015)
-#'   -- and a warning of class `bigIRT_anchor_floor` says so. Purification
-#'   that flags nearly every item would otherwise have nothing left to anchor
-#'   on. It usually means the covariate's effect is not uniform
-#'   over the items for a reason the model lacks, such as a dimension on
-#'   which the groups differ more: in one dimension, a group difference
-#'   specific to a subdomain makes that subdomain's items look easier and the
-#'   rest harder.
-#' @param information Which information the item tests use.
-#'   `"expected"` (default): each response's score is exactly the score of
-#'   the Bernoulli for that response given the person's other responses (with
-#'   probability `ppred`), and this is that Bernoulli's Fisher information --
-#'   the score's variance given the other responses, never negative. On a
-#'   simulated thin item bank with no DIF (50 to 200 responses an item) it
-#'   held the nominal rate for intercepts and discriminations alike.
-#'   `"observed"`: each response's Louis information. A single response's can
-#'   be negative, and on thin items the observed efficient information of a
-#'   comparison the item cannot support (a discrimination split by a factor
-#'   with few responses at one level) can collapse while the scores still
-#'   vary; such a test is withheld (`p = NA`) when that information is below a
-#'   fifth of the outer-product one (`info_ratio`). `"opg"`: the outer
-#'   product of the scores, the classical choice for fluctuation tests, but
-#'   liberal on thin items (7 to 12 per cent at a nominal 5 in the same
-#'   simulation). The ability tests always use the observed information of
-#'   the ability mean, which is not subject to these problems.
-#' @param adjust,adjustDf `"auto"` (default) adds a covariate missing from
-#'   the fit's ability model to it before testing, as a natural spline with
-#'   `adjustDf` degrees of freedom (indicators for a factor or a covariate
-#'   with few values), items held; `"none"` does not. Needs `fit` to be a
-#'   fit; the result records it in `ability_adjusted`.
-#' @param adjustMethod How the added covariate's coefficients and the
-#'   residual ability SD are estimated. `"fast"` (default) holds the fit's own
-#'   coefficients and takes Newton steps for the added ones -- a regression of
-#'   the posterior means on the basis, corrected for their shrinkage -- with
-#'   the residual SD by variance decomposition; a few quadrature passes. It
-#'   needs a covariate constant within person and a one-dimensional model, and
-#'   otherwise falls back to `"full"`: every coefficient and the SD
-#'   re-estimated jointly to convergence, which can take dozens of passes
-#'   over the data.
-#' @param effects Report DIF effect sizes (parametric forms). Each response's
-#'   score is the score of a Bernoulli given the person's other responses, so
-#'   the derivative of its predicted probability in the item's parameters is
-#'   exact; applied to the one-step DIF estimate it gives the response's
-#'   first-order change in the probability of a correct answer at the
-#'   person's own ability. These are averaged per item (`effects`) and, with
-#'   `purify` and a person-level covariate, summed per person over the
-#'   flagged items they answered (`dtf`).
-#' @param nodes,cores Passed to [scoreContributions()] when `fit` is a fit.
-#' @param contributions Optional: `scoreContributions(fit)` already computed,
-#'   with the default `nodes` and no `exclude`, to use instead of computing
-#'   them again when `fit` is passed for `purify` or `adjust`. On large data
-#'   that pass is the cost of a test. Contributions from another fit are
-#'   refused.
+#'   Purification and `adjust` need the fit.
+#' @param covariates The covariates to test: a data frame with the fit's id
+#'   column and one column per covariate (one value per person), or a vector or
+#'   data frame with one row per row of the data given to [fitIRT()] (one value
+#'   per response, so it may change within a person).
+#' @param parameters The item parameters to test, jointly: any of `"B"`
+#'   (intercept, uniform DIF), `"A"` (all of the item's loadings), `"C"` and
+#'   `"D"`. Or `"Ability"`.
+#' @param form `"linear"`, `"spline"` (a natural cubic spline with `df` degrees
+#'   of freedom), `"factor"` or `"fluctuation"`. By default `"factor"` for a
+#'   factor, character or logical covariate or one with at most four distinct
+#'   values, and `"linear"` otherwise.
+#' @param by `"item"` for one test per item, `"all"` for one coefficient shared
+#'   by all items, or a vector giving each item's group, in the order of
+#'   `fit$itemPars`, for one coefficient per group.
+#' @param items Items to test, by label as in the first column of
+#'   `fit$itemPars`. Default all.
+#' @param df Degrees of freedom of the spline.
+#' @param dims For `"Ability"`, the dimensions to test, by position (1 to K,
+#'   named `Ability1`, `Ability2`, ... in the output). Default all.
+#' @param level Whether `covariates` are per person (`"person"`) or per
+#'   response (`"row"`); `"auto"` decides from their shape.
+#' @param ngrid,trim,nsim Fluctuation tests: the maximum number of breakpoints,
+#'   the trimming fraction for `maxLM`, and the number of simulated null paths
+#'   (raised tenfold when a p-value is near the resolution of the first batch).
+#' @param seed Seed for the simulated p-values.
+#' @param minN Fewest responses for an item to be tested.
+#' @param purify,purifyAlpha,purifyMaxIter Purification (see Details): whether
+#'   to purify, the adjusted p below which an item is flagged, and the maximum
+#'   number of rounds. For tests by item only.
+#' @param purifyMinAnchor The fewest anchors purification may leave: a share of
+#'   the tested items if below 1, otherwise a count. If more items would be
+#'   flagged, the items with the largest p are kept as anchors (Woods, 2009;
+#'   Kopf, Zeileis and Strobl, 2015) and a warning of class
+#'   `bigIRT_anchor_floor` is given. Flagging nearly every item usually means
+#'   the model lacks something, such as a dimension on which the groups differ.
+#' @param information The information the item tests use. `"expected"`: the
+#'   Fisher information of each response given the person's other responses,
+#'   which keeps the nominal size even for items with few responses.
+#'   `"observed"`: each response's observed information; a test whose
+#'   information collapses is withheld (`p = NA`). `"opg"`: the outer product of
+#'   the scores, the classical choice for fluctuation tests, but too liberal for
+#'   items with few responses.
+#' @param adjust,adjustDf `"auto"` adds a covariate missing from the fit's
+#'   ability model before testing (see Details), as a natural spline with
+#'   `adjustDf` degrees of freedom; `"none"` tests the fit as it is. The result
+#'   records what was done in `ability_adjusted`.
+#' @param adjustMethod How the coefficients of an added covariate and the
+#'   residual ability SD are estimated. `"fast"` keeps the fit's own coefficients
+#'   and takes a few Newton steps for the new ones. It needs a covariate that is
+#'   constant within person and a one-dimensional model, and otherwise falls
+#'   back to `"full"`, which estimates all coefficients and the SD together.
+#' @param effects Report DIF effect sizes for the parametric forms (see Value).
+#' @param nodes,cores Passed to [scoreContributions()].
+#' @param contributions `scoreContributions(fit)`, if already computed with the
+#'   default `nodes` and no `exclude`, to avoid computing it again when `fit` is
+#'   given for `purify` or `adjust`.
 #'
-#' @return An object of class `bigIRT_scoretest`: a list with `tests`, a
-#'   data.table with one row per covariate and item (or group): the number of
-#'   responses `n`, the statistic(s), degrees of freedom and p-values (with
-#'   `purify`, also whether the item ended as an `anchor` and the `stage` its
-#'   test comes from), with
-#'   Benjamini-Hochberg (`p_fdr`) and Holm (`p_holm`) adjustments within each
-#'   covariate; and, for the parametric forms, `coefficients`, a data.table of
-#'   one-step estimates (`estimate`), standard errors and z values per tested
-#'   parameter and basis column; and, when a covariate was added to the
-#'   ability model (`adjust`), `adjustment`: its basis terms' estimated
-#'   coefficients, the re-estimated ability SD against the fit's, and the
-#'   iterations taken and whether they converged (a warning is given if not).
-#'   With `effects`: `effects`, per item and contrast (a factor level against
-#'   the reference level; a continuous covariate's 90th against its 10th
-#'   percentile over responses), the mean change in the probability of a
-#'   correct answer over the item's responses at equal ability, signed (`dP`)
-#'   and unsigned (`dP_abs`), first-order in the DIF estimate. They are
-#'   relative to the scale the other items set: with `purify`, the anchors;
-#'   without, all items, which absorb any net DIF into the estimated impact.
-#'   With `purify` and a person-level covariate (one-dimensional models), also
-#'   `dtf`, the test-level effect of the flagged items per level or covariate
-#'   quintile, relative to the reference group (the reference level, or the
-#'   middle quintile): the mean change in a person's expected number correct
-#'   over the items they answered (`dT_flagged`), and the ability shift that
-#'   would change their expected score as much (`dtheta_flagged`) -- the bias
-#'   DIF puts into a person's ability estimate when scored with these item
-#'   parameters, to first order. Without anchors there is no test-level
-#'   effect to report: with the covariate's ability effect estimated freely,
-#'   the DIF effects of all items sum to about zero for each group.
+#' @return An object of class `bigIRT_scoretest`, a list with:
+#' \describe{
+#'   \item{`tests`}{A data.table with one row per covariate and item (or
+#'     group): the number of responses `n`, the statistics, degrees of freedom
+#'     and p-values, with Benjamini-Hochberg (`p_fdr`) and Holm (`p_holm`)
+#'     adjustments within each covariate. With `purify`, also whether the item
+#'     ended as an `anchor` and the `stage` its test comes from.}
+#'   \item{`coefficients`}{For the parametric forms, the one-step estimates
+#'     with standard errors and z values, per tested parameter and basis
+#'     column.}
+#'   \item{`adjustment`}{When a covariate was added to the ability model, its
+#'     coefficients, the re-estimated ability SD and whether the estimation
+#'     converged.}
+#'   \item{`effects`}{With `effects`, per item and contrast (a factor level
+#'     against the reference level; a continuous covariate's 90th against its
+#'     10th percentile), the mean change in the probability of a correct answer
+#'     at equal ability, signed (`dP`) and unsigned (`dP_abs`). They are
+#'     relative to the other items, or with `purify` to the anchors.}
+#'   \item{`dtf`}{With `effects`, `purify` and a person-level covariate in one
+#'     dimension, the combined effect of the flagged items per level (or
+#'     quintile) of the covariate, against the reference group: the mean change
+#'     in expected number correct (`dT_flagged`) and the ability shift with the
+#'     same effect (`dtheta_flagged`).}
+#' }
+#' @references
+#' Kopf, J., Zeileis, A., & Strobl, C. (2015). Anchor selection strategies for
+#' DIF analysis: Review, assessment, and new approaches. *Educational and
+#' Psychological Measurement*, 75(1), 22-56.
 #'
-#' @seealso [scoreContributions()]
+#' Merkle, E. C., & Zeileis, A. (2013). Tests of measurement invariance without
+#' subgroups: A generalization of classical methods. *Psychometrika*, 78(1),
+#' 59-82.
+#'
+#' Woods, C. M. (2009). Empirical selection of anchors for tests of
+#' differential item functioning. *Applied Psychological Measurement*, 33(1),
+#' 42-57.
+#' @seealso [scoreContributions()], [modificationTests()]
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
@@ -497,8 +451,8 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #' d$group <- d$id %% 2
 #' ## Item 3 is one logit harder for group 1.
 #' hard <- d$Item == 3 & d$group == 1
-#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
-#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1)
 #' ## One test per item of whether its intercept differs by group.
 #' scoreTest(fit, covariates = unique(d[c("id", "group")]), parameters = "B")
 #' @export

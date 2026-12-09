@@ -2,7 +2,7 @@
 % Please edit documentation in R/control.R
 \name{irtPriors}
 \alias{irtPriors}
-\title{Prior distributions for fitIRT}
+\title{Prior distributions for a fit}
 \usage{
 irtPriors(
   Amean = 0.542,
@@ -24,37 +24,37 @@ irtPriors(
 )
 }
 \arguments{
-\item{Amean, Asd, AmeanSD}{Loadings, on the raw scale the loading is the
-softplus of (\code{log(1 + exp(raw))}). Defaults .542 (a loading of 1), 1, 1.}
+\item{Amean, Asd, AmeanSD}{Loadings, estimated as \code{raw} with loading
+\code{log(1 + exp(raw))}. Defaults 0.542 (a loading of 1), 1 and 1.}
 
 \item{Bmean, Bsd, BmeanSD}{Intercepts. Defaults 0, 2.5 and \code{Bsd}.}
 
-\item{Cmean, Csd, CmeanSD}{Lower asymptotes, on the logit of \verb{2 c} (so the
-lower asymptote is at most .5). Defaults 0, 1 and \code{Csd}.}
+\item{Cmean, Csd, CmeanSD}{Lower asymptotes, estimated on the logit of \verb{2c},
+so a lower asymptote is at most 0.5. Defaults 0, 1 and \code{Csd}.}
 
-\item{Dmean, Dsd, DmeanSD}{Upper asymptotes, on the logit of \verb{2 d - 1} (so
-the upper asymptote is at least .5). Defaults 0, 1 and \code{Dsd}.}
+\item{Dmean, Dsd, DmeanSD}{Upper asymptotes, estimated on the logit of
+\verb{2d - 1}, so an upper asymptote is at least 0.5. Defaults 0, 1 and \code{Dsd}.}
 
-\item{abilityMean, abilitySD, abilityMeanSD}{The ability prior, per
-dimension (recycled to the number of dimensions): mean, SD, and the
-hyperprior SD of the mean when it is estimated. Defaults 0, 1, 1.}
+\item{abilityMean, abilitySD, abilityMeanSD}{The ability prior's mean and SD,
+and the SD of the mean's prior when it is estimated; one value, or one per
+dimension. Defaults 0, 1 and 1.}
 
-\item{betaSD}{Prior SD of covariate coefficients (person and item).
-Default 10.}
+\item{betaSD}{Prior SD of every covariate coefficient, for persons and
+items. Default 10.}
 }
 \value{
 A list of class \code{bigIRT_priors} holding the values given.
 }
 \description{
-Pass the result as \code{fitIRT(priors = )}; \code{priors = FALSE} fits without
-priors, \code{priors = TRUE} (the default) uses the defaults shown. Only the
-values given are recorded.
+Pass the result as \code{fitIRT(priors = irtPriors(...))}. Values not given keep
+their defaults; \code{fitIRT(priors = FALSE)} fits without priors.
 }
 \details{
-Each item parameter has a normal prior on its unconstrained scale, whose
-mean is itself estimated (see \code{fitIRT(estMeans = )}) with a normal
-hyperprior: \verb{*mean} is the hyperprior's centre and the prior's starting
-mean, \verb{*sd} the prior SD, \verb{*meanSD} the hyperprior's SD.
+Each item parameter has a normal prior on the scale it is estimated on. The
+prior's mean is estimated (see \code{estMeans} in \code{\link[=fitIRT]{fitIRT()}}) and has a normal
+prior of its own. For each parameter, \verb{*mean} is that mean's prior centre and
+starting value, \verb{*sd} the SD of the item parameters around it, and \verb{*meanSD}
+the SD of the mean's prior.
 }
 \examples{
 irtPriors(Bsd = 1.5, abilitySD = c(1, 1.2))

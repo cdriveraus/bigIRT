@@ -2,26 +2,26 @@
 % Please edit documentation in R/measurement.R
 \name{reliability}
 \alias{reliability}
-\title{Reliability of the fitted abilities}
+\title{Reliability of the ability estimates}
 \usage{
 reliability(fit)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 }
 \value{
-A data frame with one row per latent dimension.
+A data frame with one row per dimension.
 }
 \description{
-Empirical reliability compares the spread of the estimates against that
-spread plus the average error variance; marginal reliability compares the
-average error variance against the prior variance. They disagree when the
-estimates are shrunk, so both are reported.
+Empirical reliability compares the variance of the ability estimates with
+that variance plus the average error variance. Marginal reliability compares
+the average error variance with the prior variance. The two differ when the
+estimates are shrunk toward the prior, so both are reported.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 reliability(fit)
 }

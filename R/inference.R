@@ -288,64 +288,55 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
 ## the frozen-mode curvature instead, which is a different and larger quantity.
 ## That is what `person_tol` is for, and its default here is far tighter than
 ## the one used during fitting.
-#' Item information, standard errors and effective parameters
+#' Item information and standard errors
 #'
-#' Observed information for each item's free parameters, with the standard
-#' errors and effective parameter count that follow from it. With
-#' `priors = TRUE` the fit is penalised, so these describe posterior curvature
-#' rather than repeated sampling.
+#' The information about each item's free parameters, with the standard errors
+#' and the effective number of parameters that follow from it. With priors (the
+#' default) the fit is penalised, so these describe the curvature of the
+#' posterior.
 #'
-#' @param fit A fitted object from [fitIRT()], fitted with `keepInternals = TRUE`
-#'   (not needed for `"exact"` when the certificate kept the covariance).
-#' @param cores Integer. Cores for the objective evaluations.
-#' @param method Character. `"exact"` takes each item's block of the full
-#'   inverse of the exact Hessian of the fitted objective -- the refined
-#'   marginal when `refine` in [irtControl()] ran -- so every standard error
-#'   allows for the other items and the shared parameters being estimated too;
-#'   it is read from the fit's convergence certificate when that kept it (see
-#'   `certify` in [irtControl()]), which costs nothing and needs no
-#'   internals, and computed otherwise. `"auto"` takes `"exact"` when the
-#'   certificate kept it, and otherwise times one evaluation and takes
-#'   `"hessian"` when it fits `time_budget`. `"hessian"` differences the
-#'   analytic gradient per item block and inverts each block alone, which
-#'   holds everything else at its estimate. `"profile"` uses a closed-form
-#'   weight and costs nothing, but its standard errors run about six per cent
-#'   small.
-#' @param person_tol Numeric. Person-mode tolerance for the differenced method.
-#'   Must be far tighter than the fitting default, or the difference quotient
-#'   measures frozen-mode curvature instead.
-#' @param eps Numeric. Step size for the difference quotients.
-#' @param max_blocks Integer. Refuse `"hessian"` above this many items.
-#' @param time_budget Numeric. Seconds `"auto"` may spend before falling back.
-#'
-#' @return An object of class `bigIRT_iteminfo`. P counts the parameter
-#'   types free on at least one item; a parameter an item has fixed (an
-#'   anchor through `itemDat`) is `NA` in every per-item entry below, and the
-#'   item's block covers only the parameters it has free.
+#' @param fit A fit from [fitIRT()]. Unless the fit's convergence certificate
+#'   stored the covariance (the default), it needs `keepInternals = TRUE`.
+#' @param cores Number of threads.
+#' @param method `"auto"` uses `"exact"` when the convergence certificate
+#'   stored it, otherwise `"hessian"` if that fits in `time_budget`, otherwise
+#'   `"profile"`.
+#'   `"exact"`: each item's block of the inverse of the full Hessian of the
+#'   fitted objective, so each standard error allows for every other parameter
+#'   being estimated too.
+#'   `"hessian"`: differences the gradient for each item and inverts that
+#'   item's block alone, holding everything else at its estimate.
+#'   `"profile"`: a closed-form approximation that costs almost nothing, but
+#'   its standard errors are about 6 per cent too small.
+#' @param person_tol Tolerance for the person modes under `"hessian"`. It must
+#'   be much tighter than in fitting, or the differences measure the wrong
+#'   curvature.
+#' @param eps Step size of the differences.
+#' @param max_blocks `"hessian"` refuses fits with more items than this.
+#' @param time_budget Seconds `"auto"` may spend on `"hessian"`.
+#' @return An object of class `bigIRT_iteminfo`, a list. P is the number of
+#'   parameter types free on at least one item; for an item with a parameter
+#'   fixed (through `itemDat`), that parameter is `NA`.
 #' \describe{
-#'   \item{information}{P x P x Nitems array of likelihood information; for
-#'     `"exact"`, the inverse of each item's covariance block, prior included.}
-#'   \item{prior_precision}{Matching prior precision, zero without priors or
-#'     where `information` already carries it.}
-#'   \item{covariance}{Inverse of each block; for `"exact"`, each item's block
-#'     of the full inverse.}
-#'   \item{se}{Nitems x P matrix of standard errors.}
-#'   \item{edf}{Effective parameters per item and block.}
-#'   \item{free}{Nitems x P logical matrix, `TRUE` where the item has that
+#'   \item{`information`}{P x P x items array of likelihood information (for
+#'     `"exact"`, the inverse of each item's covariance block, prior included).}
+#'   \item{`prior_precision`}{The matching prior precision.}
+#'   \item{`covariance`}{The inverse of each block.}
+#'   \item{`se`}{Items x P matrix of standard errors.}
+#'   \item{`edf`}{Effective number of parameters, per item and in total.}
+#'   \item{`free`}{Items x P logical matrix, `TRUE` where the item has that
 #'     parameter free.}
-#'   \item{se_loadings}{For `"exact"` on a fit with signed loadings
-#'     (`signedLoadings` in [fitIRT()]) only: the standard error of every free
-#'     loading's parameter, Nitems x Nscales, `NA` where the loading is fixed.
-#'     With cross-loadings free there is more than one loading per item, which
-#'     the per-item blocks do not describe.}
+#'   \item{`se_loadings`}{For `"exact"` with signed loadings (`signedLoadings`
+#'     in [fitIRT()]): items x dimensions standard errors of every free
+#'     loading.}
 #' }
-#'
-#' @seealso [checkConvergence()]
+#' @seealso [tidyIRT()] for standard errors on the reported scale,
+#'   [vcov.bigIRT_fit()].
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' info <- itemInformation(fit)
 #' info
 #' head(info$se)
@@ -593,6 +584,29 @@ bigIRT_item_vcov <- function(fit, ii){
   M
 }
 
+#' Covariance matrices of a fit
+#'
+#' @param object A fit from [fitIRT()].
+#' @param what `"item"`: the covariance of the item parameters, from
+#'   [itemInformation()], block diagonal by item and on the scale the
+#'   parameters are estimated on ([tidyIRT()] gives standard errors on the
+#'   reported scale). `"covariate"`: the covariance of the covariate effects on
+#'   ability, allowing for the item parameters being estimated; it needs
+#'   `keepInternals = TRUE`. `"person"`: each person's posterior covariance of
+#'   ability, given the item parameters.
+#' @param cores Number of threads.
+#' @param ... Not used.
+#' @return For `"item"`, a sparse matrix with rows and columns named
+#'   `B[item]`, `A[item]`, ...; for `"covariate"`, a matrix; for `"person"`, a
+#'   K x K x persons array.
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+#' V <- vcov(fit)
+#' sqrt(Matrix::diag(V))[1:6]
+#' dim(vcov(fit, "person"))
 #' @export
 vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cores = 1L, ...){
   bigIRT_local_threads(cores)
@@ -631,38 +645,34 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
 ## decrement of 8e-08 against 5e-06 for L-BFGS with a polish, while reaching a
 ## log-likelihood 0.06 lower. Compare decrements within one algorithm, and
 ## compare algorithms by the objective.
-#' Convergence, resolved by parameter block
+#' Convergence by parameter block
 #'
-#' A single scaled gradient norm cannot say which block failed to settle, it
-#' hides one stuck parameter among thousands, and a small block whose gradient
-#' aggregates over many units can dominate it. This reports per-block norms and
-#' shares, the worst parameter measured in its own standard errors, and the
-#' Newton decrement, which estimates how much objective is still available.
+#' Splits the final gradient by parameter block (item parameters, covariate
+#' effects, prior means, correlations), so that a fit stuck in one small block
+#' can be found even when the overall gradient looks small. Also reports the
+#' largest gradient in units of that parameter's standard error, and the Newton
+#' decrement, an estimate of how much the objective could still improve.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param cores Integer. Cores for the information calculation.
-#' @param se Logical. Compute the item information needed for the Newton
-#'   decrement and the worst-parameter measure.
-#'
-#' @return An object of class `bigIRT_convergence`, carrying `blocks`,
+#' @param fit A fit from [fitIRT()].
+#' @param cores Number of threads.
+#' @param se Compute the item information needed for the Newton decrement and
+#'   the standard-error measure.
+#' @return An object of class `bigIRT_convergence`, with `blocks`,
 #'   `newton_decrement`, `objective_remaining`, `worst_parameter_se_units` and
 #'   the fit's `certificate`.
-#'
 #' @section Note:
-#' The decrement uses the block-diagonal item curvature, the same model the
-#' Newton polish steps in, so it is self-certifying. Compare decrements within
-#' one algorithm, and compare algorithms by the objective. The certificate a
-#' Laplace fit carries (`fitIRT(control = irtControl(certify = ))`) is computed on the exact
-#' Hessian of the fitted objective instead; it is returned as `certificate`,
-#' and it is the verdict `converged` follows.
-#'
+#' The Newton decrement uses the block-diagonal item curvature, so compare it
+#' between fits made by the same optimiser, and compare optimisers by their
+#' objective. The verdict in `fit$laplaceStatus$converged` comes from the
+#' fit's convergence certificate (`certify` in [irtControl()]), which is
+#' returned here as `certificate`.
 #' @seealso `plot(fit, "convergence")` ([plot.bigIRT_fit()]) for the
-#'   optimiser's trace, iteration by iteration.
+#'   optimiser's progress, iteration by iteration.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' checkConvergence(fit)
 #' @export
 checkConvergence <- function(fit, cores = 1L, se = TRUE){
@@ -775,30 +785,32 @@ print.bigIRT_convergence <- function(x, ...){
 ## scale. The joint mode is not the marginal's optimum, so as an objective
 ## (with the item prior) it cannot exceed a Laplace fit's; logLik() removes the
 ## prior, after which either can be the higher.
-#' Marginal log-likelihood of a fit
+#' Log-likelihood and sample size of a fit
 #'
-#' The log-likelihood with the abilities integrated out, at the fitted item
-#' parameters, with the item prior density removed and the ability prior's
-#' normalising constants restored. For a joint-MAP fit (`marginalApprox =
-#' "map"`), the marginal likelihood of the same model evaluated at the MAP
-#' estimates, by the approximation `refine` in [irtControl()] selects, so that
-#' fits by either estimator are compared on one scale.
+#' `logLik()` gives the marginal log-likelihood, with the abilities integrated
+#' out, at the fitted item parameters and without the item priors. For a joint
+#' MAP fit (`marginalApprox = "map"`) it is the marginal likelihood of the same
+#' model at the MAP estimates, so fits by either estimator can be compared.
+#' `nobs()` gives the number of persons or of responses.
 #'
-#' @param object A fitted object from [fitIRT()].
-#' @param effective Logical. Report effective rather than nominal degrees of
-#'   freedom when the fit is penalised.
-#' @param cores Integer. Cores for the effective-parameter calculation.
-#' @param ... Unused.
-#'
-#' @return An object of class `logLik`, with attributes `df`, `nominal_df`,
-#'   `nobs` (persons) and `penalised`.
+#' @param object A fit from [fitIRT()].
+#' @param effective Report the effective number of parameters as `df`. Priors
+#'   shrink the estimates, so this is smaller than the count of parameters,
+#'   which is kept as `nominal_df`.
+#' @param cores Number of threads.
+#' @param type `"persons"` or `"responses"`.
+#' @param ... Not used.
+#' @return `logLik()`: an object of class `logLik`, with attributes `df`,
+#'   `nominal_df`, `nobs` (persons) and `penalised`. `nobs()`: an integer.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' logLik(fit)
-#' logLik(fit, effective = FALSE)  # degrees of freedom as parameters counted
+#' logLik(fit, effective = FALSE)  # df counts the parameters
+#' AIC(fit)
+#' nobs(fit, "responses")
 #' @export
 logLik.bigIRT_fit <- function(object, effective = TRUE, cores = 1L, ...){
   bigIRT_local_threads(cores)
@@ -858,6 +870,7 @@ logLik.bigIRT_fit <- function(object, effective = TRUE, cores = 1L, ...){
     nominal_df = nominal, penalised = penalised, class = "logLik")
 }
 
+#' @rdname logLik.bigIRT_fit
 #' @export
 nobs.bigIRT_fit <- function(object, type = c("persons", "responses"), ...){
   type <- match.arg(type)
@@ -877,28 +890,22 @@ nobs.bigIRT_fit <- function(object, type = c("persons", "responses"), ...){
 ## Persons are the independent units of the marginal likelihood, which is the
 ## conventional choice. Responses are what the item parameters are actually
 ## estimated from. Both are reported rather than one being chosen silently.
-#' Information criteria for a marginal fit
+#' AIC and BIC for a marginal fit
 #'
-#' Person parameters are integrated out of the marginal likelihood, so they
-#' are not free parameters of it and are not counted; counting them would
-#' penalise a model for the size of its sample. For a joint-MAP fit the
-#' likelihood is that same marginal, evaluated at the MAP estimates (see
-#' [logLik.bigIRT_fit()]), so the criteria compare fits by either estimator on
-#' one scale. Effective and nominal degrees of freedom
-#' are both reported, as are BIC on persons and on responses, since the two
-#' answer different questions.
+#' Abilities are integrated out of the marginal likelihood, so they are not
+#' counted as parameters. Each criterion is given with the effective and the
+#' nominal number of parameters, and BIC with persons and with responses as the
+#' sample size.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param cores Integer. Cores for the effective-parameter calculation.
-#'
-#' @return A data frame of criterion, degrees-of-freedom type, sample-size
-#'   type, degrees of freedom and value.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param cores Number of threads.
+#' @return A data frame with the criterion, the kind of degrees of freedom and
+#'   of sample size, the degrees of freedom and the value.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' informationCriteria(fit)
 #' @export
 informationCriteria <- function(fit, cores = 1L){
@@ -932,26 +939,25 @@ informationCriteria <- function(fit, cores = 1L){
 ## success rate and ignores the person, so it is the fitted model with its
 ## discrimination set to zero and therefore sits inside the model's own
 ## parameter space.
-#' Predictive performance, per held-out response
+#' Prediction of held-out responses
 #'
-#' Scores the rows excluded by `trainingRows` against the item base rate, which
-#' predicts each item's training success rate and ignores the person. That is
-#' the fitted model with zero discrimination, so it lies inside the model's own
-#' parameter space and is a fair floor.
+#' Scores the responses left out of the fit by `trainingRows`: log loss, Brier
+#' score, AUC and accuracy. For comparison it also gives the Brier score of
+#' predicting each item's training success rate, which is the model with every
+#' loading at zero.
 #'
-#' @param fit A fitted object from [fitIRT()], fitted with `trainingRows`.
-#' @param eps Numeric. Probability clamp for the log loss.
-#'
-#' @return A list of held-out response count, log loss, Brier score, AUC,
-#'   accuracy and the item-base-rate Brier score, or `NULL` when nothing was
-#'   held out.
+#' @param fit A fit from [fitIRT()] made with `trainingRows`.
+#' @param eps Probabilities are kept within `eps` of 0 and 1 for the log loss.
+#' @return A list with the number of held-out responses, log loss, Brier
+#'   score, AUC, accuracy and the item success-rate Brier score; `NULL` when
+#'   nothing was held out.
 #' @family held-out evaluation
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
 #' train <- sample(nrow(sim$dat), 0.8 * nrow(sim$dat))
-#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 #' heldoutResponseMetrics(fit)
 #' @export
 heldoutResponseMetrics <- function(fit, eps = 1e-12){
@@ -1007,24 +1013,22 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 ## Gaussian posterior is a poor importance proposal and the estimate should not
 ## be trusted; held-out cross-validation does not have that failure mode and is
 ## the better tool when it happens.
-#' Approximate leave-one-out cross-validation, per person
+#' Approximate leave-one-out cross-validation by person
 #'
-#' The Laplace backend leaves a Gaussian posterior for each person, so draws
-#' from it can be importance-weighted and handed to `loo`. Item parameters stay
-#' at their mode, so the result is conditional on them; that is mild when
-#' persons greatly outnumber the responses per item. Pareto k is the check that
-#' matters, and held-out cross-validation is the better tool when it is large.
+#' Draws each person's ability from their approximate normal posterior,
+#' weights the draws by importance sampling and passes them to [loo::loo()].
+#' Item parameters are held at their estimates, so the result is conditional on
+#' them; this matters little when persons far outnumber the responses per item.
+#' Check the Pareto k values: where many are large, hold out persons instead
+#' ([heldoutPersonLogLik()]).
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param draws Integer. Posterior draws per person.
-#' @param persons Integer. Optional person subsample, for datasets too large to
-#'   hold a draws-by-responses matrix.
-#' @param seed Integer. Optional seed for the draws.
-#' @param cores Integer. Passed to `loo::loo()`.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param draws Draws per person.
+#' @param persons Optional subset of persons, for data too large to hold a
+#'   draws-by-responses matrix.
+#' @param seed Optional seed for the draws.
+#' @param cores Number of threads for the kernels and for [loo::loo()].
 #' @return An object of class `loo`.
-#'
-#' @seealso [heldoutResponseMetrics()]
 #' @family held-out evaluation
 #' @examples
 #' \donttest{
@@ -1032,7 +1036,7 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' looIRT(fit, draws = 200, seed = 1)
 #' }
 #' }

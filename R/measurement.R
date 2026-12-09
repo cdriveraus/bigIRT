@@ -55,30 +55,28 @@ bigIRT_scale_index <- function(fit, scale){
 ## The conditional standard error of measurement is 1/sqrt(test information),
 ## which is what a reader wants when asking where on the scale a test actually
 ## measures anything.
-#' Item and test information across the ability range
+#' Test information across the ability range
 #'
-#' Fisher information in each response, summed over items, with the conditional
-#' standard error of measurement that follows from it.
+#' The Fisher information of each item over a grid of abilities, summed into
+#' the test information, and the conditional standard error of measurement
+#' that follows from it.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param theta Numeric vector of ability points.
-#' @param scale The dimension the information is about, by its label in the
-#'   data (a column name of `fit$pars$Ability`). Required when the fit has
-#'   more than one: the curve is then along that dimension with the others at
-#'   zero, over the items that load on it, each through its loading on that
-#'   dimension.
-#' @param items Optional items to restrict to, by label, as in the first
-#'   column of `fit$itemPars`.
-#'
-#' @return An object of class `bigIRT_information`, carrying `theta`,
-#'   `item_information` (a column per item), `test_information`, `sem` and
-#'   `item_ids`, the items' labels.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param theta Abilities at which to evaluate the information.
+#' @param scale The dimension, by its label in the data (a column name of
+#'   `fit$pars$Ability`). Required when the fit has more than one.
+#'   With several dimensions the information is along the one chosen, with the
+#'   others at zero, from each item's loading on it.
+#' @param items Items to include, by label as in the first column of
+#'   `fit$itemPars`. Default all.
+#' @return An object of class `bigIRT_information`, a list with `theta`,
+#'   `item_information` (one column per item), `test_information`, `sem` and
+#'   `item_ids` (the items' labels).
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' ti <- testInformation(fit)
 #' ti
 #' plot(ti$theta, ti$sem, type = "l", xlab = "ability", ylab = "standard error")
@@ -145,22 +143,20 @@ print.bigIRT_information <- function(x, ...){
 ## average error variance against the prior variance instead. They answer
 ## slightly different questions and disagree when the estimates are shrunk, so
 ## both are reported.
-#' Reliability of the fitted abilities
+#' Reliability of the ability estimates
 #'
-#' Empirical reliability compares the spread of the estimates against that
-#' spread plus the average error variance; marginal reliability compares the
-#' average error variance against the prior variance. They disagree when the
-#' estimates are shrunk, so both are reported.
+#' Empirical reliability compares the variance of the ability estimates with
+#' that variance plus the average error variance. Marginal reliability compares
+#' the average error variance with the prior variance. The two differ when the
+#' estimates are shrunk toward the prior, so both are reported.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#'
-#' @return A data frame with one row per latent dimension.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @return A data frame with one row per dimension.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' reliability(fit)
 #' @export
 reliability <- function(fit){
@@ -202,30 +198,26 @@ reliability <- function(fit){
 ## These are Rasch-family statistics: their reference distribution is only
 ## well behaved for one- and two-parameter models, and they should not be read
 ## as calibrated tests under a three- or four-parameter fit.
-#' Item fit by standardised residuals
+#' Infit and outfit
 #'
-#' Outfit is the mean squared standardised residual, and so is pulled about by
-#' unexpected responses far from an item's difficulty; infit weights by
-#' information and is the more stable of the two. Both are one pass over the
-#' responses.
+#' Mean squared standardised residuals for each item, in one pass over the
+#' responses. Outfit is the plain mean, and is sensitive to unexpected
+#' responses far from the item's difficulty; infit weights the residuals by
+#' information and is more stable.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param training_only Logical. Score training rows only.
-#'
-#' @return A data frame of item (its label), response count, infit, outfit
-#'   and a standardised outfit.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param training_only Use the training rows only.
+#' @return A data frame with the item label, the number of responses, infit,
+#'   outfit and standardised outfit.
 #' @section Note:
-#' These are Rasch-family statistics. Their reference distributions are only
-#' well behaved for one- and two-parameter models, and should not be read as
-#' calibrated tests under a three- or four-parameter fit.
-#'
+#' These are Rasch-family statistics. Their usual reference values hold for
+#' one- and two-parameter models, not for 3PL or 4PL fits.
 #' @seealso [empiricalICC()]
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' head(itemFit(fit))
 #' @export
 itemFit <- function(fit, training_only = TRUE){
@@ -277,37 +269,33 @@ itemFit <- function(fit, training_only = TRUE){
 ## nominal 95 per cent interval for about 80 per cent of bins rather than 95.
 ## Read a mild, symmetric shortfall as this artefact; read a one-sided or
 ## sharply localised departure as real misfit.
-#' Observed against model-implied response curves
+#' Observed and model-implied response curves
 #'
-#' People are binned by fitted ability and the observed proportion correct in
-#' each bin is compared with the model's prediction, which says how an item
-#' misfits rather than only that it does.
+#' Persons are grouped by estimated ability, and in each group the observed
+#' proportion correct on each item is compared with the model's prediction.
+#' This shows how an item misfits, not only whether it does.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param items Optional items to restrict to, by label, as in the first
-#'   column of `fit$itemPars`.
-#' @param bins Integer. Number of ability bins.
-#' @param scale The dimension to bin on, by its label in the data (a column
-#'   name of `fit$pars$Ability`). Required when the fit has more than one.
-#' @param training_only Logical. Use training rows only.
-#'
-#' @return A data frame of item (its label), bin, count, mean ability,
-#'   observed and expected proportion, and a Wilson interval.
-#'
+#' @param fit A fit from [fitIRT()].
+#' @param items Items to include, by label as in the first column of
+#'   `fit$itemPars`. Default all.
+#' @param bins Number of ability groups.
+#' @param scale The dimension, by its label in the data (a column name of
+#'   `fit$pars$Ability`). Required when the fit has more than one.
+#' @param training_only Use the training rows only.
+#' @return A data frame with the item label, the group, its size and mean
+#'   ability, the observed and expected proportions correct, and a 95 per cent
+#'   Wilson interval for the observed one.
 #' @section Note:
-#' Bins are formed on estimated ability, which is shrunk and measured with
-#' error, so people sort partly by noise and the observed curve flattens
-#' against the model. On correctly specified data the model falls inside the
-#' nominal 95 per cent interval for about 80 per cent of bins. Read a mild
-#' symmetric shortfall as that artefact, and a one-sided or localised departure
-#' as misfit.
-#'
+#' The groups are formed on estimated abilities, which are shrunk and measured
+#' with error, so the observed curve comes out flatter than the model's even
+#' when the model is right: on simulated data from the model, about 80 per cent
+#' of the intervals contain the model curve. Read a mild shortfall on both
+#' sides as this effect, and a one-sided or local departure as misfit.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
-#' ## Items by their labels in the data
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' empiricalICC(fit, items = c("1", "2"), bins = 5)
 #' @export
 empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
@@ -360,44 +348,40 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
 
 #' Plot a fitted model
 #'
-#' Four views of a fit from [fitIRT()], chosen by `type`:
+#' Four views of a fit, chosen by `type`:
 #' \describe{
 #'   \item{`"icc"`}{Item response curves, each with the observed proportion
-#'     correct in bins of ability and its 95 per cent Wilson interval
-#'     ([empiricalICC()]), so the model is compared with the data. `items`
-#'     chooses the items, by label; by default the first six.}
-#'   \item{`"information"`}{Test information over `theta`, with the
-#'     conditional standard error of measurement on the right-hand axis
-#'     ([testInformation()]).}
-#'   \item{`"wright"`}{A person-item map: the abilities above, and below on the
-#'     same axis the item locations, the ability at which each response curve
-#'     is half way between its asymptotes (`B / A`).}
-#'   \item{`"convergence"`}{The optimiser's trace by iteration: objective,
+#'     correct in groups of ability and its 95 per cent Wilson interval
+#'     ([empiricalICC()]). By default the first six items.}
+#'   \item{`"information"`}{Test information, with the conditional standard
+#'     error of measurement on the right-hand axis ([testInformation()]).}
+#'   \item{`"wright"`}{A person-item map: the abilities above, and on the same
+#'     axis below, each item's location, the ability at which its response
+#'     curve is half way between its asymptotes (`B / A`).}
+#'   \item{`"convergence"`}{The optimiser's progress by iteration: objective,
 #'     gradient norm, how far the item and person parameters moved, posterior
 #'     spread, time per evaluation and relative improvement. Needs a fit made
 #'     with `control = irtControl(diagnostics = TRUE)`. [checkConvergence()]
-#'     gives the numbers, by parameter block, for any fit.}
+#'     gives numbers for any fit.}
 #' }
 #'
 #' @param x A fit from [fitIRT()].
 #' @param type Which view, as above.
-#' @param items For `"icc"`, the items to draw, by label, as in the first
+#' @param items For `"icc"`, the items to draw, by label as in the first
 #'   column of `fit$itemPars`.
 #' @param theta For `"icc"` and `"information"`, the ability grid.
-#' @param bins For `"icc"`, the number of ability bins.
-#' @param scale The dimension to show, by its label in the data (a column name
-#'   of `fit$pars$Ability`). Required when the fit has more than one.
+#' @param bins For `"icc"`, the number of ability groups.
+#' @param scale The dimension, by its label in the data (a column name of
+#'   `fit$pars$Ability`). Required when the fit has more than one.
 #' @param ... For `"information"`, graphical arguments passed to [plot()].
-#'
-#' @return Invisibly, what was drawn: the [empiricalICC()] table, the
-#'   [testInformation()] table, the abilities and item locations, or the
-#'   optimiser's trace.
+#' @return Invisibly, the data drawn: the [empiricalICC()] table, the
+#'   [testInformation()] result, the abilities and item locations, or the
+#'   optimiser's history.
 #' @seealso [fitIRT()], whose help lists everything else that takes a fit.
 #' @examples
 #' \donttest{
 #' sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
-#'   control = irtControl(diagnostics = TRUE))
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, control = irtControl(diagnostics = TRUE))
 #' plot(fit, "icc", items = c("1", "2", "3", "4"))
 #' plot(fit, "information")
 #' plot(fit, "wright")

@@ -19,48 +19,45 @@
 
 \item{type}{Which view, as above.}
 
-\item{items}{For \code{"icc"}, the items to draw, by label, as in the first
+\item{items}{For \code{"icc"}, the items to draw, by label as in the first
 column of \code{fit$itemPars}.}
 
 \item{theta}{For \code{"icc"} and \code{"information"}, the ability grid.}
 
-\item{bins}{For \code{"icc"}, the number of ability bins.}
+\item{bins}{For \code{"icc"}, the number of ability groups.}
 
-\item{scale}{The dimension to show, by its label in the data (a column name
-of \code{fit$pars$Ability}). Required when the fit has more than one.}
+\item{scale}{The dimension, by its label in the data (a column name of
+\code{fit$pars$Ability}). Required when the fit has more than one.}
 
 \item{...}{For \code{"information"}, graphical arguments passed to \code{\link[=plot]{plot()}}.}
 }
 \value{
-Invisibly, what was drawn: the \code{\link[=empiricalICC]{empiricalICC()}} table, the
-\code{\link[=testInformation]{testInformation()}} table, the abilities and item locations, or the
-optimiser's trace.
+Invisibly, the data drawn: the \code{\link[=empiricalICC]{empiricalICC()}} table, the
+\code{\link[=testInformation]{testInformation()}} result, the abilities and item locations, or the
+optimiser's history.
 }
 \description{
-Four views of a fit from \code{\link[=fitIRT]{fitIRT()}}, chosen by \code{type}:
+Four views of a fit, chosen by \code{type}:
 \describe{
 \item{\code{"icc"}}{Item response curves, each with the observed proportion
-correct in bins of ability and its 95 per cent Wilson interval
-(\code{\link[=empiricalICC]{empiricalICC()}}), so the model is compared with the data. \code{items}
-chooses the items, by label; by default the first six.}
-\item{\code{"information"}}{Test information over \code{theta}, with the
-conditional standard error of measurement on the right-hand axis
-(\code{\link[=testInformation]{testInformation()}}).}
-\item{\code{"wright"}}{A person-item map: the abilities above, and below on the
-same axis the item locations, the ability at which each response curve
-is half way between its asymptotes (\code{B / A}).}
-\item{\code{"convergence"}}{The optimiser's trace by iteration: objective,
+correct in groups of ability and its 95 per cent Wilson interval
+(\code{\link[=empiricalICC]{empiricalICC()}}). By default the first six items.}
+\item{\code{"information"}}{Test information, with the conditional standard
+error of measurement on the right-hand axis (\code{\link[=testInformation]{testInformation()}}).}
+\item{\code{"wright"}}{A person-item map: the abilities above, and on the same
+axis below, each item's location, the ability at which its response
+curve is half way between its asymptotes (\code{B / A}).}
+\item{\code{"convergence"}}{The optimiser's progress by iteration: objective,
 gradient norm, how far the item and person parameters moved, posterior
 spread, time per evaluation and relative improvement. Needs a fit made
 with \code{control = irtControl(diagnostics = TRUE)}. \code{\link[=checkConvergence]{checkConvergence()}}
-gives the numbers, by parameter block, for any fit.}
+gives numbers for any fit.}
 }
 }
 \examples{
 \donttest{
 sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
-  control = irtControl(diagnostics = TRUE))
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, control = irtControl(diagnostics = TRUE))
 plot(fit, "icc", items = c("1", "2", "3", "4"))
 plot(fit, "information")
 plot(fit, "wright")

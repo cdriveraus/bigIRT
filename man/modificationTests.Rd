@@ -2,7 +2,7 @@
 % Please edit documentation in R/modify.R
 \name{modificationTests}
 \alias{modificationTests}
-\title{Score tests for modifying a fitted model}
+\title{Score tests of changes to a fitted model}
 \usage{
 modificationTests(
   fit,
@@ -25,71 +25,70 @@ modificationTests(
 \arguments{
 \item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{dat}{The data the fit was made from (for covariates and item sets).}
+\item{dat}{The data the fit was made from.}
 
-\item{personCovariates}{Columns of \code{dat} constant within person: tested as
-covariates of ability, and for DIF.}
+\item{personCovariates}{Columns of \code{dat} that are constant within person,
+tested as covariates of ability and for DIF.}
 
-\item{responseCovariates}{Columns of \code{dat} varying by response: tested for
+\item{responseCovariates}{Columns of \code{dat} that vary by response, tested for
 DIF.}
 
-\item{itemSets}{Columns of \code{dat} constant within item; each level with at
-least \code{minSetItems} items is a candidate group dimension.}
+\item{itemSets}{Columns of \code{dat} that are constant within item. Each level
+with at least \code{minSetItems} items is a candidate group dimension.}
 
 \item{dif}{Item parameters tested for DIF: \code{"B"} (intercept), \code{"A"}
-(slope), or none.}
+(loading), or none.}
 
 \item{difCovariates}{The covariates tested for DIF, among
-\code{personCovariates} and \code{responseCovariates}; \code{NULL} (default) tests all
-of them. Each is a purified screen over every item, the costly part on
-large data.}
+\code{personCovariates} and \code{responseCovariates}; \code{NULL} tests all of them.
+Each is a purified screen over every item, which is the slow part on large
+data.}
 
 \item{asymptotes}{\code{"lower"}, \code{"upper"}, both or none.}
 
-\item{purify}{Purify the DIF tests (recommended: it sets the anchors).}
+\item{purify}{Purify the DIF tests (see \code{\link[=scoreTest]{scoreTest()}}).}
 
-\item{exploratory}{Look for group dimensions in the scores alone (the
-leading directions of residual covariance), as well as in \code{itemSets}.}
+\item{exploratory}{Also look for group dimensions in the scores alone, in
+the leading directions of residual covariance.}
 
-\item{nsimDim}{Data sets simulated from the fit for the null distribution
-of the leading eigenvalue.}
+\item{nsimDim}{Number of data sets simulated from the fit for the null
+distribution of the leading eigenvalue.}
 
 \item{minSetItems}{Smallest item set tested for a group dimension.}
 
-\item{shape}{Also test each item's response function for curvature its
-own parameters cannot express (\code{shape}, below). Diagnostic only:
-\code{\link[=improveModel]{improveModel()}} does not add such terms.}
+\item{shape}{Also test each item's response curve for a shape its
+parameters cannot express. For diagnosis only: \code{\link[=improveModel]{improveModel()}} does not
+add such terms.}
 
-\item{cores}{Threads.}
+\item{cores}{Number of threads.}
 
-\item{byDimension}{A named list: for each covariate, the ability
+\item{byDimension}{A named list giving, for each covariate, the ability
 predictors that carry its effect, tested for an effect that differs by
-dimension. Only meaningful at a fit that shares those effects across its
-dimensions (\code{\link[=fitIRT]{fitIRT()}}'s \code{abilityBetaMap}); \code{\link[=improveModel]{improveModel()}} supplies it.}
+dimension. Meaningful only for a fit that shares those effects across
+dimensions (\code{abilityBetaMap} in \code{\link[=fitIRT]{fitIRT()}}); \code{\link[=improveModel]{improveModel()}} supplies it.}
 }
 \value{
-A list of data.tables: \code{ability}, \code{dif} (with effect sizes),
-\code{asymptotes}, \code{groups}, \code{bydim} (effects by dimension); each with
-p-values adjusted by Benjamini-Hochberg (\code{p_fdr}) within its kind; and
-\code{dimensions}, the exploratory eigenpairs with their null draws.
+A list of data.tables, \code{ability}, \code{dif} (with effect sizes),
+\code{asymptotes}, \code{groups} and \code{bydim} (effects by dimension), each with
+Benjamini-Hochberg adjusted p-values (\code{p_fdr}) within its kind; and
+\code{dimensions}, the exploratory eigenvalues with their simulated null
+values.
 }
 \description{
-Tests candidate changes to a fit at the fit itself, without fitting any
-alternative: covariates of ability, DIF on item intercepts or slopes along
-person or response covariates, per-item lower and upper asymptotes, and
-group dimensions shared by sets of items. Each comes with a one-step
-estimate of the change.
+Tests candidate changes to a fit without fitting any of them: covariates of
+ability, DIF in item intercepts or loadings along person or response
+covariates, lower and upper asymptotes for each item, and group dimensions
+for sets of items. Each test comes with a one-step estimate of the change.
+\code{\link[=improveModel]{improveModel()}} uses these tests to choose what to refit.
 }
 \details{
-Ability covariates and DIF use \code{\link[=scoreTest]{scoreTest()}} (DIF purified, so it is
-measured against anchors, with effect sizes). An asymptote fixed at c (or
-d) is tested against freeing it: P is linear in c, so a response's score is
-exact from its leave-one-out probability. A set of items is tested for a
-shared person effect u ~ N(0, tau^2) on their linear predictors, the
-variance-component score test (Lin, 1997) from each person's posterior
-expectation of (sum g)^2 + sum h over the set; a significant one is local
-dependence among the set's items, which a group dimension models.
-Asymptote and group tests are one-sided.
+Ability covariates and DIF are tested by \code{\link[=scoreTest]{scoreTest()}}, with DIF purified so
+that it is measured against anchor items. An asymptote held fixed in the fit
+(at 0 or 1 in a 2PL) is tested against freeing it. A set of items is tested
+for a person effect shared by its items, by the variance-component score
+test of Lin (1997); a significant result means the items depend on each
+other beyond the model, which a group dimension can describe. Asymptote and
+group tests are one-sided.
 }
 \examples{
 \donttest{
@@ -100,10 +99,14 @@ d <- as.data.frame(sim$dat)
 d$group <- d$id \%\% 2
 ## Item 3 is one logit harder for group 1.
 hard <- d$Item == 3 & d$group == 1
-d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
-fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
+fit <- fitIRT(d, pl = 2, cores = 1)
 modificationTests(fit, d, personCovariates = "group")
 }
+}
+\references{
+Lin, X. (1997). Variance component testing in generalised linear models
+with random effects. \emph{Biometrika}, 84(2), 309-326.
 }
 \seealso{
 \code{\link[=improveModel]{improveModel()}}, \code{\link[=scoreTest]{scoreTest()}}
