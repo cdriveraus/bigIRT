@@ -12,10 +12,10 @@ This is a first submission.
 
 * `SystemRequirements: GNU make`: `src/Makevars` uses `$(shell)`, to get
   RcppParallel's compiler flags, and `$(wildcard)`, both GNU make extensions.
-* The estimator is described in a manuscript under review. There is no
-  published reference for it yet; the references for the score tests it
-  implements are on the help pages of `scoreTest()` and
-  `modificationTests()`, and for the weighted likelihood estimate on
-  `wleIRT()`.
+* Method references: the Description cites the Laplace approximation and
+  the adaptive quadrature the estimator builds on. No single publication
+  describes the package. References for the score tests are on the help
+  pages of `scoreTest()` and `modificationTests()`, and for the weighted
+  likelihood estimate on `wleIRT()`.
 * Examples run on one thread (`cores = 1`). Examples that take longer than a
   few seconds are in `\donttest{}`.
