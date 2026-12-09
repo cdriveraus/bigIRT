@@ -22,17 +22,16 @@ the largest probability difference found and the item it was found on.
 }
 \description{
 Converts a fit to a 'mirt' model object with every parameter fixed at the
-fit's values. That gives access to mirt's diagnostics, such as \code{itemfit()},
-\code{personfit()}, \code{M2()}, \code{residuals(type = "Q3")}, \code{itemplot()} and \code{DIF()}.
-These need the full person-by-item matrix, so data too large for it are
-refused (\code{max_cells}).
+fit's values, so that mirt's functions can be used on it, such as
+\code{itemfit()}, \code{personfit()}, \code{M2()}, \code{residuals(type = "Q3")}, \code{itemplot()}
+and \code{DIF()}. These need the full person-by-item matrix, so the conversion
+stops if the matrix would have more than \code{max_cells} cells.
 }
 \details{
-The two packages parameterise the response function differently, and a
-wrong conversion would give diagnostics that look plausible. So by default
-every item's response curve in the mirt object is compared with the fit's
-own over a grid of abilities, and the conversion stops if any probability
-differs by more than 1e-6.
+The two packages parameterise the response function differently. By
+default, each item's response curve in the mirt object is compared with
+the fit's over a grid of abilities, and the conversion stops if any
+probability differs by more than 1e-6.
 }
 \examples{
 \donttest{

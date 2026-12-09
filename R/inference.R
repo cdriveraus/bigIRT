@@ -647,9 +647,9 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
 ## compare algorithms by the objective.
 #' Convergence by parameter block
 #'
-#' Splits the final gradient by parameter block (item parameters, covariate
-#' effects, prior means, correlations), so that a fit stuck in one small block
-#' can be found even when the overall gradient looks small. Also reports the
+#' Reports the final gradient by parameter block (item parameters, covariate
+#' effects, prior means, correlations), which shows whether one small block
+#' has not converged even when the overall gradient is small. Also reports the
 #' largest gradient in units of that parameter's standard error, and the Newton
 #' decrement, an estimate of how much the objective could still improve.
 #'

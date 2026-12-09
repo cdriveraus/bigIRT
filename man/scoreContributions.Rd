@@ -61,8 +61,8 @@ A person's score is the posterior expectation of the complete-data score,
 computed by adaptive Gauss-Hermite quadrature around the person's mode; the
 information comes from Louis' formula on the same nodes. Under the fitted
 model these contributions have mean zero given the person's covariates,
-which is what score tests rely on. The plug-in score at an estimated ability
-does not have that property; \code{nodes = 1} returns it, for comparison.
+as score tests require. The plug-in score at an estimated ability does not
+have that property; \code{nodes = 1} returns it, for comparison.
 
 The scores belong to the quadrature marginal likelihood, so they sum to
 about zero over an item's responses only at that likelihood's optimum. A fit
@@ -87,7 +87,7 @@ d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
 fit <- fitIRT(d, pl = 2, cores = 1)
 sc <- scoreContributions(fit)
 sc
-## Computed once, the contributions serve any number of tests.
+## The same contributions can be used for further tests.
 scoreTest(sc, covariates = unique(d[c("id", "group")]), parameters = "B")
 }
 \seealso{

@@ -27,7 +27,6 @@ Wilson interval for the observed one.
 \description{
 Persons are grouped by estimated ability, and in each group the observed
 proportion correct on each item is compared with the model's prediction.
-This shows how an item misfits, not only whether it does.
 }
 \section{Note}{
 

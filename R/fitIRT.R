@@ -351,8 +351,8 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #' **The joint posterior mode** (`marginalApprox = "map"`) maximises over item
 #' parameters and abilities together. Its latent scale is set by the priors:
 #' multiplying every loading by a number and dividing every ability by it
-#' leaves the likelihood unchanged, and the joint mode settles that trade
-#' between the ability prior and the loading prior. Loadings come out larger
+#' leaves the likelihood unchanged, so the scale of the joint mode is set by
+#' the ability prior and the loading prior. Loadings come out larger
 #' than the truth, more so with more persons per item. Compare such a fit with
 #' others only after linking the item parameters. It cannot estimate a latent
 #' correlation. Its [logLik()][logLik.bigIRT_fit] is the marginal likelihood at the MAP
@@ -397,23 +397,23 @@ bigIRT_validate_fit_inputs <- function(dat, score, id, item, scale, pl, controls
 #'     response vectors, fixed values, prior settings), not the input data.}
 #' }
 #'
-#' @section Working with a fit:
+#' @section Functions for fitted models:
 #' \describe{
-#'   \item{Look at it}{`print()`, [summary()][summary.bigIRT_fit], and
+#'   \item{Printing and plots}{`print()`, [summary()][summary.bigIRT_fit], and
 #'     [plot()][plot.bigIRT_fit] with `type` `"icc"`, `"information"`,
 #'     `"wright"` or `"convergence"`.}
-#'   \item{Check it}{[checkConvergence()], [itemFit()], [empiricalICC()],
+#'   \item{Diagnostics}{[checkConvergence()], [itemFit()], [empiricalICC()],
 #'     [reliability()].}
 #'   \item{Standard errors and information}{[itemInformation()],
 #'     [testInformation()], [vcov()][vcov.bigIRT_fit], [tidyIRT()].}
-#'   \item{Compare and validate}{[logLik()][logLik.bigIRT_fit], `AIC()`,
+#'   \item{Model comparison and validation}{[logLik()][logLik.bigIRT_fit], `AIC()`,
 #'     `BIC()`, [informationCriteria()], [looIRT()], [heldoutResponseMetrics()],
 #'     [heldoutPersonLogLik()], [heldoutGain()].}
-#'   \item{Test and extend the model}{[scoreTest()], [modificationTests()],
+#'   \item{Model tests}{[scoreTest()], [modificationTests()],
 #'     [improveModel()].}
-#'   \item{Person scores and metric}{`fit$personPars`, [wleIRT()],
+#'   \item{Person scores and scale}{`fit$personPars`, [wleIRT()],
 #'     [normaliseIRT()].}
-#'   \item{Report and export}{[reportIRT()], [tidyIRT()], [as.mirt()].}
+#'   \item{Reporting and export}{[reportIRT()], [tidyIRT()], [as.mirt()].}
 #' }
 #' @aliases bigIRT_fit
 #' @export

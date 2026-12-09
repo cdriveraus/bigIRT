@@ -273,7 +273,6 @@ itemFit <- function(fit, training_only = TRUE){
 #'
 #' Persons are grouped by estimated ability, and in each group the observed
 #' proportion correct on each item is compared with the model's prediction.
-#' This shows how an item misfits, not only whether it does.
 #'
 #' @param fit A fit from [fitIRT()].
 #' @param items Items to include, by label as in the first column of
@@ -348,7 +347,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
 
 #' Plot a fitted model
 #'
-#' Four views of a fit, chosen by `type`:
+#' Plots a fitted model. `type` selects the plot:
 #' \describe{
 #'   \item{`"icc"`}{Item response curves, each with the observed proportion
 #'     correct in groups of ability and its 95 per cent Wilson interval
@@ -359,14 +358,14 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
 #'     axis below, each item's location, the ability at which its response
 #'     curve is half way between its asymptotes (`B / A`).}
 #'   \item{`"convergence"`}{The optimiser's progress by iteration: objective,
-#'     gradient norm, how far the item and person parameters moved, posterior
-#'     spread, time per evaluation and relative improvement. Needs a fit made
-#'     with `control = irtControl(diagnostics = TRUE)`. [checkConvergence()]
-#'     gives numbers for any fit.}
+#'     gradient norm, change in the item and person parameters, posterior SD,
+#'     time per evaluation and relative improvement. Needs a fit made with
+#'     `control = irtControl(diagnostics = TRUE)`. [checkConvergence()]
+#'     reports convergence for any fit.}
 #' }
 #'
 #' @param x A fit from [fitIRT()].
-#' @param type Which view, as above.
+#' @param type The plot, as above.
 #' @param items For `"icc"`, the items to draw, by label as in the first
 #'   column of `fit$itemPars`.
 #' @param theta For `"icc"` and `"information"`, the ability grid.
@@ -377,7 +376,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
 #' @return Invisibly, the data drawn: the [empiricalICC()] table, the
 #'   [testInformation()] result, the abilities and item locations, or the
 #'   optimiser's history.
-#' @seealso [fitIRT()], whose help lists everything else that takes a fit.
+#' @seealso [fitIRT()], which lists the other functions for fitted models.
 #' @examples
 #' \donttest{
 #' sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)

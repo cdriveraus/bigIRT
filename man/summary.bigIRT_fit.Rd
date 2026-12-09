@@ -16,14 +16,13 @@ which needs \code{keepInternals = TRUE}.}
 \item{...}{Not used.}
 }
 \value{
-An object of class \code{summary.bigIRT_fit}, which prints itself.
+An object of class \code{summary.bigIRT_fit}, with a print method.
 }
 \description{
-The main results of a fit in one place: convergence, the numbers of persons,
-items, responses and dimensions, the spread of the item parameters and
-abilities, typical standard errors, the effective number of parameters,
-reliability, AIC, and the prediction of held-out responses when
-\code{trainingRows} left some out.
+Convergence, the numbers of persons, items, responses and dimensions, the
+spread of the item parameters and abilities, typical standard errors, the
+effective number of parameters, reliability, AIC, and the prediction of
+held-out responses when \code{trainingRows} held some out.
 }
 \examples{
 set.seed(1)
