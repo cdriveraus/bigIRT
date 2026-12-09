@@ -70,11 +70,11 @@ test_that("a Laplace fit without empirical Bayes reports person SDs", {
   args <- list(dat = sim$dat, pl = 2, cores = 1, marginalApprox = "laplace", ebayes = FALSE,
     dropPerfectScores = FALSE, verbose = 0)
   f <- suppressWarnings(do.call(fitIRT, args))
-  sdcol <- grep("_SD$", names(f$personPars), value = TRUE)
+  sdcol <- grep("^AbilitySD", names(f$personPars), value = TRUE)
   expect_length(sdcol, 1L)
   expect_true(all(is.finite(f$personPars[[sdcol]]) & f$personPars[[sdcol]] > 0))
   ## The same SDs the full posterior covariance gives.
   fk <- suppressWarnings(do.call(fitIRT, c(args, list(control = irtControl(keepCovariance = TRUE)))))
-  expect_equal(f$personPars[[sdcol]], fk$personPars[[grep("_SD$", names(fk$personPars), value = TRUE)]],
+  expect_equal(f$personPars[[sdcol]], fk$personPars[[grep("^AbilitySD", names(fk$personPars), value = TRUE)]],
     tolerance = 1e-6)
 })

@@ -8,6 +8,42 @@
 ## Yen's Q3 -- are better taken from mirt on data small enough to hold one, and
 ## are deliberately not reimplemented here.
 
+## Items and dimensions are chosen by label, as the data gave them: positions
+## in the fit's item order differ from labels whenever the labels do not sort
+## in the order they read (Q1, Q10, Q2, ...). Numbers are matched as labels.
+
+## The item labels, in the fit's item order: the first column of itemPars,
+## whatever the item column was called.
+bigIRT_item_labels <- function(fit) as.character(as.data.frame(fit$itemPars)[[1]])
+
+## Positions, in the fit's item order, of items given by label (all if NULL).
+bigIRT_item_index <- function(fit, items){
+  labels <- bigIRT_item_labels(fit)
+  if(is.null(items)) return(seq_along(labels))
+  ii <- match(as.character(items), labels)
+  if(anyNA(ii))
+    stop("Unknown items: ", paste(utils::head(items[is.na(ii)], 10), collapse = ", "),
+      ". `items` takes item labels, as in the first column of fit$itemPars.", call. = FALSE)
+  ii
+}
+
+## The column of the fit's ability matrix for a dimension given by label.
+## Required when the fit has more than one.
+bigIRT_scale_index <- function(fit, scale){
+  K <- ncol(as.matrix(fit$pars$Ability))
+  labels <- colnames(as.matrix(fit$pars$Ability)) %||% as.character(seq_len(K))
+  if(is.null(scale)){
+    if(K == 1L) return(1L)
+    stop(sprintf("This fit has %d dimensions; `scale` says which one (%s).",
+      K, paste(labels, collapse = ", ")), call. = FALSE)
+  }
+  k <- match(as.character(scale), labels)
+  if(length(k) != 1L || is.na(k))
+    stop("`scale` takes one of the fit's dimension labels: ", paste(labels, collapse = ", "),
+      ".", call. = FALSE)
+  k
+}
+
 ## Item and test information across the ability range.
 ##
 ## For the four-parameter model the response probability is
@@ -26,40 +62,37 @@
 #'
 #' @param fit A fitted object from [fitIRT()].
 #' @param theta Numeric vector of ability points.
-#' @param scale The dimension the information is about, by name or index.
-#'   Required when the fit has more than one: the curve is then along that
-#'   dimension with the others at zero, over the items that load on it, each
-#'   through its loading on that dimension.
-#' @param items Optional item index to restrict to.
+#' @param scale The dimension the information is about, by its label in the
+#'   data (a column name of `fit$pars$Ability`). Required when the fit has
+#'   more than one: the curve is then along that dimension with the others at
+#'   zero, over the items that load on it, each through its loading on that
+#'   dimension.
+#' @param items Optional items to restrict to, by label, as in the first
+#'   column of `fit$itemPars`.
 #'
 #' @return An object of class `bigIRT_information`, carrying `theta`,
-#'   `item_information`, `test_information` and `sem`.
+#'   `item_information` (a column per item), `test_information`, `sem` and
+#'   `item_ids`, the items' labels.
 #'
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' ti <- testInformation(fit)
+#' ti
+#' plot(ti$theta, ti$sem, type = "l", xlab = "ability", ylab = "standard error")
 #' @export
 testInformation <- function(fit, theta = seq(-4, 4, 0.05), scale = NULL, items = NULL){
   ip <- as.data.frame(fit$itemPars)
   if(!nrow(ip)) stop("This fit carries no item parameters.")
-  K <- as.integer(fit$prepared$Nscales %||% 1L)
-  ## At K > 1 the dimension is a column of the loading matrix: itemPars has no
-  ## per-item Scale column, and each item enters through its loading on `scale`.
-  if(K > 1L){
-    Amat <- fit$pars$A
-    scale_names <- colnames(Amat)
-    if(is.null(scale))
-      stop(sprintf("This fit has %d dimensions; `scale` says which one the information is about (%s).",
-        K, paste(scale_names, collapse = ", ")), call. = FALSE)
-    k <- if(is.numeric(scale)) as.integer(scale) else match(as.character(scale), scale_names)
-    if(length(k) != 1L || is.na(k) || k < 1L || k > K)
-      stop("`scale` must name one of the fit's dimensions: ",
-        paste(scale_names, collapse = ", "), call. = FALSE)
-    ip$A <- as.numeric(Amat[, k])
-  } else if(!is.null(scale)){
-    scale_names <- colnames(fit$pars$Ability)
-    ok <- if(is.numeric(scale)) identical(as.integer(scale), 1L) else
-      is.null(scale_names) || as.character(scale) %in% scale_names
-    if(!ok) stop("`scale` does not name this fit's dimension.", call. = FALSE)
-  }
-  if(!is.null(items)) ip <- ip[items, , drop = FALSE]
+  K <- ncol(as.matrix(fit$pars$Ability))
+  ## At K > 1 the dimension is a column of the loading matrix: each item
+  ## enters through its loading on `scale`.
+  k <- bigIRT_scale_index(fit, scale)
+  if(K > 1L) ip$A <- as.numeric(as.matrix(fit$pars$A)[, k])
+  ip$label <- bigIRT_item_labels(fit)
+  if(!is.null(items)) ip <- ip[bigIRT_item_index(fit, items), , drop = FALSE]
   if(K > 1L) ip <- ip[!is.na(ip$A) & ip$A != 0, , drop = FALSE]
   if(!nrow(ip)) stop("No items load on that dimension.", call. = FALSE)
   a <- if("A" %in% names(ip)) as.numeric(ip$A) else rep(1, nrow(ip))
@@ -83,7 +116,7 @@ testInformation <- function(fit, theta = seq(-4, 4, 0.05), scale = NULL, items =
     item_information = info,
     test_information = tif,
     sem = 1 / sqrt(pmax(tif, .Machine$double.eps)),
-    item_ids = if("Item" %in% names(ip)) ip$Item else seq_len(nrow(ip)),
+    item_ids = ip$label,
     n_items = nrow(ip))
   class(out) <- "bigIRT_information"
   out
@@ -123,6 +156,12 @@ print.bigIRT_information <- function(x, ...){
 #'
 #' @return A data frame with one row per latent dimension.
 #'
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' reliability(fit)
 #' @export
 reliability <- function(fit){
   th <- as.matrix(fit$pars$Ability)
@@ -173,8 +212,8 @@ reliability <- function(fit){
 #' @param fit A fitted object from [fitIRT()].
 #' @param training_only Logical. Score training rows only.
 #'
-#' @return A data frame of item, response count, infit, outfit and a
-#'   standardised outfit.
+#' @return A data frame of item (its label), response count, infit, outfit
+#'   and a standardised outfit.
 #'
 #' @section Note:
 #' These are Rasch-family statistics. Their reference distributions are only
@@ -182,6 +221,12 @@ reliability <- function(fit){
 #' calibrated tests under a three- or four-parameter fit.
 #'
 #' @seealso [empiricalICC()]
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' head(itemFit(fit))
 #' @export
 itemFit <- function(fit, training_only = TRUE){
   sdat <- fit$prepared
@@ -212,9 +257,7 @@ itemFit <- function(fit, training_only = TRUE){
   ## A standardised form so the two are comparable across items with different
   ## response counts; the usual Wilson-Hilferty cube-root transform.
   t_out <- (outfit^(1/3) - 1) * (3 / sqrt(2 / n)) + (sqrt(2 / n) / 3)
-  ids <- if("Item" %in% names(as.data.frame(fit$itemPars)))
-    as.data.frame(fit$itemPars)$Item else seq_len(as.integer(sdat$Nitems))
-  data.frame(item = ids, n = n, infit = infit, outfit = outfit, outfit_t = t_out,
+  data.frame(item = bigIRT_item_labels(fit), n = n, infit = infit, outfit = outfit, outfit_t = t_out,
     stringsAsFactors = FALSE)
 }
 
@@ -241,13 +284,15 @@ itemFit <- function(fit, training_only = TRUE){
 #' misfits rather than only that it does.
 #'
 #' @param fit A fitted object from [fitIRT()].
-#' @param items Optional item index to restrict to.
+#' @param items Optional items to restrict to, by label, as in the first
+#'   column of `fit$itemPars`.
 #' @param bins Integer. Number of ability bins.
-#' @param scale_index Integer. Latent dimension to bin on.
+#' @param scale The dimension to bin on, by its label in the data (a column
+#'   name of `fit$pars$Ability`). Required when the fit has more than one.
 #' @param training_only Logical. Use training rows only.
 #'
-#' @return A data frame of item, bin, count, mean ability, observed and
-#'   expected proportion, and a Wilson interval.
+#' @return A data frame of item (its label), bin, count, mean ability,
+#'   observed and expected proportion, and a Wilson interval.
 #'
 #' @section Note:
 #' Bins are formed on estimated ability, which is shrunk and measured with
@@ -257,8 +302,15 @@ itemFit <- function(fit, training_only = TRUE){
 #' symmetric shortfall as that artefact, and a one-sided or localised departure
 #' as misfit.
 #'
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' ## Items by their labels in the data
+#' empiricalICC(fit, items = c("1", "2"), bins = 5)
 #' @export
-empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
+empiricalICC <- function(fit, items = NULL, bins = 10L, scale = NULL,
                          training_only = TRUE){
   sdat <- fit$prepared
   ord <- fit$pars$originalRow
@@ -266,7 +318,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
   if(is.null(p_in) || is.null(ord)) stop("This fit carries no per-response predictions.")
   rows <- if(isTRUE(training_only)) which(as.integer(sdat$trainingLogical) == 1L)
           else seq_along(sdat$score)
-  th <- as.matrix(fit$pars$Ability)[, scale_index]
+  th <- as.matrix(fit$pars$Ability)[, bigIRT_scale_index(fit, scale)]
   ids <- as.integer(sdat$id)[rows]
   p <- p_in[ord[rows]]
   y <- as.numeric(sdat$score)[rows]
@@ -274,7 +326,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
   keep <- is.finite(p) & is.finite(y) & is.finite(item) & is.finite(th[ids])
   p <- p[keep]; y <- y[keep]; item <- item[keep]; tt <- th[ids[keep]]
   if(!is.null(items)) {
-    sel <- item %in% items
+    sel <- item %in% bigIRT_item_index(fit, items)
     p <- p[sel]; y <- y[sel]; item <- item[sel]; tt <- tt[sel]
   }
   if(!length(y)) return(NULL)
@@ -300,7 +352,10 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
   half <- z * sqrt(ph * (1 - ph) / n + z^2 / (4 * n^2)) / den
   out$lower <- pmax(centre - half, 0)
   out$upper <- pmin(centre + half, 1)
-  out[order(out$item, out$bin), ]
+  out <- out[order(out$item, out$bin), ]
+  out$item <- bigIRT_item_labels(fit)[out$item]
+  rownames(out) <- NULL
+  out
 }
 
 #' Plot a fitted model
@@ -310,7 +365,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
 #'   \item{`"icc"`}{Item response curves, each with the observed proportion
 #'     correct in bins of ability and its 95 per cent Wilson interval
 #'     ([empiricalICC()]), so the model is compared with the data. `items`
-#'     chooses the items; by default the first six.}
+#'     chooses the items, by label; by default the first six.}
 #'   \item{`"information"`}{Test information over `theta`, with the
 #'     conditional standard error of measurement on the right-hand axis
 #'     ([testInformation()]).}
@@ -326,10 +381,12 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
 #'
 #' @param x A fit from [fitIRT()].
 #' @param type Which view, as above.
-#' @param items For `"icc"`, the items to draw, by position in `fit$itemPars`.
+#' @param items For `"icc"`, the items to draw, by label, as in the first
+#'   column of `fit$itemPars`.
 #' @param theta For `"icc"` and `"information"`, the ability grid.
 #' @param bins For `"icc"`, the number of ability bins.
-#' @param scale_index In a multidimensional fit, the dimension to show.
+#' @param scale The dimension to show, by its label in the data (a column name
+#'   of `fit$pars$Ability`). Required when the fit has more than one.
 #' @param ... For `"information"`, graphical arguments passed to [plot()].
 #'
 #' @return Invisibly, what was drawn: the [empiricalICC()] table, the
@@ -341,7 +398,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
 #' sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)
 #' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
 #'   control = irtControl(diagnostics = TRUE))
-#' plot(fit, "icc", items = 1:4)
+#' plot(fit, "icc", items = c("1", "2", "3", "4"))
 #' plot(fit, "information")
 #' plot(fit, "wright")
 #' plot(fit, "convergence")
@@ -349,7 +406,7 @@ empiricalICC <- function(fit, items = NULL, bins = 10L, scale_index = 1L,
 #' @export
 plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "convergence"),
                             items = NULL, theta = seq(-4, 4, 0.05), bins = 10L,
-                            scale_index = 1L, ...){
+                            scale = NULL, ...){
   type <- match.arg(type)
   if(identical(type, "convergence")){
     if(is.null(x$laplaceDiagnostics) || nrow(x$laplaceDiagnostics) == 0)
@@ -359,8 +416,7 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
   }
 
   if(identical(type, "information")){
-    ti <- testInformation(x, theta = theta,
-      scale = if(isTRUE(x$prepared$Nscales > 1L)) scale_index else NULL)
+    ti <- testInformation(x, theta = theta, scale = scale)
     op <- graphics::par(mar = c(4.2, 4.2, 2, 4.2)); on.exit(graphics::par(op))
     plot(ti$theta, ti$test_information, type = "l", lwd = 2,
       xlab = expression(theta), ylab = "Test information",
@@ -375,10 +431,11 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
   }
 
   if(identical(type, "wright")){
-    th <- as.matrix(x$pars$Ability)[, scale_index]
+    k <- bigIRT_scale_index(x, scale)
+    th <- as.matrix(x$pars$Ability)[, k]
     ## Where each curve is half way between its asymptotes: A theta = B.
     ## The intercept itself is that location only when A = 1.
-    a <- as.matrix(x$pars$A)[, scale_index]
+    a <- as.matrix(x$pars$A)[, k]
     b <- as.numeric(x$pars$B)[a != 0] / a[a != 0]
     op <- graphics::par(mfrow = c(2, 1), mar = c(2, 4.2, 2, 1)); on.exit(graphics::par(op))
     rg <- range(c(th, b), na.rm = TRUE)
@@ -391,15 +448,22 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
   }
 
   ## icc: observed proportions against the fitted curve
-  e <- empiricalICC(x, items = items, bins = bins, scale_index = scale_index)
+  k <- bigIRT_scale_index(x, scale)
+  e <- empiricalICC(x, items = items, bins = bins, scale = scale)
   if(is.null(e)) stop("No responses available for an empirical curve.")
   ip <- as.data.frame(x$itemPars)
-  sel <- if(is.null(items)) unique(e$item)[seq_len(min(6L, length(unique(e$item))))] else items
+  labels <- bigIRT_item_labels(x)
+  sel <- if(is.null(items)) unique(e$item)[seq_len(min(6L, length(unique(e$item))))] else
+    as.character(items)
+  ## Each curve along dimension k with the others at zero: the item's loading
+  ## on k, which for an item measuring another dimension is zero.
+  Ak <- as.matrix(x$pars$A)[, k]
   nr <- ceiling(sqrt(length(sel))); nc <- ceiling(length(sel) / nr)
   op <- graphics::par(mfrow = c(nr, nc), mar = c(4, 4, 2, 1)); on.exit(graphics::par(op))
-  for(j in sel){
-    ej <- e[e$item == j, ]
-    a <- if("A" %in% names(ip)) ip$A[j] else 1
+  for(lab in sel){
+    j <- match(lab, labels)
+    ej <- e[e$item == lab, ]
+    a <- Ak[j]
     b <- if("B" %in% names(ip)) ip$B[j] else 0
     cc <- if("C" %in% names(ip)) ip$C[j] else 0
     dd <- if("D" %in% names(ip)) ip$D[j] else 1
@@ -407,7 +471,7 @@ plot.bigIRT_fit <- function(x, type = c("icc", "information", "wright", "converg
     curve_p <- bigIRT_icc(a * theta - b, cc, dd)
     plot(theta, curve_p, type = "l", lwd = 2, ylim = c(0, 1),
       xlab = expression(theta), ylab = "P(correct)",
-      main = sprintf("Item %s", if("Item" %in% names(ip)) ip$Item[j] else j))
+      main = sprintf("Item %s", lab))
     graphics::arrows(ej$theta, ej$lower, ej$theta, ej$upper, length = 0.02,
       angle = 90, code = 3, col = "grey50")
     graphics::points(ej$theta, ej$observed, pch = 19, cex = 0.8)

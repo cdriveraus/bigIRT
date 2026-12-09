@@ -56,11 +56,14 @@ otherwise.}
 shared by every item, or a vector naming a group for each item (in the
 order of \code{fit$itemPars}) for coefficients shared within groups.}
 
-\item{items}{Optional item labels to test (default all).}
+\item{items}{Optional items to test, by label, as in the first column of
+\code{fit$itemPars} (default all).}
 
 \item{df}{Degrees of freedom of the spline basis.}
 
-\item{dims}{For \code{"Ability"}, the dimensions tested (default all).}
+\item{dims}{For \code{"Ability"}, the dimensions tested, by position: 1 to K,
+in the order of the columns of \code{fit$pars$Ability}, as the output names
+them (\code{Ability1}, \code{Ability2}, ...). Default all.}
 
 \item{level}{\code{"auto"}, \code{"person"} or \code{"row"}; see \code{covariates}.}
 
@@ -238,6 +241,19 @@ refit.
 \strong{Ability.} \code{parameters = "Ability"} tests the covariate as a predictor of
 ability (on every dimension, or those in \code{dims}), with the ability mean
 and the fit's existing person predictors projected out.
+}
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+d <- as.data.frame(sim$dat)
+d$group <- d$id \%\% 2
+## Item 3 is one logit harder for group 1.
+hard <- d$Item == 3 & d$group == 1
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+## One test per item of whether its intercept differs by group.
+scoreTest(fit, covariates = unique(d[c("id", "group")]), parameters = "B")
 }
 \seealso{
 \code{\link[=scoreContributions]{scoreContributions()}}

@@ -32,6 +32,23 @@ same run (\code{improveModel()$base}, saved in a build's checkpoint): a \code{ba
 put together by hand without it refits the same specification with every
 effect free on every dimension, a different model, without complaint.
 }
+\examples{
+\donttest{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+d <- as.data.frame(sim$dat)
+d$group <- d$id \%\% 2
+## Item 3 is one logit harder for group 1.
+hard <- d$Item == 3 & d$group == 1
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
+args <- fitArgsFromSpec(d, r$spec, r$base)
+names(args)
+args$verbose <- 0  # change any argument before fitting
+refit <- do.call(fitIRT, args)
+}
+}
 \seealso{
 \code{\link[=heldoutGain]{heldoutGain()}} to compare two such fits on held-out persons.
 }

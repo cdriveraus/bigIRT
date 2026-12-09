@@ -38,3 +38,17 @@ and nothing else: it involves no integration over abilities, so it cannot
 confuse a coercion error with the difference between Laplace and
 quadrature.
 }
+\examples{
+\donttest{
+if (requireNamespace("mirt", quietly = TRUE)) {
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+m <- as.mirt(fit)
+## Every item's response curve was checked against the fit's own.
+attr(m, "bigIRT")$curve_check
+head(mirt::coef(m, simplify = TRUE)$items)
+}
+}
+}

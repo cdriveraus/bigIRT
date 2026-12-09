@@ -11,18 +11,30 @@ testInformation(fit, theta = seq(-4, 4, 0.05), scale = NULL, items = NULL)
 
 \item{theta}{Numeric vector of ability points.}
 
-\item{scale}{The dimension the information is about, by name or index.
-Required when the fit has more than one: the curve is then along that
-dimension with the others at zero, over the items that load on it, each
-through its loading on that dimension.}
+\item{scale}{The dimension the information is about, by its label in the
+data (a column name of \code{fit$pars$Ability}). Required when the fit has
+more than one: the curve is then along that dimension with the others at
+zero, over the items that load on it, each through its loading on that
+dimension.}
 
-\item{items}{Optional item index to restrict to.}
+\item{items}{Optional items to restrict to, by label, as in the first
+column of \code{fit$itemPars}.}
 }
 \value{
 An object of class \code{bigIRT_information}, carrying \code{theta},
-\code{item_information}, \code{test_information} and \code{sem}.
+\code{item_information} (a column per item), \code{test_information}, \code{sem} and
+\code{item_ids}, the items' labels.
 }
 \description{
 Fisher information in each response, summed over items, with the conditional
 standard error of measurement that follows from it.
+}
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+ti <- testInformation(fit)
+ti
+plot(ti$theta, ti$sem, type = "l", xlab = "ability", ylab = "standard error")
 }

@@ -329,7 +329,10 @@ estimator. Its main parts:
 \describe{
 \item{\code{itemPars}, \code{personPars}}{Item parameters (one row per
 item, with a column per loading in more than one dimension) and person
-abilities with their posterior SDs (\code{_SD} columns).}
+abilities: \code{Ability} and its posterior SD \code{AbilitySD}, and in
+more than one dimension \code{Ability_<label>} and
+\code{AbilitySD_<label>} for each, by its label in the data, as
+\code{itemPars} names loadings \code{A_<label>}.}
 \item{\code{pars}}{Everything estimated, including the free parameters on
 their unconstrained scales and the row-level effective parameters.}
 \item{\code{personPosterior}}{Each person's mode and the precision (and,

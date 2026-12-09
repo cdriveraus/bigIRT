@@ -18,3 +18,10 @@ spread plus the average error variance; marginal reliability compares the
 average error variance against the prior variance. They disagree when the
 estimates are shrunk, so both are reported.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+reliability(fit)
+}

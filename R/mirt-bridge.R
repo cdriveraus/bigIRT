@@ -88,6 +88,19 @@ bigIRT_mirt_model <- function(A, item_names){
 #'   fit's values. With `check = TRUE`, `attr(, "bigIRT")$curve_check` holds
 #'   the largest probability difference found and the item it was found on.
 #'
+#' @examples
+#' \donttest{
+#' if (requireNamespace("mirt", quietly = TRUE)) {
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' m <- as.mirt(fit)
+#' ## Every item's response curve was checked against the fit's own.
+#' attr(m, "bigIRT")$curve_check
+#' head(mirt::coef(m, simplify = TRUE)$items)
+#' }
+#' }
 #' @export
 as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE, check = TRUE){
   if(!requireNamespace("mirt", quietly = TRUE))

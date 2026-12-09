@@ -13,7 +13,7 @@ test_that("testInformation is about the dimension asked for", {
   expect_equal(ncol(A), 2L)
 
   expect_error(testInformation(f), "dimensions")
-  expect_error(testInformation(f, scale = 3), "dimensions")
+  expect_error(testInformation(f, scale = 3), "dimension labels")
 
   th <- seq(-3, 3, .5)
   for(k in 1:2){
@@ -24,7 +24,7 @@ test_that("testInformation is about the dimension asked for", {
     g <- plogis(outer(th, A[on, k]) - matrix(f$itemPars$B[on], length(th), length(on), byrow = TRUE))
     ref <- rowSums(sweep(g * (1 - g), 2, A[on, k]^2, `*`))
     expect_equal(ti$test_information, ref, tolerance = 1e-6)
-    ## By name as well as by index.
+    ## The labels here are 1 and 2: as numbers or as text.
     expect_equal(testInformation(f, theta = th, scale = colnames(A)[k])$test_information,
       ti$test_information)
   }

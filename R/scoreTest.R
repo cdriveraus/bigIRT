@@ -384,9 +384,12 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #' @param by `"item"` for one test per item, `"all"` for one coefficient
 #'   shared by every item, or a vector naming a group for each item (in the
 #'   order of `fit$itemPars`) for coefficients shared within groups.
-#' @param items Optional item labels to test (default all).
+#' @param items Optional items to test, by label, as in the first column of
+#'   `fit$itemPars` (default all).
 #' @param df Degrees of freedom of the spline basis.
-#' @param dims For `"Ability"`, the dimensions tested (default all).
+#' @param dims For `"Ability"`, the dimensions tested, by position: 1 to K,
+#'   in the order of the columns of `fit$pars$Ability`, as the output names
+#'   them (`Ability1`, `Ability2`, ...). Default all.
 #' @param level `"auto"`, `"person"` or `"row"`; see `covariates`.
 #' @param ngrid,trim,nsim Fluctuation tests: maximum number of breakpoints
 #'   (blocks of persons in covariate order), the trimming fraction for
@@ -486,6 +489,18 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #'   the DIF effects of all items sum to about zero for each group.
 #'
 #' @seealso [scoreContributions()]
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' d <- as.data.frame(sim$dat)
+#' d$group <- d$id %% 2
+#' ## Item 3 is one logit harder for group 1.
+#' hard <- d$Item == 3 & d$group == 1
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' ## One test per item of whether its intercept differs by group.
+#' scoreTest(fit, covariates = unique(d[c("id", "group")]), parameters = "B")
 #' @export
 scoreTest <- function(fit, covariates, parameters = "B",
   form = c("auto", "linear", "spline", "factor", "fluctuation"),
@@ -496,6 +511,7 @@ scoreTest <- function(fit, covariates, parameters = "B",
   information = c("expected", "observed", "opg"),
   adjust = c("auto", "none"), adjustDf = 3L, adjustMethod = c("fast", "full"),
   effects = TRUE, nodes = NULL, cores = 1L, contributions = NULL){
+  bigIRT_local_threads(cores)
   bigIRT_check_options()
   information <- match.arg(information); adjust <- match.arg(adjust)
   adjustMethod <- match.arg(adjustMethod)
@@ -505,6 +521,12 @@ scoreTest <- function(fit, covariates, parameters = "B",
   if(isTRUE(purify) && !identical(by, "item")) stop("purify works with by = \"item\".")
   if(!is.null(contributions) && inherits(fit, "bigIRT_fit")) bigIRT_score_check_contributions(contributions, fit, nodes)
   sc <- if(inherits(fit, "bigIRT_scores")) fit else contributions %||% scoreContributions(fit, nodes = nodes, cores = cores)
+  if(!is.null(items) && anyNA(m <- match(as.character(items), sc$item_labels)))
+    stop("Unknown items: ", paste(utils::head(items[is.na(m)], 10), collapse = ", "),
+      ". `items` takes item labels, as in the first column of fit$itemPars.", call. = FALSE)
+  if(!is.null(dims) && (anyNA(dims) || any(!dims %in% seq_len(sc$K))))
+    stop("`dims` takes positions 1 to ", sc$K, ", the order of the fit's ability columns.",
+      call. = FALSE)
   if(!any(grepl("^I\\.", names(sc$rows))))
     stop("These score contributions carry no information; recompute with information = TRUE.")
   bigIRT_local_seed(seed)

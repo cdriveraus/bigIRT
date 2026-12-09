@@ -22,6 +22,48 @@ analysis:
 `print()` on a fit that did not converge points to `checkConvergence()` and
 `plot(fit, "convergence")`.
 
+## Items and dimensions by label
+
+* `items` takes item labels, as in the data and the first column of
+  `fit$itemPars`, in every function that has it. `testInformation()` and
+  `plot(fit, "icc")` took positions in `itemPars` and `empiricalICC()` the
+  internal item index; positions follow the sorted labels, so with items
+  `Q1` to `Q12` the second item was `Q10`. Numbers are matched as labels; an
+  unknown label is an error, including in `scoreTest()`, which tested nothing
+  for one.
+* `empiricalICC()` and `itemFit()` report items by label. `empiricalICC()`
+  returned the internal index, and `itemFit()` returned labels only when the
+  item column was called `Item`.
+* `scale`, in `testInformation()`, `empiricalICC()` and `plot()`, names a
+  dimension by its label in the data. `empiricalICC()` and `plot()` took
+  `scale_index`, which is gone, and in a multidimensional fit defaulted to the
+  first dimension; `scale` is now required there, as it was in
+  `testInformation()`, which read a number as a position. In a
+  multidimensional fit `plot(fit, "icc")` drew each curve with the item's own
+  loading whatever the dimension; it now uses its loading on `scale`.
+  `scoreTest(dims =)` stays positional, matching its `Ability1`, `Ability2`
+  output.
+* `reportIRT()` shows information and the Wright map for every dimension, and
+  each misfitting item along the dimension it loads on most; it showed only
+  the first.
+* `personPars` names its columns as `itemPars` names loadings (`A`,
+  `A_math`): `Ability` and `AbilitySD` in one dimension, `Ability_math` and
+  `AbilitySD_math` in several; `simIRT()`'s `personPars` likewise. The
+  ability columns were the dimension's label as `data.frame()` mangled it,
+  `X1` for dimension 1, and the SD columns the raw label, `1_SD`.
+
+## Threads and examples
+
+* `cores` now limits the native kernels' threads in every function that
+  takes it, not only in `fitIRT()`: `checkConvergence()`,
+  `heldoutPersonLogLik()`, `improveModel()`, `informationCriteria()`,
+  `itemInformation()`, `logLik()`, `looIRT()`, `modificationTests()`,
+  `reportIRT()`, `scoreContributions()`, `scoreTest()`, `tidyIRT()` and
+  `vcov()`. Elsewhere they ran on as many threads as RcppParallel had, every
+  CPU unless something had set it: `modificationTests(cores = 1)` used 4.7
+  CPU-seconds per second. Each restores the session's setting on return.
+* Every exported function's help page has a runnable example.
+
 ## Normalisation
 
 * `normaliseIRT()` takes a fit, `normaliseIRT(fit)`, and then uses the

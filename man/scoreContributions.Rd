@@ -93,6 +93,21 @@ ones item covariate effects act on: \code{B} is the intercept in
 coordinate (softplus link, or the loading itself when signed); \code{C} and \code{D}
 the logits of the half-range asymptote links.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+d <- as.data.frame(sim$dat)
+d$group <- d$id \%\% 2
+## Item 3 is one logit harder for group 1.
+hard <- d$Item == 3 & d$group == 1
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+sc <- scoreContributions(fit)
+sc
+## Computed once, the contributions serve any number of tests.
+scoreTest(sc, covariates = unique(d[c("id", "group")]), parameters = "B")
+}
 \seealso{
 \code{\link[=scoreTest]{scoreTest()}}
 }

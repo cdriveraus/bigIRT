@@ -12,8 +12,8 @@ itemFit(fit, training_only = TRUE)
 \item{training_only}{Logical. Score training rows only.}
 }
 \value{
-A data frame of item, response count, infit, outfit and a
-standardised outfit.
+A data frame of item (its label), response count, infit, outfit
+and a standardised outfit.
 }
 \description{
 Outfit is the mean squared standardised residual, and so is pulled about by
@@ -28,6 +28,13 @@ well behaved for one- and two-parameter models, and should not be read as
 calibrated tests under a three- or four-parameter fit.
 }
 
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+head(itemFit(fit))
+}
 \seealso{
 \code{\link[=empiricalICC]{empiricalICC()}}
 }

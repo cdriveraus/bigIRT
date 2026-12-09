@@ -27,3 +27,11 @@ normalising constants restored. For a joint-MAP fit (\code{marginalApprox = "map
 estimates, by the approximation \code{refine} in \code{\link[=irtControl]{irtControl()}} selects, so that
 fits by either estimator are compared on one scale.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+logLik(fit)
+logLik(fit, effective = FALSE)  # degrees of freedom as parameters counted
+}

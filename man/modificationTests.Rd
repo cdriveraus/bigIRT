@@ -91,6 +91,20 @@ expectation of (sum g)^2 + sum h over the set; a significant one is local
 dependence among the set's items, which a group dimension models.
 Asymptote and group tests are one-sided.
 }
+\examples{
+\donttest{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+d <- as.data.frame(sim$dat)
+d$group <- d$id \%\% 2
+## Item 3 is one logit harder for group 1.
+hard <- d$Item == 3 & d$group == 1
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+modificationTests(fit, d, personCovariates = "group")
+}
+}
 \seealso{
 \code{\link[=improveModel]{improveModel()}}, \code{\link[=scoreTest]{scoreTest()}}
 }

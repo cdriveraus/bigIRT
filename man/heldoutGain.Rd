@@ -21,6 +21,16 @@ The difference between two fits' held-out marginal log-likelihoods
 (\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}), over the persons both held out, with its z statistic:
 the gate \code{\link[=improveModel]{improveModel()}} applies to every change.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+train <- which(sim$dat$id > 60)
+f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1, verbose = 0)
+f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+## Does the 2PL predict the held-out persons better than the 1PL?
+heldoutGain(heldoutPersonLogLik(f1), heldoutPersonLogLik(f2))
+}
 \seealso{
 Other held-out evaluation:
 \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}},
