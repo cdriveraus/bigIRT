@@ -56,7 +56,9 @@ if (!inherits(ti, "try-error")) {
 ## Test information
 
 ```{r information}
-plot(fit, type = "information")
+dims <- colnames(as.matrix(fit$pars$Ability))
+if (is.null(dims)) dims <- as.character(seq_len(ncol(as.matrix(fit$pars$Ability))))
+for (d in dims) plot(fit, type = "information", scale = d)
 ```
 
 ```{r reliability}
@@ -67,7 +69,7 @@ if (!inherits(r, "try-error")) knitr::kable(r, digits = 3, row.names = FALSE)
 ## Person and item coverage
 
 ```{r wright, fig.height=6}
-plot(fit, type = "wright")
+for (d in dims) plot(fit, type = "wright", scale = d)
 ```
 
 ## Item fit
@@ -93,10 +95,11 @@ misfit, not a mild symmetric one.
 
 ```{r icc, fig.height=7}
 if (!inherits(itf, "try-error")) {
-  worst <- utils::head(itf$item, params$max_icc)
-  idx <- match(worst, as.data.frame(fit$itemPars)$Item)
-  idx <- idx[!is.na(idx)]
-  if (length(idx)) plot(fit, type = "icc", items = idx)
+  worst <- as.character(utils::head(itf$item, params$max_icc))
+  ## Each item along the dimension it loads on most.
+  A <- as.matrix(fit$pars$A)[match(worst, bigIRT_item_labels(fit)), , drop = FALSE]
+  own <- dims[max.col(abs(A), ties.method = "first")]
+  for (d in unique(own)) plot(fit, type = "icc", items = worst[own == d], scale = d)
 }
 ```
 

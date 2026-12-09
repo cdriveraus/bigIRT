@@ -25,3 +25,10 @@ one scale. Effective and nominal degrees of freedom
 are both reported, as are BIC on persons and on responses, since the two
 answer different questions.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+informationCriteria(fit)
+}

@@ -44,3 +44,10 @@ comes from the exact covariance (\code{method = "exact"}). A parameter fixed
 through \code{itemDat} is not estimated, so its standard error and interval are
 \code{NA}. Registered against \code{broom::tidy()} when broom is installed.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+head(tidyIRT(fit, conf.int = TRUE))
+}

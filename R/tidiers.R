@@ -32,11 +32,18 @@
 #' @return A data frame of item, term and estimate and, when requested,
 #'   standard error and interval.
 #'
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' head(tidyIRT(fit, conf.int = TRUE))
 #' @export
 tidyIRT <- function(x, conf.int = FALSE, conf.level = 0.95,
                     method = if(is.null(x$laplaceStatus$certificate$covariance$items))
                       "profile" else "exact",
                     cores = 1L, ...){
+  bigIRT_local_threads(cores)
   ip <- as.data.frame(x$itemPars)
   if(!nrow(ip)) stop("This fit carries no item parameters.")
   ## A two-parameter fit still carries C and D columns, pinned at 0 and 1.
@@ -272,9 +279,20 @@ augmentIRT <- function(x, ...){
 #'
 #' @return The output path, invisibly.
 #'
+#' @examples
+#' \donttest{
+#' if (requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()) {
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' reportIRT(fit, file = tempfile(fileext = ".html"))
+#' }
+#' }
 #' @export
 reportIRT <- function(fit, file = "bigIRT-report.html", title = "bigIRT model report",
                       method = "profile", max_icc = 9L, cores = 1L, quiet = TRUE){
+  bigIRT_local_threads(cores)
   if(!requireNamespace("rmarkdown", quietly = TRUE))
     stop("reportIRT needs the 'rmarkdown' package. install.packages('rmarkdown')")
   ## pandoc is on the path inside RStudio but usually not for Rscript, and its

@@ -728,9 +728,24 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 #'   }
 #'
 #' @seealso [scoreTest()]
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' d <- as.data.frame(sim$dat)
+#' d$group <- d$id %% 2
+#' ## Item 3 is one logit harder for group 1.
+#' hard <- d$Item == 3 & d$group == 1
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' sc <- scoreContributions(fit)
+#' sc
+#' ## Computed once, the contributions serve any number of tests.
+#' scoreTest(sc, covariates = unique(d[c("id", "group")]), parameters = "B")
 #' @export
 scoreContributions <- function(fit, nodes = NULL, information = TRUE, cores = 1L,
   exclude = NULL){
+  bigIRT_local_threads(cores)
   bigIRT_check_options()
   bigIRT_score_compute(fit, nodes = nodes, information = information, cores = cores,
     exclude = exclude, refit = length(exclude) > 0L)
@@ -909,8 +924,9 @@ print.bigIRT_scores <- function(x, ...){
 #' expected information instead, which on thin items is better calibrated.
 #'
 #' @param x A `bigIRT_scores` object.
-#' @param items Items to include (default all). Each free parameter is a
-#'   column, so for large banks choose items.
+#' @param items Items to include, by label, as in the first column of
+#'   `fit$itemPars` (default all). Each free parameter is a column, so for
+#'   large banks choose items.
 #' @param parameters Parameter types to include: any of `"B"`, `"A"` (all
 #'   loadings), `"C"`, `"D"`.
 #' @param level `"person"` (default) or `"row"`.
@@ -918,12 +934,19 @@ print.bigIRT_scores <- function(x, ...){
 #' @return A matrix with rows in the order of `x$persons` (or `x$rows`) and
 #'   columns named `item:parameter`.
 #' @examples
-#' \dontrun{
+#' if (requireNamespace("sandwich", quietly = TRUE)) {
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
 #' sc <- scoreContributions(fit)
-#' z <- covariate_per_person[as.integer(sc$person_labels)]
-#' gp <- strucchange::gefp(sc, fit = NULL, order.by = z,
-#'   scores = function(x) sandwich::estfun(x, items = "item7"))
-#' strucchange::sctest(gp, functional = "DM")
+#' ## Each person's score for item 3's intercept and loading. A fluctuation
+#' ## test orders these by a covariate, e.g. with strucchange::gefp(sc,
+#' ## fit = NULL, order.by = z, scores = function(x) sandwich::estfun(x,
+#' ## items = "3")).
+#' S <- sandwich::estfun(sc, items = "3")
+#' head(S)
+#' colSums(S)  # near zero at the fitted optimum, up to the item prior
 #' }
 #' @rawNamespace S3method(sandwich::estfun, bigIRT_scores)
 estfun.bigIRT_scores <- function(x, items = NULL, parameters = c("B", "A", "C", "D"),

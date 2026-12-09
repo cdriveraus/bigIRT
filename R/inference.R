@@ -341,10 +341,19 @@ bigIRT_item_info_blocks <- function(state, sdat, context, row_effective, posteri
 #' }
 #'
 #' @seealso [checkConvergence()]
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' info <- itemInformation(fit)
+#' info
+#' head(info$se)
 #' @export
 itemInformation <- function(fit, cores = 1L, method = c("auto", "exact", "profile", "hessian"),
                             person_tol = 1e-8, eps = 1e-4, max_blocks = 2000L,
                             time_budget = 60){
+  bigIRT_local_threads(cores)
   ## Information and standard errors are computed in the optimiser's metric,
   ## from the fit's state. normalise = TRUE moves the reported parameters onto
   ## another metric afterwards, so the errors would describe parameters the
@@ -586,6 +595,7 @@ bigIRT_item_vcov <- function(fit, ii){
 
 #' @export
 vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cores = 1L, ...){
+  bigIRT_local_threads(cores)
   what <- match.arg(what)
   switch(what,
     item = bigIRT_item_vcov(object, itemInformation(object, cores = cores)),
@@ -648,8 +658,15 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
 #'
 #' @seealso `plot(fit, "convergence")` ([plot.bigIRT_fit()]) for the
 #'   optimiser's trace, iteration by iteration.
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' checkConvergence(fit)
 #' @export
 checkConvergence <- function(fit, cores = 1L, se = TRUE){
+  bigIRT_local_threads(cores)
   g <- fit$optim$grad
   lay <- fit$optim$layout
   if(is.null(g) || is.null(lay))
@@ -775,8 +792,16 @@ print.bigIRT_convergence <- function(x, ...){
 #'
 #' @return An object of class `logLik`, with attributes `df`, `nominal_df`,
 #'   `nobs` (persons) and `penalised`.
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' logLik(fit)
+#' logLik(fit, effective = FALSE)  # degrees of freedom as parameters counted
 #' @export
 logLik.bigIRT_fit <- function(object, effective = TRUE, cores = 1L, ...){
+  bigIRT_local_threads(cores)
   map <- identical(object$backend, "map")
   val <- if(map) object$laplaceStatus$marginal_logLik else object$optim$logLik %||% object$logLik
   if(!isTRUE(is.finite(val)))
@@ -869,8 +894,15 @@ nobs.bigIRT_fit <- function(object, type = c("persons", "responses"), ...){
 #' @return A data frame of criterion, degrees-of-freedom type, sample-size
 #'   type, degrees of freedom and value.
 #'
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' informationCriteria(fit)
 #' @export
 informationCriteria <- function(fit, cores = 1L){
+  bigIRT_local_threads(cores)
   ll <- logLik.bigIRT_fit(fit, effective = TRUE, cores = cores)
   edf <- as.numeric(attr(ll, "df"))
   ndf <- as.numeric(attr(ll, "nominal_df"))
@@ -914,6 +946,13 @@ informationCriteria <- function(fit, cores = 1L){
 #'   accuracy and the item-base-rate Brier score, or `NULL` when nothing was
 #'   held out.
 #' @family held-out evaluation
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' train <- sample(nrow(sim$dat), 0.8 * nrow(sim$dat))
+#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' heldoutResponseMetrics(fit)
 #' @export
 heldoutResponseMetrics <- function(fit, eps = 1e-12){
   sdat <- fit$prepared
@@ -987,8 +1026,19 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 #'
 #' @seealso [heldoutResponseMetrics()]
 #' @family held-out evaluation
+#' @examples
+#' \donttest{
+#' if (requireNamespace("loo", quietly = TRUE)) {
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' looIRT(fit, draws = 200, seed = 1)
+#' }
+#' }
 #' @export
 looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
+  bigIRT_local_threads(cores)
   if(!requireNamespace("loo", quietly = TRUE))
     stop("looIRT needs the 'loo' package. install.packages('loo')")
   bigIRT_local_seed(seed)

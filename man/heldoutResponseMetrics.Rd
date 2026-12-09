@@ -22,6 +22,14 @@ predicts each item's training success rate and ignores the person. That is
 the fitted model with zero discrimination, so it lies inside the model's own
 parameter space and is a fair floor.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+train <- sample(nrow(sim$dat), 0.8 * nrow(sim$dat))
+fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+heldoutResponseMetrics(fit)
+}
 \seealso{
 Other held-out evaluation:
 \code{\link[=heldoutGain]{heldoutGain()}},

@@ -392,12 +392,17 @@ bigIRT_fit_tables <- function(fit, itemSetup, item, id, pl, item_pred_names, per
     if(length(dim(P)) == 3L && dim(P)[1] == K && dim(P)[3] == nrow(as.matrix(fit$pars$Ability)))
       fit$pars$sAbilitySD <- bigIRT_precision_sd(P)
   }
-  fit$personPars <- data.frame(id=rownames(fit$pars$Ability),fit$pars$Ability)
-  colnames(fit$personPars)[1] = id
+  ## Ability and AbilitySD, or Ability_math and AbilitySD_math in more than
+  ## one dimension (bigIRT_person_cols).
+  K <- ncol(as.matrix(fit$pars$Ability))
+  labels <- colnames(as.matrix(fit$pars$Ability)) %||% as.character(seq_len(K))
+  fit$personPars <- data.frame(id = rownames(fit$pars$Ability), as.matrix(fit$pars$Ability),
+    check.names = FALSE, stringsAsFactors = FALSE)
+  colnames(fit$personPars) <- c(id, bigIRT_person_cols("Ability", labels))
   if(!is.null(fit$pars$sAbilitySD)){
     abilitySD <- fit$pars$sAbilitySD
-    if(is.null(dim(abilitySD))) abilitySD <- matrix(abilitySD, ncol = ncol(fit$pars$Ability))
-    colnames(abilitySD) <- paste0(colnames(fit$pars$Ability), "_SD")
+    if(is.null(dim(abilitySD))) abilitySD <- matrix(abilitySD, ncol = K)
+    colnames(abilitySD) <- bigIRT_person_cols("AbilitySD", labels)
     fit$personPars <- cbind(fit$personPars, abilitySD)
   }
   if(length(person_pred_names)>0){

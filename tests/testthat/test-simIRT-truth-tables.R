@@ -1,9 +1,9 @@
 ## simIRT's personPars and its item-predictor merge at K > 1.
 ##
 ## personPars must carry every dimension. Taken from each person's first row
-## of dat$Ability -- the ability on that row's own scale -- "X1" would hold
+## of dat$Ability -- the ability on that row's own scale -- "Ability_1" would hold
 ## an arbitrary dimension and the rest would be missing, and the merge recipe
-## in CLAUDE.md would compare it against the fit's X1 without complaint. The
+## in CLAUDE.md would compare it against the fit's Ability_1 without complaint. The
 ## legacy-mode item-predictor merge must keep every scale's responses; an
 ## inner join on Item = 1:Nitems would drop every response to scales 2..K.
 
@@ -11,10 +11,11 @@ test_that("personPars carries every dimension, in fitIRT's column names", {
   for(mirt in c(FALSE, TRUE)){
     set.seed(1102)
     s <- simIRT(Nsubs = 50, Nitems = 10, Nscales = 3, NitemsAnswered = 6, mirt = mirt)
-    expect_identical(colnames(s$personPars), c("id", "X1", "X2", "X3"))
+    expect_identical(colnames(s$personPars), c("id", "Ability_1", "Ability_2", "Ability_3"))
     expect_equal(unname(as.matrix(s$personPars[, -1])), unname(as.matrix(s$Ability)))
     expect_equal(s$personPars$id, seq_len(50))
   }
+  expect_identical(colnames(simIRT(Nsubs = 20, Nitems = 5)$personPars), c("id", "Ability"))
 })
 
 test_that("legacy item predictors keep every scale's responses", {
@@ -37,6 +38,6 @@ test_that("sim and fit personPars merge dimension by dimension", {
   f <- fitIRT(s$dat, pl = 2, cores = 1, verbose = 0, control = irtControl(refine = "none"))
   m <- merge(s$personPars, f$personPars, by = "id", suffixes = c(".true", ".fit"))
   expect_equal(nrow(m), 400L)
-  expect_gt(cor(m$X1.true, m$X1.fit), .7)
-  expect_gt(cor(m$X2.true, m$X2.fit), .7)
+  expect_gt(cor(m$Ability_1.true, m$Ability_1.fit), .7)
+  expect_gt(cor(m$Ability_2.true, m$Ability_2.fit), .7)
 })

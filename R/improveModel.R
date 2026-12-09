@@ -163,6 +163,20 @@
 #'   elsewhere, pass this rather than rebuilding it), `fit_warnings` (the
 #'   base and final fits' warnings).
 #' @seealso [modificationTests()], [heldoutPersonLogLik()]
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' d <- as.data.frame(sim$dat)
+#' d$group <- d$id %% 2
+#' ## Item 3 is one logit harder for group 1.
+#' hard <- d$Item == 3 & d$group == 1
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
+#' r
+#' r$spec
+#' }
 #' @export
 improveModel <- function(dat, score = "score", id = "id", item = "Item", scale = "Scale", pl = 2L,
   personPreds = character(), personCovariates = character(), responseCovariates = character(),
@@ -174,6 +188,7 @@ improveModel <- function(dat, score = "score", id = "id", item = "Item", scale =
   difImpact = TRUE, asymptotePooled = TRUE, partitions = TRUE,
   order = c("ability", "dimensions", "asymptotes", "dif"), commonEffects = TRUE, abilityTerms = list(),
   combineBydim = TRUE, gateCluster = NULL){
+  bigIRT_local_threads(cores)
   bigIRT_check_options()
   kinds_all <- c("ability", "dimensions", "asymptotes", "dif")
   order <- match.arg(order, kinds_all, several.ok = TRUE)

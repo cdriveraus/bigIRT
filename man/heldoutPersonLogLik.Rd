@@ -26,6 +26,15 @@ around their posterior mode, and includes the ability prior's normalising
 constant, so models with different numbers of dimensions or ability
 variances compare correctly.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+train <- which(sim$dat$id > 60)
+fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+h <- heldoutPersonLogLik(fit)
+head(h$by_person)
+}
 \seealso{
 Other held-out evaluation:
 \code{\link[=heldoutGain]{heldoutGain()}},

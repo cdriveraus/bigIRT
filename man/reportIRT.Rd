@@ -39,3 +39,14 @@ reliability, person and item coverage, item fit, the worst-fitting response
 curves, and held-out performance. Everything in it comes from the exported
 functions, so it is a convenience rather than a second implementation.
 }
+\examples{
+\donttest{
+if (requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()) {
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+reportIRT(fit, file = tempfile(fileext = ".html"))
+}
+}
+}

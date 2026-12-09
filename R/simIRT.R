@@ -441,14 +441,15 @@ bigIRT_sim_itemPars <- function(dat, intercept){
 }
 
 ## One row per person, one column per dimension, named as fitIRT names them
-## (X1..XK for scales 1..K). Built from the ability matrix rather than from
+## (Ability, or Ability_1..Ability_K for scales 1..K). Built from the ability
+## matrix rather than from
 ## dat$Ability, which on each row is the ability on that row's own scale: at
 ## K > 1 a person's first row would put whichever dimension their first item
-## measures into "X1" and leave the others missing.
+## measures into "Ability_1" and leave the others missing.
 bigIRT_sim_personPars <- function(Ability){
   A <- as.matrix(Ability)
   out <- data.frame(id = seq_len(nrow(A)), A, stringsAsFactors = FALSE)
-  colnames(out) <- c("id", paste0("X", seq_len(ncol(A))))
+  colnames(out) <- c("id", bigIRT_person_cols("Ability", seq_len(ncol(A))))
   out
 }
 

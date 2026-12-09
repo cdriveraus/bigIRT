@@ -10,7 +10,7 @@
   items = NULL,
   theta = seq(-4, 4, 0.05),
   bins = 10L,
-  scale_index = 1L,
+  scale = NULL,
   ...
 )
 }
@@ -19,13 +19,15 @@
 
 \item{type}{Which view, as above.}
 
-\item{items}{For \code{"icc"}, the items to draw, by position in \code{fit$itemPars}.}
+\item{items}{For \code{"icc"}, the items to draw, by label, as in the first
+column of \code{fit$itemPars}.}
 
 \item{theta}{For \code{"icc"} and \code{"information"}, the ability grid.}
 
 \item{bins}{For \code{"icc"}, the number of ability bins.}
 
-\item{scale_index}{In a multidimensional fit, the dimension to show.}
+\item{scale}{The dimension to show, by its label in the data (a column name
+of \code{fit$pars$Ability}). Required when the fit has more than one.}
 
 \item{...}{For \code{"information"}, graphical arguments passed to \code{\link[=plot]{plot()}}.}
 }
@@ -40,7 +42,7 @@ Four views of a fit from \code{\link[=fitIRT]{fitIRT()}}, chosen by \code{type}:
 \item{\code{"icc"}}{Item response curves, each with the observed proportion
 correct in bins of ability and its 95 per cent Wilson interval
 (\code{\link[=empiricalICC]{empiricalICC()}}), so the model is compared with the data. \code{items}
-chooses the items; by default the first six.}
+chooses the items, by label; by default the first six.}
 \item{\code{"information"}}{Test information over \code{theta}, with the
 conditional standard error of measurement on the right-hand axis
 (\code{\link[=testInformation]{testInformation()}}).}
@@ -59,7 +61,7 @@ gives the numbers, by parameter block, for any fit.}
 sim <- simIRT(Nsubs = 500, Nitems = 20, ASD = .2, BSD = 1, logitCMean = -20, logitCSD = 0)
 fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
   control = irtControl(diagnostics = TRUE))
-plot(fit, "icc", items = 1:4)
+plot(fit, "icc", items = c("1", "2", "3", "4"))
 plot(fit, "information")
 plot(fit, "wright")
 plot(fit, "convergence")

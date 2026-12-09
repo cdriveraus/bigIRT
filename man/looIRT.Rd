@@ -28,6 +28,17 @@ at their mode, so the result is conditional on them; that is mild when
 persons greatly outnumber the responses per item. Pareto k is the check that
 matters, and held-out cross-validation is the better tool when it is large.
 }
+\examples{
+\donttest{
+if (requireNamespace("loo", quietly = TRUE)) {
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+looIRT(fit, draws = 200, seed = 1)
+}
+}
+}
 \seealso{
 \code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}
 

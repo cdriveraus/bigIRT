@@ -92,7 +92,7 @@ fit
 #> Certificate: certified -- 7.1e-06 nats of predicted gain left, under 0.001 (fast curvature, 2 evaluations)
 ```
 
-That is 1.3 seconds for 60,000 responses on two cores. **Always check
+That is 1.2 seconds for 60,000 responses on two cores. **Always check
 the status line.** `strictly converged` is what you want; anything else
 means read `fit$laplaceStatus` and `checkConvergence()` before using the
 numbers.
@@ -148,7 +148,7 @@ persons <- merge(sim$personPars, fit$personPars, by = "id", suffixes = c(".true"
 local({
   op <- par(mfrow = c(1, 3), mar = c(4.2, 4.2, 2.2, 1)); on.exit(par(op))
   panels <- list(A = items[, c("A.true", "A.fit")], B = items[, c("B.true", "B.fit")],
-    Ability = persons[, c("X1.true", "X1.fit")])
+    Ability = persons[, c("Ability.true", "Ability.fit")])
   for(p in names(panels)){
     x <- panels[[p]][[1]]; y <- panels[[p]][[2]]
     plot(x, y, pch = 16, cex = .5, col = "#00000055",
@@ -169,7 +169,7 @@ so they scatter about a line flatter than the identity.
 |  |  |
 |----|----|
 | `fit$itemPars` | One row per item: `Item`, `A`, `B`, `C`, `D` |
-| `fit$personPars` | One row per person: `id`, one ability column per scale, one posterior SD per scale |
+| `fit$personPars` | One row per person: `id`, `Ability` and its posterior SD `AbilitySD` (`Ability_<scale>` and `AbilitySD_<scale>` with several scales) |
 | `fit$pars$Ability` | Ability point estimates, persons x scales |
 | `fit$covariateEffects` | Covariate effects, raw (`$Ability`) and standardised (`$AbilityStd`) |
 | `fit$pars$Abilitybeta` | Person-covariate coefficients, as estimated |
@@ -223,7 +223,9 @@ Other row-level output (`b_row`, `eta_row`, `row_ability`,
 
 `plot()` on a fit takes a `type`. Response curves come with the observed
 proportions in ability bins and their Wilson intervals, so you are
-comparing the model against the data:
+comparing the model against the data. Items are chosen by their labels
+in the data (here `1` to `120`), and in a multidimensional fit `scale`
+names the dimension the same way:
 
 ``` r
 plot(fit, type = "icc", items = 1:6)
@@ -324,7 +326,7 @@ checkConvergence(fit)
 #>       B 120 1.318e-02 7.576e-03 1.203e-03  53.4%
 #>       A 120 1.232e-02 7.371e-03 1.125e-03  46.6%
 #>  A_mean   1 2.178e-05 2.178e-05 2.178e-05   0.0%
-#>  B_mean   1 7.082e-16 7.082e-16 7.082e-16   0.0%
+#>  B_mean   1 2.089e-16 2.089e-16 2.089e-16   0.0%
 ```
 
 `plot(fit, "convergence")` draws the optimiser’s trace: objective,

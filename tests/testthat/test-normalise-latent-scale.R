@@ -107,7 +107,8 @@ test_that("normalise = TRUE changes nothing a fit predicts or reports about meas
     ## Every row's linear predictor is unchanged, from the moved rows.
     eta1 <- rowSums(as.matrix(f1$pars$row_loadings) * as.matrix(f1$pars$row_ability)) - f1$pars$b_row
     expect_equal(eta1, f0$pars$eta_row, tolerance = 1e-8, label = lab)
-    expect_true(all(paste0(colnames(f1$pars$Ability), "_SD") %in% names(f1$personPars)), label = lab)
+    sd_cols <- if(K == 1L) "AbilitySD" else paste0("AbilitySD_", seq_len(K))
+    expect_true(all(sd_cols %in% names(f1$personPars)), label = lab)
     expect_equal(f1$covariateEffects$AbilityStd, f0$covariateEffects$AbilityStd, tolerance = 1e-8,
       label = lab)
     if(requireNamespace("loo", quietly = TRUE))

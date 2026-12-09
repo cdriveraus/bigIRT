@@ -229,6 +229,21 @@ only when the data size, holdout, settings and model specification it was
 made under are identical; anything else is recomputed. Only completed steps
 are written. Fits are kept uncompressed and can be gigabytes.
 }
+\examples{
+\donttest{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+d <- as.data.frame(sim$dat)
+d$group <- d$id \%\% 2
+## Item 3 is one logit harder for group 1.
+hard <- d$Item == 3 & d$group == 1
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
+r
+r$spec
+}
+}
 \seealso{
 \code{\link[=modificationTests]{modificationTests()}}, \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}
 }

@@ -73,6 +73,15 @@ errors and effective parameter count that follow from it. With
 \code{priors = TRUE} the fit is penalised, so these describe posterior curvature
 rather than repeated sampling.
 }
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+info <- itemInformation(fit)
+info
+head(info$se)
+}
 \seealso{
 \code{\link[=checkConvergence]{checkConvergence()}}
 }

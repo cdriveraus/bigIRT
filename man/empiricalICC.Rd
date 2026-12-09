@@ -4,28 +4,24 @@
 \alias{empiricalICC}
 \title{Observed against model-implied response curves}
 \usage{
-empiricalICC(
-  fit,
-  items = NULL,
-  bins = 10L,
-  scale_index = 1L,
-  training_only = TRUE
-)
+empiricalICC(fit, items = NULL, bins = 10L, scale = NULL, training_only = TRUE)
 }
 \arguments{
 \item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{items}{Optional item index to restrict to.}
+\item{items}{Optional items to restrict to, by label, as in the first
+column of \code{fit$itemPars}.}
 
 \item{bins}{Integer. Number of ability bins.}
 
-\item{scale_index}{Integer. Latent dimension to bin on.}
+\item{scale}{The dimension to bin on, by its label in the data (a column
+name of \code{fit$pars$Ability}). Required when the fit has more than one.}
 
 \item{training_only}{Logical. Use training rows only.}
 }
 \value{
-A data frame of item, bin, count, mean ability, observed and
-expected proportion, and a Wilson interval.
+A data frame of item (its label), bin, count, mean ability,
+observed and expected proportion, and a Wilson interval.
 }
 \description{
 People are binned by fitted ability and the observed proportion correct in
@@ -42,3 +38,11 @@ symmetric shortfall as that artefact, and a one-sided or localised departure
 as misfit.
 }
 
+\examples{
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+## Items by their labels in the data
+empiricalICC(fit, items = c("1", "2"), bins = 5)
+}

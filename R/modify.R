@@ -38,8 +38,17 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
 #'   held-out person's log-likelihood, named by id); `NULL` when no person
 #'   was held out entirely.
 #' @family held-out evaluation
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' train <- which(sim$dat$id > 60)
+#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' h <- heldoutPersonLogLik(fit)
+#' head(h$by_person)
 #' @export
 heldoutPersonLogLik <- function(fit, cores = 1L, nodes = NULL){
+  bigIRT_local_threads(cores)
   sdat <- fit$prepared
   trn <- as.integer(sdat$trainingLogical) == 1L
   id <- as.integer(sdat$id)
@@ -151,6 +160,22 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
 #'   `improveModel()` result, or anything else holding them as `$base`.
 #' @return A list of arguments for [fitIRT()], `dat` among them.
 #' @seealso [heldoutGain()] to compare two such fits on held-out persons.
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' d <- as.data.frame(sim$dat)
+#' d$group <- d$id %% 2
+#' ## Item 3 is one logit harder for group 1.
+#' hard <- d$Item == 3 & d$group == 1
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
+#' args <- fitArgsFromSpec(d, r$spec, r$base)
+#' names(args)
+#' args$verbose <- 0  # change any argument before fitting
+#' refit <- do.call(fitIRT, args)
+#' }
 #' @export
 fitArgsFromSpec <- function(data, spec, base){
   if(is.list(base$base)) base <- base$base
@@ -171,6 +196,15 @@ fitArgsFromSpec <- function(data, spec, base){
 #'   a cluster-robust (CR1) standard error, as `improveModel(gateCluster = )`.
 #' @return A list: `gain` (nats, summed over persons) and `z`.
 #' @family held-out evaluation
+#' @examples
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' train <- which(sim$dat$id > 60)
+#' f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1, verbose = 0)
+#' f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' ## Does the 2PL predict the held-out persons better than the 1PL?
+#' heldoutGain(heldoutPersonLogLik(f1), heldoutPersonLogLik(f2))
 #' @export
 heldoutGain <- function(a, b, clusters = NULL){
   if(is.null(a$by_person) || is.null(b$by_person))
@@ -770,10 +804,24 @@ bigIRT_modify_null_p <- function(x, null){
 #'   p-values adjusted by Benjamini-Hochberg (`p_fdr`) within its kind; and
 #'   `dimensions`, the exploratory eigenpairs with their null draws.
 #' @seealso [improveModel()], [scoreTest()]
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+#'   logitCMean = -20, logitCSD = 0)
+#' d <- as.data.frame(sim$dat)
+#' d$group <- d$id %% 2
+#' ## Item 3 is one logit harder for group 1.
+#' hard <- d$Item == 3 & d$group == 1
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' modificationTests(fit, d, personCovariates = "group")
+#' }
 #' @export
 modificationTests <- function(fit, dat, personCovariates = character(), responseCovariates = character(),
   itemSets = character(), dif = c("B", "A"), difCovariates = NULL, asymptotes = c("lower", "upper"), purify = TRUE,
   exploratory = TRUE, nsimDim = 19L, minSetItems = 3L, shape = FALSE, cores = 1L, byDimension = list()){
+  bigIRT_local_threads(cores)
   bigIRT_check_options()
   if(is.null(difCovariates)) difCovariates <- c(personCovariates, responseCovariates)
   if(length(bad <- setdiff(difCovariates, c(personCovariates, responseCovariates))))

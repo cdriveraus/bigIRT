@@ -15,8 +15,9 @@ estfun.bigIRT_scores(
 \arguments{
 \item{x}{A \code{bigIRT_scores} object.}
 
-\item{items}{Items to include (default all). Each free parameter is a
-column, so for large banks choose items.}
+\item{items}{Items to include, by label, as in the first column of
+\code{fit$itemPars} (default all). Each free parameter is a column, so for
+large banks choose items.}
 
 \item{parameters}{Parameter types to include: any of \code{"B"}, \code{"A"} (all
 loadings), \code{"C"}, \code{"D"}.}
@@ -46,11 +47,18 @@ the outer product of these scores; \code{\link[=scoreTest]{scoreTest()}} uses ea
 expected information instead, which on thin items is better calibrated.
 }
 \examples{
-\dontrun{
+if (requireNamespace("sandwich", quietly = TRUE)) {
+set.seed(1)
+sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
 sc <- scoreContributions(fit)
-z <- covariate_per_person[as.integer(sc$person_labels)]
-gp <- strucchange::gefp(sc, fit = NULL, order.by = z,
-  scores = function(x) sandwich::estfun(x, items = "item7"))
-strucchange::sctest(gp, functional = "DM")
+## Each person's score for item 3's intercept and loading. A fluctuation
+## test orders these by a covariate, e.g. with strucchange::gefp(sc,
+## fit = NULL, order.by = z, scores = function(x) sandwich::estfun(x,
+## items = "3")).
+S <- sandwich::estfun(sc, items = "3")
+head(S)
+colSums(S)  # near zero at the fitted optimum, up to the item prior
 }
 }

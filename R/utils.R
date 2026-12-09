@@ -2,6 +2,12 @@
 
 `%||%` <- function(x, y) if(is.null(x)) y else x
 
+## personPars column names, as itemPars names loadings (A, A_math): the
+## quantity alone in one dimension, the quantity and the dimension's label in
+## several (Ability_math, AbilitySD_math).
+bigIRT_person_cols <- function(what, labels)
+  if(length(labels) == 1L) what else paste0(what, "_", labels)
+
 ## The CPUs this process may run on: its affinity mask where the platform has
 ## one (Linux; `nproc` counts the same), so a CPU reservation or taskset is
 ## respected, and every logical CPU elsewhere. parallel::detectCores() alone
