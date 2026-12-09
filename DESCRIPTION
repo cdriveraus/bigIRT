@@ -1,6 +1,6 @@
 Package: bigIRT
 Title: Item Response Theory for Large Sparse Data
-Version: 0.2.0
+Version: 0.3.0
 Authors@R:
     person(given = "Charles",
            family = "Driver",
@@ -9,9 +9,12 @@ Authors@R:
            comment = c(ORCID = "0000-0002-4174-2970"))
 Description: Fits binary item response theory (IRT) models to large, sparse
     data in long format, without forming the person-by-item matrix.
-    Estimation is by marginal maximum likelihood, with a Laplace approximation
-    to the integral over abilities that is refined by adaptive quadrature
-    where needed, or by the joint posterior mode. Models range from one- to
+    Estimation is by marginal maximum likelihood, with the Laplace
+    approximation of Tierney and Kadane (1986)
+    <doi:10.1080/01621459.1986.10478240> to the integral over abilities,
+    refined where needed by adaptive quadrature as in Pinheiro and Bates
+    (1995) <doi:10.1080/10618600.1995.10474663>, or by the joint posterior
+    mode. Models range from one- to
     four-parameter logistic, in one or several dimensions, with covariates on
     ability and on each item parameter. Also provides score tests for
     differential item functioning (DIF) and ability covariates, held-out
