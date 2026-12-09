@@ -7,8 +7,7 @@
 looIRT(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}, fitted with
-\code{control = irtControl(keepCovariance = TRUE)}.}
+\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
 
 \item{draws}{Integer. Posterior draws per person.}
 

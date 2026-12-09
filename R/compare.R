@@ -22,7 +22,7 @@
 #'   latent distribution; they are `NULL` for a simulation, whose `Ability` is
 #'   the latent variable itself, and for a fit that kept no posterior
 #'   precision.
-#' @export
+#' @noRd
 extractMIRTpars <- function(object, score_method = "EAP"){
   if(inherits(object, "bigIRT_simIRT")){
     ability <- as.matrix(object$Ability)
@@ -138,7 +138,7 @@ bigIRT_comparison_state_normalised <- function(state, referenceA = NULL,
   ## estimates, which are shrunk: those would flatten a fit's loadings by
   ## about a fifth at ten responses per person while the simulated truth,
   ## standardised by its true abilities, is left alone.
-  norm <- normaliseMIRT(
+  norm <- bigIRT_normalise_whiten(
     B = state$B,
     Ability = state$Ability,
     A = state$A,
@@ -291,7 +291,7 @@ bigIRT_comparison_attach_reference <- function(dt, id_cols, ref_name){
 #' loading pattern -- the `"raw"` form is already on the reference's metric and
 #' is the one to compare. The `"normalized"` form standardises each model by
 #' its latent distribution (`latent_sd` and `latent_mean` from
-#' [extractMIRTpars()]) and a simulation by its true abilities. A fit that
+#' `extractMIRTpars()`) and a simulation by its true abilities. A fit that
 #' kept no posterior precision has no latent moments and is standardised by
 #' the spread of its point estimates, which are shrunk toward the prior mean:
 #' that flattens its loadings by roughly the square root of the reliability
@@ -302,8 +302,8 @@ bigIRT_comparison_attach_reference <- function(dt, id_cols, ref_name){
 #'   and any number of fitted `bigIRT` and/or `mirt` models.
 #' @param score_method Character string passed to `mirt::fscores()` when
 #'   extracting abilities from `mirt` fits.
-#' @param normaliseScale Numeric scalar passed to [normaliseMIRT()].
-#' @param normaliseMean Numeric scalar or vector passed to [normaliseMIRT()].
+#' @param normaliseScale Numeric scalar passed to `bigIRT_normalise_whiten()`.
+#' @param normaliseMean Numeric scalar or vector passed to `bigIRT_normalise_whiten()`.
 #' @param curveSampleN Integer. Number of multivariate-normal theta draws used
 #'   to compute item-response-curve RMSE against the reference model for each
 #'   item and form. Default is 50.
@@ -313,7 +313,7 @@ bigIRT_comparison_attach_reference <- function(dt, id_cols, ref_name){
 #'   Each table is in long format with a `source` column, a source-specific
 #'   `value` column, and a `referenceVal` column holding the aligned value from
 #'   the reference model.
-#' @export
+#' @noRd
 compareIRTmodels <- function(models, score_method = "EAP", normaliseScale = 1,
   normaliseMean = 0, curveSampleN = 50L){
   if(!is.list(models) || length(models) == 0L) stop("models must be a non-empty list.")

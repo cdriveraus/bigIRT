@@ -1,6 +1,6 @@
-## dropPerfectScores() is exported, so it must not write into the caller's
-## table: working columns added by reference before the first subset would
-## stay behind in the caller's data.
+## dropPerfectScores() is handed fitIRT()'s input, so it must not write into
+## the caller's table: working columns added by reference before the first
+## subset would stay behind in the caller's data.
 
 cascade_data <- function(){
   ## Person 1 is perfect. Once they go, item I3 is all wrong; once it goes,

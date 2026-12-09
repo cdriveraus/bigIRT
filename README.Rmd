@@ -98,25 +98,32 @@ parameter count, reliability and the held-out prediction together:
 summary(fit)
 ```
 
-Against the parameters `simIRT()` generated (`normaliseIRT()` first, since
-estimated and generating parameters sit on different metrics):
+Against the parameters `simIRT()` generated. The simulation and the fit both
+have standard normal abilities, so they are on the same metric already and
+compare directly. `sim$itemPars` and `sim$personPars` have the shape and
+convention of the fit's own tables (`B` an intercept, as `fitIRT()` reports
+it), so the comparison is a join:
 
-```{r recovery, fig.width=9, fig.height=3.4, fig.alt="Three scatter plots of estimates against generating values, for discrimination, intercept and ability, each with the identity line drawn. All three scatter tightly along the line, the discrimination panel most closely at r = 0.95, and the 2,000 ability estimates in a wider band at r = 0.90."}
-truth <- normaliseIRT(B = sim$B, Ability = sim$Ability, A = sim$A)
-est   <- normaliseIRT(B = fit$itemPars$B, Ability = fit$pars$Ability,
-                      A = fit$itemPars$A)
+```{r recovery, fig.width=9, fig.height=3.4, fig.alt="Three scatterplots of estimate against generating value, each with a red identity line. Loadings (A, r = 0.95) and intercepts (B, r = 0.99) lie along the line. Abilities (r = 0.90) form a broader cloud that is flatter than the line at both ends, as shrunk estimates should be."}
+items   <- merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))
+persons <- merge(sim$personPars, fit$personPars, by = "id", suffixes = c(".true", ".fit"))
 
 local({
   op <- par(mfrow = c(1, 3), mar = c(4.2, 4.2, 2.2, 1)); on.exit(par(op))
-  for(p in c("A", "B", "Ability")){
-    r <- cor(as.numeric(truth[[p]]), as.numeric(est[[p]]))
-    plot(truth[[p]], est[[p]], pch = 16, cex = .5, col = "#00000055",
+  panels <- list(A = items[, c("A.true", "A.fit")], B = items[, c("B.true", "B.fit")],
+    Ability = persons[, c("X1.true", "X1.fit")])
+  for(p in names(panels)){
+    x <- panels[[p]][[1]]; y <- panels[[p]][[2]]
+    plot(x, y, pch = 16, cex = .5, col = "#00000055",
       xlab = "generating value", ylab = "estimate",
-      main = sprintf("%s   (r = %.3f)", p, r))
+      main = sprintf("%s   (r = %.3f)", p, cor(x, y)))
     abline(0, 1, col = "red")
   }
 })
 ```
+
+The ability estimates are posterior modes, shrunk toward the prior mean, so
+they scatter about a line flatter than the identity.
 
 ### What comes back
 
@@ -167,7 +174,7 @@ the internal person-sorted order. `fit$pars$originalRow` maps between the two.
 | `dropPerfectScores` | Drops people and items all right or all wrong in the training rows before fitting |
 | `keepInternals` | Needed by `itemInformation()` and the tidiers |
 | `priors` | `TRUE`, `FALSE`, or `irtPriors(...)` to change some of the priors |
-| `control` | `irtControl(...)`: how the fit is computed -- `refine`, `certify`, `maxIter`, `tol`, `keepCovariance` (needed by `looIRT()`; large), `diagnostics` (the optimiser trace for `plot(fit, "convergence")`), and the empirical-Bayes settings |
+| `control` | `irtControl(...)`: how the fit is computed -- `refine`, `certify`, `maxIter`, `tol`, `keepCovariance` (store each person's posterior covariance; large), `diagnostics` (the optimiser trace for `plot(fit, "convergence")`), and the empirical-Bayes settings |
 
 ## Diagnostics and plots
 
@@ -175,7 +182,7 @@ the internal person-sorted order. `fit$pars$originalRow` maps between the two.
 proportions in ability bins and their Wilson intervals, so you are comparing
 the model against the data:
 
-```{r icc, fig.width=9, fig.height=6, fig.alt="Six panels, one per item. Each shows the fitted 2PL response curve with binned observed proportions and their 95 percent Wilson intervals plotted over it, and the points track the curves. Item 2 is nearly flat, and item 3 rises only above ability 1, with every observed proportion near zero."}
+```{r icc, fig.width=9, fig.height=6, fig.alt="Six panels, one per item. Each shows the fitted 2PL response curve with binned observed proportions and their 95 percent Wilson intervals plotted over it, and the points track the curves. Item 2 is nearly flat, and item 3 rises only above ability 1, with every observed proportion near zero except the top bin's, about 0.3."}
 plot(fit, type = "icc", items = 1:6)
 ```
 
@@ -191,12 +198,15 @@ plot(fit, type = "information")
 
 A person-item map compares where the people are with where the items are:
 
-```{r wright, fig.width=8, fig.height=6, fig.alt="Two stacked histograms on a shared ability axis. The upper panel shows the 2,000 person abilities, roughly normal and centred at zero. The lower panel shows the item intercepts, also concentrated near zero but with a long right tail and one isolated item out near 3.8."}
+```{r wright, fig.width=8, fig.height=6, fig.alt="Two histograms on a common ability axis. Above, the estimated abilities, roughly normal about zero between -2.4 and 2.5. Below, the item locations, mostly between -2 and 2, with one item near -3.6, two near -2.5, and two beyond 2.4."}
 plot(fit, type = "wright")
 ```
 
-The isolated item out near 3.8 is item 3 from the panel above. This is how you
-find those without looking at every curve.
+Items are placed at their location, the ability at which the curve is half way
+up (`B / A`). The items cover the people, with a few beyond them at both
+ends. Item 3, at 2.5, is past every estimated ability. A location divides by
+the loading, so it is poorly determined where the loading is small: the two
+items furthest out at the bottom load 0.44 and 0.13.
 
 `itemFit()` gives infit and outfit in one pass over the responses, and
 `reliability()` the empirical and marginal coefficients:
@@ -234,10 +244,10 @@ checkConvergence(fit)
 ```
 
 `plot(fit, "convergence")` draws the optimiser's trace: objective, gradient
-norm, how far the item and person blocks moved, posterior spread, timing, and
-the two stopping criteria.
+norm, how far the item and person blocks moved, posterior spread, time per
+evaluation, and relative improvement.
 
-```{r convergence, fig.width=10, fig.height=7, message=FALSE, fig.alt="Six diagnostic panels against outer iteration: the objective and the gradient norm both descend to a floor, item and person parameter movement decays toward zero, posterior spread is flat, per-iteration timing is small and irregular, and the strict and stability criteria both flatten at the end."}
+```{r convergence, fig.width=10, fig.height=7, message=FALSE, fig.alt="Six diagnostic panels against outer iteration: the objective and the gradient norm both descend to a floor, item and person parameter movement decays toward zero, the mean posterior SD falls from 0.50 to settle at 0.41 by the seventh iteration while the maximum stays near 0.61, the time per evaluation is small and irregular, and the relative improvement drops to zero after the first few iterations."}
 plot(fit, type = "convergence")
 ```
 
@@ -251,8 +261,7 @@ unlist(heldoutResponseMetrics(fit))
 ```
 
 `informationCriteria()` gives AIC and BIC with the person parameters correctly not counted,
-and `looIRT()` runs PSIS-LOO over draws from the person posteriors (refit with
-`control = irtControl(keepCovariance = TRUE)` first).
+and `looIRT()` runs PSIS-LOO over draws from the person posteriors.
 
 ```{r ic}
 informationCriteria(fit)
@@ -407,16 +416,24 @@ fitL <- fitIRT(dat, pl = 2, loadings = L, marginalApprox = "laplace",
 ```
 
 `loadingsFixed` takes over when you want an entry free at a chosen starting
-value, or fixed at a value that is not `NA`. `normaliseMIRT()` rotates and
-scales a multidimensional solution for comparison.
+value, or fixed at a value that is not `NA`.
+
+`normaliseIRT(fit)` re-expresses a solution on a chosen latent mean and SD,
+dimension by dimension, and `fitIRT(normalise = TRUE)` does the same to the
+whole fit. Each dimension is rescaled on its own, so the loading pattern and
+the latent correlation are kept, and the scale comes from the latent
+distribution, not from the shrunk ability estimates. It sets each solution's
+own latent distribution to the target, so two fits share a metric afterwards
+only if they describe the same population: fits to different samples need
+their item parameters linked instead.
 
 ## Reporting and interop
 
-`tidyIRT()`, `glanceIRT()` and `augmentIRT()` return tidy data frames, and are
-registered against `broom`'s generics when broom is installed. Standard errors
-are carried onto the reported parameter scale by the delta method, since
-discrimination is estimated as a softplus pre-image and the asymptotes as
-logits:
+`tidyIRT()` returns the item parameters as a tidy data frame, and with broom
+installed `broom::tidy()`, `broom::glance()` and `broom::augment()` work on a
+fit. Standard errors are carried onto the reported parameter scale by the
+delta method, since discrimination is estimated as a softplus pre-image and
+the asymptotes as logits:
 
 ```{r tidy}
 subset(tidyIRT(fit, conf.int = TRUE), item %in% c("1", "2", "3"))
@@ -427,9 +444,10 @@ subset(tidyIRT(fit, conf.int = TRUE), item %in% c("1", "2", "3"))
 Statistics that need the wide matrix are better taken from `mirt`. `as.mirt()`
 converts a fit into a fixed-parameter mirt object, which opens `itemfit()`,
 `personfit()`, `M2()`, `residuals(type = "Q3")`, `itemplot()` and `DIF()`. It
-refuses rather than attempts a fit too large to hold in a matrix, and
-`checkAsMirt()` verifies the conversion against bigIRT's own response
-function.
+refuses rather than attempts a fit too large to hold in a matrix. Before
+returning, it checks every item's response curve in the mirt object against
+bigIRT's own, and stops if any probability differs, since a wrong translation
+would give diagnostics that look entirely reasonable.
 
 ```{r mirt, eval=FALSE}
 mo <- as.mirt(fit)
@@ -437,26 +455,23 @@ mirt::M2(mo)
 mirt::residuals(mo, type = "Q3")
 ```
 
-`extractMIRTpars()` and `compareIRTmodels()` go the other way, from mirt into
-bigIRT.
-
 ## Function reference
 
 | | |
 |---|---|
 | `fitIRT()`, `irtControl()`, `irtPriors()` | Fit a model; its tuning and its priors |
 | `simIRT()` | Simulate data in the expected format |
-| `summary()`, `plot()`, `logLik()`, `vcov()`, `nobs()` | Standard methods on a fit |
-| `checkConvergence()`, `plotLaplaceDiagnostics()` | Convergence |
+| `summary()`, `plot()`, `logLik()`, `vcov()`, `nobs()` | Standard methods on a fit; `?fitIRT` lists everything that takes one, `?plot.bigIRT_fit` the plots |
+| `checkConvergence()`, `plot(fit, "convergence")` | Convergence |
 | `itemInformation()`, `testInformation()` | Information and standard errors |
 | `reliability()`, `itemFit()`, `empiricalICC()` | Measurement diagnostics |
 | `heldoutResponseMetrics()` (responses), `heldoutPersonLogLik()`, `heldoutGain()` (persons), `informationCriteria()`, `looIRT()` | Validation and model comparison |
 | `scoreContributions()`, `scoreTest()` | Score tests of DIF and ability covariates, without refitting |
 | `modificationTests()`, `improveModel()`, `fitArgsFromSpec()` | Screen and build a model: covariates, DIF, asymptotes, dimensions; refit a specification |
 | `wleIRT()` | Weighted-likelihood person scores |
-| `normaliseIRT()`, `normaliseMIRT()` | Put parameter sets on a common metric |
-| `tidyIRT()`, `glanceIRT()`, `augmentIRT()`, `reportIRT()` | Reporting |
-| `as.mirt()`, `extractMIRTpars()`, `compareIRTmodels()`, `checkAsMirt()` | mirt |
+| `normaliseIRT()` | Put a solution on a chosen latent mean and SD |
+| `tidyIRT()`, `reportIRT()` | Reporting |
+| `as.mirt()` | Hand a fit to mirt |
 
 ## Joint MAP (`marginalApprox = "map"`)
 
@@ -475,15 +490,17 @@ not the data: the likelihood is unchanged when every loading is scaled up and
 every ability down, and the joint mode trades the persons' ability prior
 against the items' loading prior, so loadings come out inflated and abilities
 shrunk, the more so the more persons there are per item. Compare it with other
-fits only after linking or normalising (`normaliseIRT()`). For the same reason
-it cannot estimate the latent correlation, and `estimateAbilityCorr = TRUE` is
+fits only after linking the item parameters. Normalising is not enough:
+`normaliseIRT()` warns on such a fit, and on simulated 2PL data left loadings
+that had been 5.9 times the generating values at 1.3 times them. Because its
+scale comes from the priors, it also cannot estimate the latent correlation, and `estimateAbilityCorr = TRUE` is
 an error under it. `logLik()` reports the same model's marginal likelihood at
 the MAP estimates, so information criteria compare the two estimators on one
 scale.
 
-`"none"` is accepted as its former name. Until 0.2.0 this estimator was a Stan
-model optimised over every person and item coordinate at once; it is now C++
-and runs through the same optimiser as the Laplace path. On the same data the
+Before 0.2.0 this estimator was called `"none"` and was a Stan model optimised
+over every person and item coordinate at once; it is now C++ and runs through
+the same optimiser as the Laplace path. On the same data the
 two implementations agree to the optimiser's tolerance.
 
 ## Notes
@@ -495,5 +512,6 @@ two implementations agree to the optimiser's tolerance.
 - `logLik(fit)` is the marginal log-likelihood. `fit$optim$logLik` is the
   optimiser objective, which differs from it by constants; use `logLik()` for
   anything comparative.
-- `vignette("laplace-objective")` derives the objective and its gradient. It is
-  written for someone changing the package, not for using it.
+- `dev/laplace-objective.Rmd` in the source repository derives the objective
+  and its gradient. It is written for someone changing the package, not for
+  using it.

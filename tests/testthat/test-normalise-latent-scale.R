@@ -6,7 +6,7 @@
 ## by that spread, a fit's discriminations would flatten by about a quarter --
 ## on a metric the ability prior has already fixed -- while a simulated truth,
 ## standardised by its true abilities, is left alone, so curve recovery would
-## favour whichever engine's slopes are steeper. normaliseIRT/normaliseMIRT,
+## favour whichever engine's slopes are steeper. normaliseIRT,
 ## compareIRTmodels' "normalized" form and fitIRT(normalise = TRUE) all use
 ## the latent distribution. Separately, normaliseIRT(robust = TRUE) sets a
 ## standard deviation, not the interquartile range, to normaliseScale.
@@ -70,16 +70,16 @@ test_that("a mirt fit is standardised by its estimated latent distribution", {
 ## and the row-level parameters looIRT() reads. logLik() must not move with
 ## the rewritten abilityPrior's normalising constant.
 test_that("normalise = TRUE changes nothing a fit predicts or reports about measurement", {
-  ## (With an estimated correlation the normalising map whitens the
-  ## abilities -- theta' = (theta - centre) L^-1, which mixes the dimensions
-  ## -- so per-dimension reliability is a property of different variables
-  ## and is checked only where the map is diagonal; everything else must
-  ## hold either way.)
+  ## The map is diagonal, one scale and shift per dimension, so it holds with
+  ## an estimated correlation as well: the dimensions keep their meaning, a
+  ## loading fixed at zero stays zero, and the correlation is unchanged.
   for(cfg in list(list(K = 1L, ecorr = FALSE), list(K = 2L, ecorr = FALSE), list(K = 2L, ecorr = TRUE))){
     K <- cfg$K
     set.seed(70 + K)
+    R <- matrix(.6, K, K); diag(R) <- 1
     s <- simIRT(Nsubs = 600, Nitems = 15 * K, Nscales = K, NitemsAnswered = 15 * K,
-      AMean = 1.5, ASD = .3, BMean = .5, BSD = 1, logitCMean = -20, logitCSD = 0)
+      AMean = 1.5, ASD = .3, BMean = .5, BSD = 1, logitCMean = -20, logitCSD = 0,
+      AbilityCorr = R)
     d <- data.table::as.data.table(s$dat)
     d[, x := stats::rnorm(1), by = id]
     d[, score := as.integer(stats::runif(.N) <
@@ -92,8 +92,14 @@ test_that("normalise = TRUE changes nothing a fit predicts or reports about meas
     lab <- paste0("K = ", K, if(cfg$ecorr) ", correlation estimated" else "")
     ## Asserted first, so the rest cannot pass by nothing having moved.
     expect_gt(max(abs(f1$pars$Ability - f0$pars$Ability)), .1, label = lab)
-    if(!cfg$ecorr)
-      expect_equal(reliability(f1)$empirical, reliability(f0)$empirical, tolerance = 1e-8, label = lab)
+    expect_equal(reliability(f1)$empirical, reliability(f0)$empirical, tolerance = 1e-8, label = lab)
+    expect_equal(f1$abilityPrior$corr, f0$abilityPrior$corr, tolerance = 1e-10, label = lab)
+    expect_identical(as.matrix(f1$pars$A) == 0, as.matrix(f0$pars$A) == 0, label = lab)
+    ## normaliseIRT() on the unnormalised fit gives the same parameters.
+    n0 <- normaliseIRT(f0, normaliseMean = .3)
+    expect_equal(unname(n0$A), unname(as.matrix(f1$pars$A)), tolerance = 1e-10, label = lab)
+    expect_equal(unname(n0$B), unname(as.numeric(f1$pars$B)), tolerance = 1e-10, label = lab)
+    expect_equal(unname(n0$Ability), unname(as.matrix(f1$pars$Ability)), tolerance = 1e-10, label = lab)
     expect_equal(as.numeric(logLik(f1)), as.numeric(logLik(f0)), tolerance = 1e-10, label = lab)
     ## Abilities are still base + xbar' beta, on the new metric.
     recon <- f1$personPosterior$mode + f1$pars$personPredsMean %*% t(f1$pars$Abilitybeta)
@@ -102,10 +108,27 @@ test_that("normalise = TRUE changes nothing a fit predicts or reports about meas
     eta1 <- rowSums(as.matrix(f1$pars$row_loadings) * as.matrix(f1$pars$row_ability)) - f1$pars$b_row
     expect_equal(eta1, f0$pars$eta_row, tolerance = 1e-8, label = lab)
     expect_true(all(paste0(colnames(f1$pars$Ability), "_SD") %in% names(f1$personPars)), label = lab)
-    if(K == 1L)
-      expect_equal(f1$covariateEffects$AbilityStd, f0$covariateEffects$AbilityStd, tolerance = 1e-8)
+    expect_equal(f1$covariateEffects$AbilityStd, f0$covariateEffects$AbilityStd, tolerance = 1e-8,
+      label = lab)
     if(requireNamespace("loo", quietly = TRUE))
       expect_equal(suppressWarnings(looIRT(f1, draws = 40L, seed = 9))$estimates,
         suppressWarnings(looIRT(f0, draws = 40L, seed = 9))$estimates, tolerance = 1e-8, label = lab)
   }
+})
+
+test_that("normalising a joint-MAP fit warns, because it does not recover the latent scale", {
+  set.seed(11)
+  sim <- simIRT(Nsubs = 3000, Nitems = 30, Nscales = 1, NitemsAnswered = 20,
+    AMean = 1.2, ASD = .3, BMean = 0, BSD = 1, logitCMean = -20, logitCSD = 0)
+  fit <- function(...) suppressWarnings(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0,
+    dropPerfectScores = FALSE, ...))
+  map <- fit(marginalApprox = "map")
+  expect_warning(n <- normaliseIRT(map), "joint-MAP")
+  expect_warning(fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0, dropPerfectScores = FALSE,
+    marginalApprox = "map", normalise = TRUE), "joint-MAP")
+  expect_no_warning(normaliseIRT(fit()), message = "joint-MAP")
+  ## What the warning is for: normalised, the loadings are still well above the
+  ## generating ones. Normalising multiplies them by n$scale.
+  m <- merge(sim$itemPars, map$itemPars, by = "Item", suffixes = c(".true", ".fit"))
+  expect_gt(exp(mean(log(m$A.fit / m$A.true))) * n$scale[1], 1.15)
 })

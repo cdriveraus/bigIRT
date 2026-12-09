@@ -26,14 +26,35 @@ test_that("coerced response curves match bigIRT's own, for every model type", {
   for(cfg in list(list(pl = 2L, K = 1L), list(pl = 3L, K = 1L),
                   list(pl = 4L, K = 1L), list(pl = 2L, K = 2L))){
     f <- mk_fit(cfg$pl, cfg$K)
-    ck <- checkAsMirt(f)
+    ## as.mirt() checks every item's curves itself and stops on a mismatch.
+    ck <- attr(as.mirt(f), "bigIRT")$curve_check
     ## A boundary nudge on the guessing and upper asymptote moves every 2PL
     ## and 3PL trace line by exactly its size and reads as a
     ## parameterisation error, so any nudge has to sit well below the bound.
-    expect_true(ck$agrees,
-      info = sprintf("pl=%d K=%d max|dP|=%.2e", cfg$pl, cfg$K, ck$max_abs_difference))
-    expect_lt(ck$max_abs_difference, 1e-6)
+    expect_lt(ck$max_abs_difference, 1e-6,
+      label = sprintf("pl=%d K=%d max|dP|", cfg$pl, cfg$K))
+    expect_equal(ck$items_checked, nrow(f$itemPars))
   }
+})
+
+test_that("the curve check catches a wrong translation, and as.mirt refuses one", {
+  skip_if_not_installed("mirt")
+  f <- mk_fit(2L, 2L)
+  ## A mirt object built from other parameters stands in for a wrong
+  ## translation: one item's intercept moved, and separately one item's
+  ## loading carried to the other dimension.
+  g <- f; g$itemPars$B[3] <- g$itemPars$B[3] + .5
+  ck <- bigIRT_mirt_curve_check(f, as.mirt(g, check = FALSE))
+  expect_gt(ck$max_abs_difference, .01)
+  expect_equal(ck$worst_item, 3L)
+  h <- f; j <- unname(which(h$pars$A[, 1] != 0)[1])
+  h$pars$A[j, ] <- rev(h$pars$A[j, ])
+  ck <- bigIRT_mirt_curve_check(f, as.mirt(h, check = FALSE))
+  expect_gt(ck$max_abs_difference, .01)
+  expect_equal(ck$worst_item, j)
+  local_mocked_bindings(bigIRT_mirt_curve_check = function(fit, mirt_fit)
+    list(max_abs_difference = .2, worst_item = 1L, items_checked = 1L, tolerance = 1e-6))
+  expect_error(as.mirt(f), "does not reproduce this fit's response curves")
 })
 
 test_that("mirt's diagnostics run through the coerced object", {

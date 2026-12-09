@@ -7,8 +7,7 @@
 reliability(fit)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}, fitted with
-\code{control = irtControl(keepCovariance = TRUE)}.}
+\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
 }
 \value{
 A data frame with one row per latent dimension.

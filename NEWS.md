@@ -1,5 +1,78 @@
 # bigIRT (development version)
 
+## A smaller exported interface
+
+Nine functions are no longer exported. Each either duplicated something
+better, or served the package's own simulation studies rather than an
+analysis:
+
+* `plotLaplaceDiagnostics()`: use `plot(fit, "convergence")`, which it was.
+* `checkAsMirt()`: `as.mirt()` now checks every item's response curve itself
+  (`check = TRUE`) and stops on a mismatch; the result is in
+  `attr(, "bigIRT")$curve_check`.
+* `normaliseMIRT()`: `normaliseIRT()` now takes any number of dimensions.
+* `glanceIRT()`, `augmentIRT()`: still registered as `broom::glance()` and
+  `broom::augment()` methods.
+* `dropPerfectScores()`: `fitIRT(dropPerfectScores = TRUE)` still does it.
+* `IRTcurve()`, `extractMIRTpars()`, `compareIRTmodels()`: simulation-study
+  tools, still available as `bigIRT:::`.
+
+`?fitIRT` (also `?bigIRT_fit`) now lists everything that takes a fit, and
+`?plot.bigIRT_fit` documents the four plots, which had no help page.
+`print()` on a fit that did not converge points to `checkConvergence()` and
+`plot(fit, "convergence")`.
+
+## Normalisation
+
+* `normaliseIRT()` takes a fit, `normaliseIRT(fit)`, and then uses the
+  fit's latent mean and SD (posterior modes plus posterior variance) rather
+  than the spread of its shrunk ability estimates, which flattens the
+  loadings by about a fifth at ten responses per person. Parameters are
+  given by name (`B =`, `A =`, `Ability =`); a positional call is an error.
+  `robust` now defaults to `FALSE` and `normbase` is gone.
+* In more than one dimension `normaliseIRT()` and `fitIRT(normalise = TRUE)`
+  rescale each dimension on its own. They used to whiten the abilities, which
+  mixes correlated dimensions: on a two-dimensional fit with an estimated
+  correlation of .60, `normalise = TRUE` turned 30 loadings fixed at zero into
+  cross-loadings up to 1.22, reported the correlation as .07 (that of the
+  transformed point estimates, overwriting the estimate), and changed the
+  second dimension's reliability from .90 to .80. Now the loading pattern, the
+  latent correlation, per-dimension reliability and the standardised
+  covariate effects are all unchanged by normalising
+  (`test-normalise-latent-scale.R`). `abilityPrior$corr_latent` is gone, since
+  `abilityPrior$corr` is no longer overwritten.
+* `normaliseIRT()`'s help called `B` a difficulty; it is the intercept that
+  `fitIRT()` reports.
+* Normalising a joint-MAP fit (`marginalApprox = "map"`), with either
+  function, now warns. Its latent scale is set by the priors, and the person
+  posteriors do not recover it: on simulated 2PL data, loadings 5.9 times the
+  generating values came out 1.3 times them. The README had recommended
+  normalising such a fit before comparing it; it now says to link the item
+  parameters.
+
+## Fixes
+
+* The README's recovery example compared the fit's intercepts with
+  `sim$B`, a difficulty in `simIRT()`'s default mode, and normalised the fit
+  by the spread of its shrunk ability estimates. The intercept panel read
+  r = .90 where the comparison on one convention reads .99. It now joins
+  `sim$itemPars` to `fit$itemPars`, which share a convention and a metric.
+* `plot(fit, "wright")` placed items at their intercept `B`, which is their
+  location on the ability axis only when the discrimination is 1. Items are
+  now at `B / A`, where the curve is half way up.
+* `plot(fit, "convergence")` on a fit without a trace asked for a
+  `laplaceDiagnostics` argument that no longer exists; it now names
+  `control = irtControl(diagnostics = TRUE)`.
+* `reliability()`, `looIRT()` and `vcov(fit, "person")` stopped unless the
+  fit had been made with `irtControl(keepCovariance = TRUE)`, though every
+  fit keeps each person's posterior precision, which is all they need. They
+  now invert it. `summary()` catches the error, so on a default fit it left
+  reliability out without saying so. The optimiser trace likewise recorded
+  no posterior spread, and `plot(fit, "convergence")` drew that panel empty.
+* `reportIRT()` writes its intermediate files to a temporary directory rather
+  than into the installed package's own, and evaluates the template in the
+  package namespace, so it does not depend on bigIRT being attached.
+
 ## Score-based tests of covariate relations after a fit
 
 * `scoreContributions()` returns, for any fit, each response's contribution

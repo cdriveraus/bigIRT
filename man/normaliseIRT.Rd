@@ -2,65 +2,99 @@
 % Please edit documentation in R/normalise.R
 \name{normaliseIRT}
 \alias{normaliseIRT}
-\title{Normalise one-dimensional IRT parameters}
+\title{Put IRT parameters on a chosen latent metric}
 \usage{
 normaliseIRT(
-  B,
-  Ability,
-  A,
-  normbase = "Ability",
+  fit = NULL,
+  B = NULL,
+  A = NULL,
+  Ability = NULL,
+  AbilitySD = NULL,
+  AbilityMean = NULL,
   normaliseScale = 1,
   normaliseMean = 0,
-  robust = TRUE,
-  AbilitySD = NULL,
-  AbilityMean = NULL
+  robust = FALSE
 )
 }
 \arguments{
-\item{B}{Vector of item difficulty parameters.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}. Its item parameters, abilities and latent
+moments are used. Give either \code{fit} or \code{B}, \code{A} and \code{Ability}, by name.}
 
-\item{Ability}{Vector of persons' ability parameters.}
+\item{B}{Item intercepts, one per item, on the convention \code{\link[=fitIRT]{fitIRT()}}
+reports: the linear predictor is \code{Ability \%*\% t(A) - B}. A difficulty \code{b}
+in \code{A * (Ability - b)} corresponds to the intercept \code{A * b}.}
 
-\item{A}{Vector of item discrimination parameters.}
+\item{A}{Item loadings: a vector (one dimension) or an item-by-dimension
+matrix.}
 
-\item{normbase}{The base from which the normalisation should be calculated. Can be 'Ability' or 'B'.}
+\item{Ability}{Person abilities: a vector (one dimension) or a
+person-by-dimension matrix.}
 
-\item{normaliseScale}{The scale to normalise to.}
+\item{AbilitySD, AbilityMean}{The latent standard deviation and mean of each
+dimension on the solution's own metric. By default the latent moments of
+\code{fit}, or the spread and centre of \code{Ability}.}
 
-\item{normaliseMean}{The mean to normalise to. The default is 0 for the
-supported \code{normbase} values ('Ability' or 'B').}
+\item{normaliseScale}{Target latent standard deviation.}
 
-\item{robust}{If TRUE, the location and scale come from the median and the
-interquartile range, the latter converted to a standard deviation
-(divided by 1.349, its value for a normal distribution), so that a
-normal latent variable ends with standard deviation
-\code{normaliseScale}.}
+\item{normaliseMean}{Target latent mean, one value or one per dimension.}
 
-\item{AbilitySD, AbilityMean}{Optional latent standard deviation and mean of
-the solution, used in place of the spread and centre of \code{Ability}
-when \code{normbase = 'Ability'}. Supply them when \code{Ability} holds
-point estimates (MAP, EAP): those are shrunk toward the prior mean, so
-their spread understates the latent scale by roughly the square root of
-the reliability, and normalising by it flattens the discriminations by
-the same factor. For a \code{fitIRT} fit, \code{extractMIRTpars()} returns
-them as \code{latent_sd} and \code{latent_mean}.}
+\item{robust}{Logical. When the moments are taken from \code{Ability}, use the
+median and the interquartile range (converted to a standard deviation,
+divided by 1.349) in place of the mean and standard deviation.}
 }
 \value{
-A list containing the normalised A, B, and Ability parameters, and
-for \code{normbase} 'Ability' or 'B' the \code{center} and \code{scale}
-of the transform: the normalised abilities are
-\code{(Ability - center) / scale + normaliseMean}.
+A list: \code{A}, \code{B} and \code{Ability} on the new metric, in the shapes
+they were given (a fit's \code{A} and \code{Ability} are matrices), and the
+transform, \code{center} and \code{scale}, one value per dimension.
 }
 \description{
-Rescales item and person parameters to a reference ability distribution,
-or to the distribution of the difficulties; \code{\link[=normaliseMIRT]{normaliseMIRT()}} does the same
-for several dimensions.
+Re-expresses item and person parameters on a metric whose latent ability
+distribution has mean \code{normaliseMean} and standard deviation
+\code{normaliseScale} on every dimension, without changing a single response
+curve. With the linear predictor \code{Ability \%*\% t(A) - B}, abilities move to
+\code{(Ability - center) / scale + normaliseMean}, loadings to \code{A * scale} (by
+dimension), and intercepts to match. Each dimension is rescaled on its own,
+so a loading fixed at zero stays zero and the latent correlation is
+unchanged.
+}
+\details{
+The transform has to come from the latent distribution, not from the
+spread of ability point estimates. Point estimates (MAP, EAP) are shrunk
+toward the prior mean, so their standard deviation understates the latent
+one by roughly the square root of the reliability, and standardising by it
+flattens the discriminations by the same factor: about a fifth at ten
+responses per person. Given a fit, the latent mean and SD come from its
+person posteriors (the variance of the posterior modes plus the mean
+posterior variance). Given parameters, pass \code{AbilitySD} and \code{AbilityMean}
+unless \code{Ability} is the latent variable itself, as a simulation's
+generating abilities are.
+
+Normalising sets each solution's own latent distribution to the target.
+Two solutions are on a common metric afterwards only if they describe the
+same population; fits to different samples need their item parameters
+linked instead. Conversely, two solutions that already share an
+identification, such as a \code{\link[=fitIRT]{fitIRT()}} fit and the \code{\link[=simIRT]{simIRT()}} data it was fitted
+to (both with standard normal abilities), are on the same metric already and
+need no normalising.
+
+Nor does normalising put a joint-MAP fit (\code{marginalApprox = "map"}) on the
+metric of a marginal one. Its latent scale is set by the priors, and the
+person posteriors do not recover it: on simulated 2PL data, loadings 5.9
+times the generating values came out 1.3 times them after normalising. It
+warns; link the item parameters instead.
 }
 \examples{
-B <- rnorm(100,2,1)
-Ability <- rnorm(500,3,.5)
-A <- rnorm(100,1.4,.05)
-normaliseIRT(B, Ability, A, normbase='B')
-
-
+## A solution whose abilities have mean 3 and SD 0.5, put on the standard
+## normal metric. The response curves are unchanged.
+set.seed(1)
+Ability <- rnorm(500, 3, .5)
+A <- rlnorm(20, 0, .2)
+B <- rnorm(20, 3, 1)
+n <- normaliseIRT(B = B, A = A, Ability = Ability, AbilitySD = .5, AbilityMean = 3)
+range((Ability \%o\% A - rep(B, each = 500)) -
+  (n$Ability \%o\% n$A - rep(n$B, each = 500)))
+}
+\seealso{
+\code{\link[=fitIRT]{fitIRT()}}'s \code{normalise} argument, which returns the whole fit on
+the new metric.
 }

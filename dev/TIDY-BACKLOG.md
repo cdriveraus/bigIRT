@@ -545,7 +545,8 @@ Exports:
 - `IRTic` duplicates `AIC()` and `BIC()`.
 - `personCovarianceMatrices`, its `_R` variant and `rowLoadingsToSparse` are
   unused by the package. They use Fisher weights, and `_R` is a test oracle.
-- `checkMirtBridge` could become `as.mirt(check = TRUE)`.
+- `checkMirtBridge` could become `as.mirt(check = TRUE)`. Done (December
+  2026, with eight other exports made internal; see NEWS).
 - Naming mixes an IRT prefix (IRTcurve, IRTic), an IRT suffix (wleIRT,
   looIRT, tidyIRT) and neither (scoreTest, itemInformation). Arguments mix
   snake_case and camelCase, and `items` means positions in some functions and

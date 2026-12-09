@@ -4,7 +4,7 @@
 \alias{as.mirt}
 \title{Coerce a fit to a fixed-parameter mirt object}
 \usage{
-as.mirt(fit, max_cells = 5e+07, verbose = FALSE)
+as.mirt(fit, max_cells = 5e+07, verbose = FALSE, check = TRUE)
 }
 \arguments{
 \item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
@@ -12,10 +12,13 @@ as.mirt(fit, max_cells = 5e+07, verbose = FALSE)
 \item{max_cells}{Numeric. Refuse a wide matrix larger than this.}
 
 \item{verbose}{Logical. Passed to \code{mirt::mirt()}.}
+
+\item{check}{Logical. Verify the response curves, as above.}
 }
 \value{
 A \code{SingleGroupClass} object with every parameter fixed at this
-fit's values.
+fit's values. With \code{check = TRUE}, \code{attr(, "bigIRT")$curve_check} holds
+the largest probability difference found and the item it was found on.
 }
 \description{
 Opens mirt's diagnostic suite -- \code{itemfit()}, \code{personfit()}, \code{M2()},
@@ -24,6 +27,14 @@ reimplementing, because all of them need the wide person-by-item matrix and
 that, not the arithmetic, is the binding constraint. Data too large to hold
 as one cannot cross, and is refused rather than attempted.
 }
-\seealso{
-\code{\link[=checkAsMirt]{checkAsMirt()}}, which verifies the translation.
+\details{
+The two packages parameterise the response function differently, and a
+translation that is quietly wrong produces diagnostics that look entirely
+reasonable. So by default the coerced object's own trace lines are compared
+with bigIRT's response function for every item, on a grid of abilities that
+moves each dimension alone and all of them together, and a difference
+beyond \code{1e-6} in any probability is an error. This checks the translation
+and nothing else: it involves no integration over abilities, so it cannot
+confuse a coercion error with the difference between Laplace and
+quadrature.
 }

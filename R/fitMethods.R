@@ -81,24 +81,6 @@ bigIRT_refresh_plot_device <- function(){
   invisible(NULL)
 }
 
-#' Plot Laplace diagnostics
-#'
-#' @param fit A fitted \code{bigIRT} model returned by \code{fitIRT()} with
-#'   \code{laplaceDiagnostics = TRUE}.
-#' @param logGrad Whether to plot the gradient norm as log(1 + norm).
-#' @param showTiming Whether to include the timing and relative-improvement
-#'   panels.
-#'
-#' @return Invisibly returns the diagnostic data frame used for plotting.
-#' @export
-plotLaplaceDiagnostics <- function(fit, logGrad = TRUE, showTiming = TRUE){
-  if(is.null(fit$laplaceDiagnostics) || nrow(fit$laplaceDiagnostics) == 0){
-    stop("No Laplace diagnostics found. Refit with laplaceDiagnostics = TRUE.")
-  }
-  bigIRT_plot_laplace_diag_df(fit$laplaceDiagnostics, logGrad = logGrad, showTiming = showTiming)
-}
-
-
 ## What a fit's estimator and objective are called in printed output.
 bigIRT_estimator_label <- function(backend, marginal = NULL){
   if(identical(backend, "map")) return("joint MAP")
@@ -120,6 +102,9 @@ print.bigIRT_fit <- function(x, ...){
     cat(sprintf("Optimiser: %s after %s iteration(s) [%s]\n",
       if(isTRUE(status$converged)) "strictly converged" else "not strictly converged",
       status$outer_iters %||% NA_integer_, status$reason %||% "unknown"))
+    if(!isTRUE(status$converged))
+      cat("See checkConvergence(fit) for the gradient by parameter block, and",
+        "plot(fit, \"convergence\") for the optimiser's trace.\n")
     if(isTRUE(status$beta_frozen)) cat("Note: person-predictor effects were held fixed.\n")
   }
   if(!is.null(status$certificate)) cat(bigIRT_certificate_line(status$certificate), "\n", sep = "")

@@ -414,14 +414,7 @@ bigIRT_fit_prepare <- function(dat, score, id, item, scale, pl, personDat, perso
 #'   fitted.
 #'
 #' @return The input data table (\code{dat}) without variables/items and subjects with all perfect scores.
-#'
-#' @import data.table
-#' @export
-#'
-#' @examples
-#' dat <- data.table(id=c(1,1,1,2,2,2,3,3,3), Item=c('I1','I2','I3','I1','I2','I3','I1','I2','I3'),
-#'    score=c(1,0,1,0,0,0,0,1,1))
-#' print(dropPerfectScores(dat))
+#' @noRd
 ## `trainref.` names a 0/1 column marking training rows; when given, the means
 ## that decide what is dropped are taken over training rows only, since
 ## held-out responses must not decide who is dropped, and every row (held-out

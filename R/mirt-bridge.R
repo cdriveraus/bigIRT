@@ -14,9 +14,10 @@
 ## silently wrong:
 ##   bigIRT   p = C + (D - C) logistic(A theta - B)
 ##   mirt     p = g + (u - g) logistic(a1 theta + d)
-## so a1 = A, d = -B, g = C, u = D. That is asserted against mirt's own trace
-## lines in `checkAsMirt()` rather than trusted, because a coercion that is
-## quietly wrong produces diagnostics that look entirely reasonable.
+## so a1 = A, d = -B, g = C, u = D. as.mirt() asserts that against mirt's own
+## trace lines (bigIRT_mirt_curve_check) rather than trusting it, because a
+## coercion that is quietly wrong produces diagnostics that look entirely
+## reasonable.
 
 ## Wide response matrix from a fit, persons by items, NA where unanswered.
 bigIRT_wide_responses <- function(fit, max_cells = 5e7){
@@ -68,16 +69,27 @@ bigIRT_mirt_model <- function(A, item_names){
 #' that, not the arithmetic, is the binding constraint. Data too large to hold
 #' as one cannot cross, and is refused rather than attempted.
 #'
+#' The two packages parameterise the response function differently, and a
+#' translation that is quietly wrong produces diagnostics that look entirely
+#' reasonable. So by default the coerced object's own trace lines are compared
+#' with bigIRT's response function for every item, on a grid of abilities that
+#' moves each dimension alone and all of them together, and a difference
+#' beyond `1e-6` in any probability is an error. This checks the translation
+#' and nothing else: it involves no integration over abilities, so it cannot
+#' confuse a coercion error with the difference between Laplace and
+#' quadrature.
+#'
 #' @param fit A fitted object from [fitIRT()].
 #' @param max_cells Numeric. Refuse a wide matrix larger than this.
 #' @param verbose Logical. Passed to `mirt::mirt()`.
+#' @param check Logical. Verify the response curves, as above.
 #'
 #' @return A `SingleGroupClass` object with every parameter fixed at this
-#'   fit's values.
+#'   fit's values. With `check = TRUE`, `attr(, "bigIRT")$curve_check` holds
+#'   the largest probability difference found and the item it was found on.
 #'
-#' @seealso [checkAsMirt()], which verifies the translation.
 #' @export
-as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE){
+as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE, check = TRUE){
   if(!requireNamespace("mirt", quietly = TRUE))
     stop("as.mirt needs the 'mirt' package. install.packages('mirt')")
   ip <- as.data.frame(fit$itemPars)
@@ -121,37 +133,23 @@ as.mirt <- function(fit, max_cells = 5e7, verbose = FALSE){
     verbose = isTRUE(verbose))
   attr(m, "bigIRT") <- list(itemtype = itemtype, dimensions = K,
     persons = nrow(W), items = ncol(W))
+  if(isTRUE(check)){
+    ck <- bigIRT_mirt_curve_check(fit, m)
+    if(!(ck$max_abs_difference <= ck$tolerance))
+      stop(sprintf(paste0("The mirt object does not reproduce this fit's response curves: ",
+        "a probability differs by %.2e on item %s. Diagnostics taken through it would be wrong."),
+        ck$max_abs_difference, colnames(W)[ck$worst_item]), call. = FALSE)
+    attr(m, "bigIRT")$curve_check <- ck
+  }
   m
 }
 
-## Verify the coercion reproduces this fit's response curves.
-##
-## Compares mirt's own trace lines against bigIRT's response function on a grid
-## of abilities. This tests the parameter translation directly and does not
-## involve marginalisation, so it separates a coercion error from a difference
-## between Laplace and quadrature.
-#' Verify the mirt coercion reproduces this fit's curves
-#'
-#' Compares mirt's own trace lines against bigIRT's response function on a grid
-#' of abilities. This tests the parameter translation directly, without
-#' marginalisation, so a coercion error is separated from the difference
-#' between Laplace and quadrature. A coercion that is quietly wrong produces
-#' diagnostics that look entirely reasonable, which is why this exists.
-#'
-#' @param fit A fitted object from [fitIRT()].
-#' @param mirt_fit Optional object from [as.mirt()]; built if absent.
-#' @param theta Numeric vector of ability points.
-#' @param tolerance Numeric. Largest acceptable probability difference.
-#' @param max_items Integer. Items to check.
-#'
-#' @return An object of class `bigIRT_mirtcheck`.
-#'
-#' @export
-checkAsMirt <- function(fit, mirt_fit = NULL, theta = seq(-3, 3, 0.5),
-                            tolerance = 1e-6, max_items = 25L){
-  if(!requireNamespace("mirt", quietly = TRUE))
-    stop("checkAsMirt needs the 'mirt' package.")
-  if(is.null(mirt_fit)) mirt_fit <- as.mirt(fit)
+## The largest difference between mirt's trace lines for `mirt_fit` and
+## bigIRT's response function, over every item. The abilities move each
+## dimension alone (the other dimensions at zero) and then all of them
+## together, with equal and with alternating signs, so a loading carried to the
+## wrong dimension shows up as well as a wrong intercept or asymptote.
+bigIRT_mirt_curve_check <- function(fit, mirt_fit, theta = seq(-3, 3, 0.5), tolerance = 1e-6){
   ip <- as.data.frame(fit$itemPars)
   A <- as.matrix(fit$pars$A)
   K <- ncol(A)
@@ -159,46 +157,20 @@ checkAsMirt <- function(fit, mirt_fit = NULL, theta = seq(-3, 3, 0.5),
   cc <- if("C" %in% names(ip)) as.numeric(ip$C) else rep(0, nrow(ip))
   dd <- if("D" %in% names(ip)) as.numeric(ip$D) else rep(1, nrow(ip))
   cc[!is.finite(cc)] <- 0; dd[!is.finite(dd)] <- 1
-  js <- seq_len(min(as.integer(max_items), nrow(A)))
+  Th <- do.call(rbind, lapply(seq_len(K), function(k){
+    x <- matrix(0, length(theta), K); x[, k] <- theta; x }))
+  if(K > 1L){
+    alternating <- rep_len(c(1, -1), K)
+    Th <- rbind(Th, outer(theta, rep(1, K)), outer(theta, alternating))
+  }
   worst <- 0; worst_item <- NA_integer_
-  for(j in js){
-    ## Vary the dimension this item actually loads on; hold the others at zero.
-    k <- which.max(abs(A[j, ]))
-    Th <- matrix(0, nrow = length(theta), ncol = K)
-    Th[, k] <- theta
+  for(j in seq_len(nrow(A))){
     pm <- mirt::probtrace(mirt::extract.item(mirt_fit, j), Th)[, 2]
-    eta <- as.numeric(Th %*% A[j, ]) - b[j]
-    pb <- bigIRT_icc(eta, cc[j], dd[j])
+    pb <- bigIRT_icc(as.numeric(Th %*% A[j, ]) - b[j], cc[j], dd[j])
     dmax <- max(abs(pm - pb))
+    if(!is.finite(dmax)) dmax <- Inf
     if(dmax > worst){ worst <- dmax; worst_item <- j }
   }
-  ok <- worst <= tolerance
-  out <- list(agrees = ok, max_abs_difference = worst, worst_item = worst_item,
-    items_checked = length(js), tolerance = tolerance,
-    bigIRT_logLik = tryCatch(as.numeric(logLik(fit)), error = function(e) NA_real_),
-    mirt_logLik = tryCatch(as.numeric(mirt::extract.mirt(mirt_fit, "logLik")),
-      error = function(e) NA_real_))
-  class(out) <- "bigIRT_mirtcheck"
-  out
-}
-
-#' @export
-print.bigIRT_mirtcheck <- function(x, ...){
-  cat(sprintf("bigIRT to mirt coercion: %s\n",
-    if(isTRUE(x$agrees)) "response curves agree" else "MISMATCH"))
-  cat(sprintf("Largest probability difference %.2e over %d items (tolerance %.0e)\n",
-    x$max_abs_difference, x$items_checked, x$tolerance))
-  if(!isTRUE(x$agrees))
-    cat(sprintf("Worst item: %d. Do not trust diagnostics taken through this object.\n",
-      x$worst_item))
-  if(is.finite(x$mirt_logLik) && is.finite(x$bigIRT_logLik)){
-    cat(sprintf("Marginal log-likelihood: bigIRT %.2f (Laplace), mirt %.2f (quadrature)\n",
-      x$bigIRT_logLik, x$mirt_logLik))
-    ## The two integrate the person parameters differently, so they are not
-    ## expected to match exactly; a large gap is worth knowing about.
-    cat(sprintf("Difference %.2f (%.3f%% of the bigIRT value)\n",
-      x$mirt_logLik - x$bigIRT_logLik,
-      100 * abs(x$mirt_logLik - x$bigIRT_logLik) / max(abs(x$bigIRT_logLik), 1)))
-  }
-  invisible(x)
+  list(max_abs_difference = worst, worst_item = worst_item, items_checked = nrow(A),
+    tolerance = tolerance)
 }

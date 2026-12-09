@@ -352,7 +352,7 @@ itemInformation <- function(fit, cores = 1L, method = c("auto", "exact", "profil
   if(isTRUE(fit$normalised))
     stop("Standard errors are not available for a fit with normalise = TRUE: they would ",
       "describe the unnormalised parameters. Refit with normalise = FALSE, and normalise ",
-      "afterwards with normaliseIRT() or normaliseMIRT() if a fixed metric is wanted.",
+      "afterwards with normaliseIRT(fit) if a fixed metric is wanted.",
       call. = FALSE)
   bigIRT_item_information(fit, cores = cores, method = match.arg(method),
     person_tol = person_tol, eps = eps, max_blocks = max_blocks, time_budget = time_budget)
@@ -590,8 +590,7 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
   switch(what,
     item = bigIRT_item_vcov(object, itemInformation(object, cores = cores)),
     covariate = bigIRT_covariate_vcov(object, cores = cores),
-    person = if(!is.null(object$personPosterior$covariance)) object$personPosterior$covariance
-             else stop("Person covariances were not retained. Refit with `control = irtControl(keepCovariance = TRUE)`."))
+    person = bigIRT_person_covariance(object))
 }
 
 ## ---------------------------------------------------------------------------
@@ -647,6 +646,8 @@ vcov.bigIRT_fit <- function(object, what = c("item", "covariate", "person"), cor
 #' Hessian of the fitted objective instead; it is returned as `certificate`,
 #' and it is the verdict `converged` follows.
 #'
+#' @seealso `plot(fit, "convergence")` ([plot.bigIRT_fit()]) for the
+#'   optimiser's trace, iteration by iteration.
 #' @export
 checkConvergence <- function(fit, cores = 1L, se = TRUE){
   g <- fit$optim$grad
@@ -975,8 +976,7 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 #' persons greatly outnumber the responses per item. Pareto k is the check that
 #' matters, and held-out cross-validation is the better tool when it is large.
 #'
-#' @param fit A fitted object from [fitIRT()], fitted with
-#'   `control = irtControl(keepCovariance = TRUE)`.
+#' @param fit A fitted object from [fitIRT()].
 #' @param draws Integer. Posterior draws per person.
 #' @param persons Integer. Optional person subsample, for datasets too large to
 #'   hold a draws-by-responses matrix.
@@ -991,13 +991,11 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 looIRT <- function(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L){
   if(!requireNamespace("loo", quietly = TRUE))
     stop("looIRT needs the 'loo' package. install.packages('loo')")
-  if(is.null(fit$personPosterior$covariance))
-    stop("PSIS-LOO needs the person posterior covariances. Refit with `control = irtControl(keepCovariance = TRUE)`.")
   bigIRT_local_seed(seed)
   sdat <- fit$prepared
   K <- as.integer(sdat$Nscales)
   mode <- as.matrix(fit$personPosterior$mode)
-  Sig <- fit$personPosterior$covariance
+  Sig <- bigIRT_person_covariance(fit)
   ids <- as.integer(sdat$id)
   keep_person <- if(is.null(persons)) seq_len(sdat$Nsubs) else
     sort(sample.int(sdat$Nsubs, min(as.integer(persons), sdat$Nsubs)))

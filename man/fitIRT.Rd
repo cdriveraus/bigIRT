@@ -2,6 +2,7 @@
 % Please edit documentation in R/fitIRT.R
 \name{fitIRT}
 \alias{fitIRT}
+\alias{bigIRT_fit}
 \title{Fit a binary Item Response Theory (IRT) model}
 \usage{
 fitIRT(
@@ -246,8 +247,12 @@ list with its argument names). Only the settings given change.}
 standardise the reported parameters to the latent distribution's SD
 (\code{scale}, default 1) and mean (\code{mean}, default 0) after fitting. The
 optimiser's state stays on the fitted metric, so \code{\link[=itemInformation]{itemInformation()}}
-refuses a normalised fit; normalise afterwards with \code{\link[=normaliseIRT]{normaliseIRT()}} or
-\code{\link[=normaliseMIRT]{normaliseMIRT()}} if standard errors are wanted too.}
+refuses a normalised fit. If standard errors are wanted too, fit with
+\code{normalise = FALSE} and take the parameters on the new metric from
+\code{\link[=normaliseIRT]{normaliseIRT()}}. The map is per dimension, so the loading pattern and
+the latent correlation carry over unchanged. Under
+\code{marginalApprox = "map"} it warns, because it does not recover that
+estimator's latent scale (see \code{\link[=normaliseIRT]{normaliseIRT()}}).}
 
 \item{dropPerfectScores}{Logical. Whether to drop subjects and items whose
 training responses are all correct or all wrong before estimation.
@@ -343,7 +348,8 @@ person-mode-failure, numerical-failure, frozen-effect,
 approximate-gradient and covariance-retention flags. \code{estimator} and
 \code{marginal} say which objective was fitted; for \code{"map"},
 \code{marginal_logLik} is the marginal likelihood at the MAP estimates.}
-\item{\code{laplaceDiagnostics}}{When requested, one row per objective
+\item{\code{laplaceDiagnostics}}{With \code{control =
+    irtControl(diagnostics = TRUE)}, one row per objective
 evaluation: objective, relative improvement, item and person RMS steps,
 item gradient, posterior SD, person convergence, timings, optimiser
 work and the strict criterion.}
@@ -398,6 +404,30 @@ mode solved inside each evaluation, so the optimiser controls
 (\code{irtControl(optimizer)}, \code{irtControl(tol)}, \code{irtControl(maxIter)}, \code{irtControl(personTol)},
 \code{irtControl(certify)}, ...) apply to either.
 }
+\section{Working with a fit}{
+
+\describe{
+\item{Look at it}{\code{print(fit)} gives the convergence verdict;
+\code{summary(fit)} the item parameters, standard errors, reliability
+and held-out prediction; \code{plot(fit, type)} response curves against
+the data (\code{"icc"}), test information (\code{"information"}), a
+person-item map (\code{"wright"}) or the optimiser's trace
+(\code{"convergence"}); see \code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}.}
+\item{Check it}{\code{\link[=checkConvergence]{checkConvergence()}} for the gradient by parameter block,
+\code{\link[=itemFit]{itemFit()}}, \code{\link[=empiricalICC]{empiricalICC()}} and \code{\link[=reliability]{reliability()}}.}
+\item{Standard errors and information}{\code{\link[=itemInformation]{itemInformation()}},
+\code{\link[=testInformation]{testInformation()}}, \code{vcov(fit)}, \code{\link[=tidyIRT]{tidyIRT()}}.}
+\item{Compare and validate}{\code{logLik(fit)} (\code{\link[=logLik.bigIRT_fit]{logLik.bigIRT_fit()}}),
+\code{AIC()}, \code{BIC()}, \code{\link[=informationCriteria]{informationCriteria()}}, \code{\link[=looIRT]{looIRT()}},
+\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}, \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}, \code{\link[=heldoutGain]{heldoutGain()}}.}
+\item{Improve it}{\code{\link[=scoreTest]{scoreTest()}}, \code{\link[=modificationTests]{modificationTests()}},
+\code{\link[=improveModel]{improveModel()}}.}
+\item{Person scores and metric}{\code{fit$personPars}, \code{\link[=wleIRT]{wleIRT()}},
+\code{\link[=normaliseIRT]{normaliseIRT()}}.}
+\item{Report and export}{\code{\link[=reportIRT]{reportIRT()}}, \code{\link[=tidyIRT]{tidyIRT()}}, \code{\link[=as.mirt]{as.mirt()}}.}
+}
+}
+
 \examples{
 #Generate some data (here 2pl model
 require(data.table)
