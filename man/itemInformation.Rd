@@ -2,7 +2,7 @@
 % Please edit documentation in R/inference.R
 \name{itemInformation}
 \alias{itemInformation}
-\title{Item information, standard errors and effective parameters}
+\title{Item information and standard errors}
 \usage{
 itemInformation(
   fit,
@@ -15,73 +15,66 @@ itemInformation(
 )
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}, fitted with \code{keepInternals = TRUE}
-(not needed for \code{"exact"} when the certificate kept the covariance).}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}. Unless the fit's convergence certificate
+stored the covariance (the default), it needs \code{keepInternals = TRUE}.}
 
-\item{cores}{Integer. Cores for the objective evaluations.}
+\item{cores}{Number of threads.}
 
-\item{method}{Character. \code{"exact"} takes each item's block of the full
-inverse of the exact Hessian of the fitted objective -- the refined
-marginal when \code{refine} in \code{\link[=irtControl]{irtControl()}} ran -- so every standard error
-allows for the other items and the shared parameters being estimated too;
-it is read from the fit's convergence certificate when that kept it (see
-\code{certify} in \code{\link[=irtControl]{irtControl()}}), which costs nothing and needs no
-internals, and computed otherwise. \code{"auto"} takes \code{"exact"} when the
-certificate kept it, and otherwise times one evaluation and takes
-\code{"hessian"} when it fits \code{time_budget}. \code{"hessian"} differences the
-analytic gradient per item block and inverts each block alone, which
-holds everything else at its estimate. \code{"profile"} uses a closed-form
-weight and costs nothing, but its standard errors run about six per cent
-small.}
+\item{method}{\code{"auto"} uses \code{"exact"} when the convergence certificate
+stored it, otherwise \code{"hessian"} if that fits in \code{time_budget}, otherwise
+\code{"profile"}.
+\code{"exact"}: each item's block of the inverse of the full Hessian of the
+fitted objective, so each standard error allows for every other parameter
+being estimated too.
+\code{"hessian"}: differences the gradient for each item and inverts that
+item's block alone, holding everything else at its estimate.
+\code{"profile"}: a closed-form approximation that costs almost nothing, but
+its standard errors are about 6 per cent too small.}
 
-\item{person_tol}{Numeric. Person-mode tolerance for the differenced method.
-Must be far tighter than the fitting default, or the difference quotient
-measures frozen-mode curvature instead.}
+\item{person_tol}{Tolerance for the person modes under \code{"hessian"}. It must
+be much tighter than in fitting, or the differences measure the wrong
+curvature.}
 
-\item{eps}{Numeric. Step size for the difference quotients.}
+\item{eps}{Step size of the differences.}
 
-\item{max_blocks}{Integer. Refuse \code{"hessian"} above this many items.}
+\item{max_blocks}{\code{"hessian"} refuses fits with more items than this.}
 
-\item{time_budget}{Numeric. Seconds \code{"auto"} may spend before falling back.}
+\item{time_budget}{Seconds \code{"auto"} may spend on \code{"hessian"}.}
 }
 \value{
-An object of class \code{bigIRT_iteminfo}. P counts the parameter
-types free on at least one item; a parameter an item has fixed (an
-anchor through \code{itemDat}) is \code{NA} in every per-item entry below, and the
-item's block covers only the parameters it has free.
+An object of class \code{bigIRT_iteminfo}, a list. P is the number of
+parameter types free on at least one item; for an item with a parameter
+fixed (through \code{itemDat}), that parameter is \code{NA}.
 \describe{
-\item{information}{P x P x Nitems array of likelihood information; for
-\code{"exact"}, the inverse of each item's covariance block, prior included.}
-\item{prior_precision}{Matching prior precision, zero without priors or
-where \code{information} already carries it.}
-\item{covariance}{Inverse of each block; for \code{"exact"}, each item's block
-of the full inverse.}
-\item{se}{Nitems x P matrix of standard errors.}
-\item{edf}{Effective parameters per item and block.}
-\item{free}{Nitems x P logical matrix, \code{TRUE} where the item has that
+\item{\code{information}}{P x P x items array of likelihood information (for
+\code{"exact"}, the inverse of each item's covariance block, prior included).}
+\item{\code{prior_precision}}{The matching prior precision.}
+\item{\code{covariance}}{The inverse of each block.}
+\item{\code{se}}{Items x P matrix of standard errors.}
+\item{\code{edf}}{Effective number of parameters, per item and in total.}
+\item{\code{free}}{Items x P logical matrix, \code{TRUE} where the item has that
 parameter free.}
-\item{se_loadings}{For \code{"exact"} on a fit with signed loadings
-(\code{signedLoadings} in \code{\link[=fitIRT]{fitIRT()}}) only: the standard error of every free
-loading's parameter, Nitems x Nscales, \code{NA} where the loading is fixed.
-With cross-loadings free there is more than one loading per item, which
-the per-item blocks do not describe.}
+\item{\code{se_loadings}}{For \code{"exact"} with signed loadings (\code{signedLoadings}
+in \code{\link[=fitIRT]{fitIRT()}}): items x dimensions standard errors of every free
+loading.}
 }
 }
 \description{
-Observed information for each item's free parameters, with the standard
-errors and effective parameter count that follow from it. With
-\code{priors = TRUE} the fit is penalised, so these describe posterior curvature
-rather than repeated sampling.
+The information about each item's free parameters, with the standard errors
+and the effective number of parameters that follow from it. With priors (the
+default) the fit is penalised, so these describe the curvature of the
+posterior.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 info <- itemInformation(fit)
 info
 head(info$se)
 }
 \seealso{
-\code{\link[=checkConvergence]{checkConvergence()}}
+\code{\link[=tidyIRT]{tidyIRT()}} for standard errors on the reported scale,
+\code{\link[=vcov.bigIRT_fit]{vcov.bigIRT_fit()}}.
 }

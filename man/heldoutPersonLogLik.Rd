@@ -2,37 +2,36 @@
 % Please edit documentation in R/modify.R
 \name{heldoutPersonLogLik}
 \alias{heldoutPersonLogLik}
-\title{Held-out marginal log-likelihood, per held-out person}
+\title{Log-likelihood of held-out persons}
 \usage{
 heldoutPersonLogLik(fit, cores = 1L, nodes = NULL)
 }
 \arguments{
-\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}} with whole persons held out of
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}} with whole persons left out of
 \code{trainingRows}.}
 
 \item{cores, nodes}{As for \code{\link[=scoreContributions]{scoreContributions()}}.}
 }
 \value{
-A list: \code{loglik}, \code{persons}, \code{responses}, and \code{by_person} (each
-held-out person's log-likelihood, named by id); \code{NULL} when no person
-was held out entirely.
+A list with \code{loglik} (the total), \code{persons}, \code{responses}, and
+\code{by_person}, each held-out person's log-likelihood, named by id. \code{NULL}
+when no person was held out entirely.
 }
 \description{
-The marginal log-likelihood of the persons a fit held out entirely (none
-of their responses in \code{trainingRows}), each over all of their responses,
-at the fitted parameters: the criterion \code{\link[=improveModel]{improveModel()}} uses to compare
-models. It integrates each person's ability by the fit's quadrature rule
-around their posterior mode, and includes the ability prior's normalising
-constant, so models with different numbers of dimensions or ability
-variances compare correctly.
+The marginal log-likelihood of the persons a fit held out entirely (none of
+their responses in \code{trainingRows}), at the fitted parameters. Each person's
+ability is integrated by quadrature around their posterior mode, and the
+ability prior is included, so models with different numbers of dimensions or
+ability variances can be compared. \code{\link[=improveModel]{improveModel()}} compares models by it.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-train <- which(sim$dat$id > 60)
-fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+train <- which(sim$dat$id > 60)  # persons 1 to 60 held out
+fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 h <- heldoutPersonLogLik(fit)
+h$loglik
 head(h$by_person)
 }
 \seealso{

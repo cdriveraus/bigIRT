@@ -4,42 +4,19 @@
 \name{bigIRT-package}
 \alias{bigIRT-package}
 \alias{bigIRT}
-\title{The 'bigIRT' package.}
+\title{The 'bigIRT' package}
 \description{
-Tools for fitting binary item response theory (IRT) models for large and
-sparse response data in long format. The main entry point is \code{\link[=fitIRT]{fitIRT()}},
-which estimates 1PL-4PL models by marginal maximum likelihood with a Laplace
-approximation to the integral over person abilities
-(\code{marginalApprox = "laplace"}, the default), or by the joint posterior mode
-over item parameters and abilities together (\code{marginalApprox = "map"}). The
-two take the same arguments and return the same kind of object. Both support
-multidimensional and confirmatory loading structures with an estimated latent
-correlation, covariate effects on ability and on each item parameter, and
-empirical-Bayes prior adaptation.
-
-Post-estimation, see \code{\link[=itemInformation]{itemInformation()}} and \code{\link[=testInformation]{testInformation()}} for
-information and standard errors, \code{\link[=reliability]{reliability()}}, \code{\link[=itemFit]{itemFit()}} and
-\code{\link[=empiricalICC]{empiricalICC()}} for measurement diagnostics, \code{\link[=checkConvergence]{checkConvergence()}} and
-\code{plot(fit, "convergence")} (\code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}) for the optimiser,
-\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}, \code{\link[=informationCriteria]{informationCriteria()}}
-and \code{\link[=looIRT]{looIRT()}} for model comparison, \code{\link[=tidyIRT]{tidyIRT()}} and \code{\link[=reportIRT]{reportIRT()}} for
-reporting, \code{\link[=as.mirt]{as.mirt()}} for handing a fit to \code{mirt}, and \code{\link[=simIRT]{simIRT()}} to
-generate data in the shape \code{\link[=fitIRT]{fitIRT()}} expects. The help for \code{\link[=fitIRT]{fitIRT()}}
-lists everything that takes a fit.
+Fits binary item response theory (IRT) models to large, sparse response
+data in long format. \code{\link[=fitIRT]{fitIRT()}} estimates 1PL to 4PL models, in one or more
+dimensions and with covariates on ability and on the item parameters, by
+marginal maximum likelihood or by the joint posterior mode. Its help page
+lists the functions that work on a fit. \code{\link[=simIRT]{simIRT()}} generates data in the
+format \code{\link[=fitIRT]{fitIRT()}} expects.
 }
 \examples{
-# Generate simple 2PL data and fit a model.
-require(data.table)
-dat <- simIRT(Nsubs = 500,Nitems = 50,Nscales = 1,
-  logitCMean = -10,logitCSD = 0,AMean = 1,ASD = .2,
-  BMean=0,BSD = .7,
-  AbilityMean = 0,AbilitySD = 1)
-
-fit <- fitIRT(dat$dat,cores=1,pl=2,dropPerfectScores=FALSE,
-  marginalApprox='laplace')
-
-head(fit$itemPars)
-head(fit$personPars)
+sim <- simIRT(Nsubs = 300, Nitems = 20, ASD = .2, logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+fit
 }
 \seealso{
 Useful links:
@@ -50,11 +27,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Charles Driver \email{charles.driver@psychologie.uzh.ch} (\href{https://orcid.org/0000-0002-4174-2970}{ORCID})
+\strong{Maintainer}: Charles Driver \email{charles.driver@psychologie.uzh.ch} (\href{https://orcid.org/0000-0002-4174-2970}{ORCID}) [copyright holder]
 
 Authors:
 \itemize{
-  \item Charles Driver \email{charles.driver@psychologie.uzh.ch} (\href{https://orcid.org/0000-0002-4174-2970}{ORCID})
+  \item Charles Driver \email{charles.driver@psychologie.uzh.ch} (\href{https://orcid.org/0000-0002-4174-2970}{ORCID}) [copyright holder]
 }
 
 }

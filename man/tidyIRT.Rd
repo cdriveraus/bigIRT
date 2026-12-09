@@ -2,7 +2,7 @@
 % Please edit documentation in R/tidiers.R
 \name{tidyIRT}
 \alias{tidyIRT}
-\title{Tidy the item parameters}
+\title{Item parameters as a tidy data frame}
 \usage{
 tidyIRT(
   x,
@@ -15,39 +15,36 @@ tidyIRT(
 )
 }
 \arguments{
-\item{x}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{x}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{conf.int}{Logical. Compute standard errors and intervals.}
+\item{conf.int}{Add standard errors and confidence intervals.}
 
-\item{conf.level}{Numeric. Interval coverage.}
+\item{conf.level}{Confidence level.}
 
-\item{method}{Character. Passed to \code{\link[=itemInformation]{itemInformation()}}. By default
-\code{"exact"} when the fit's convergence certificate kept the exact
-covariance, which costs nothing, and \code{"profile"} otherwise.}
+\item{method}{Passed to \code{\link[=itemInformation]{itemInformation()}}. By default \code{"exact"} when the
+fit's convergence certificate stored it, otherwise \code{"profile"}.}
 
-\item{cores}{Integer. Cores for the information calculation.}
+\item{cores}{Number of threads.}
 
-\item{...}{Unused.}
+\item{...}{Not used.}
 }
 \value{
-A data frame of item, term and estimate and, when requested,
-standard error and interval.
+A data frame with \code{item}, \code{term} and \code{estimate}, and with
+\code{conf.int} the standard error and interval.
 }
 \description{
-One row per item parameter, with a standard error and Wald interval when
-asked. Standard errors are carried onto the reported parameter scale by the
-delta method, since discrimination is estimated as a softplus pre-image and
-the asymptotes as logits; a signed loading (\code{signedLoadings} in \code{\link[=fitIRT]{fitIRT()}})
-is estimated as itself and needs none. On a fit with signed loadings every
-free cross-loading also gets a row, term \verb{A_<scale>}, whose standard error
-comes from the exact covariance (\code{method = "exact"}). A parameter fixed
-through \code{itemDat} is not estimated, so its standard error and interval are
-\code{NA}. Registered against \code{broom::tidy()} when broom is installed.
+One row per item parameter, with standard errors and Wald intervals when
+asked for. Standard errors are carried from the scale the parameters are
+estimated on to the reported scale by the delta method. On a fit with signed
+loadings each free cross-loading also gets a row, \verb{A_<scale>}. A parameter
+fixed through \code{itemDat} has no standard error. With the broom package
+installed, \code{broom::tidy()}, \code{broom::glance()} and \code{broom::augment()} also
+work on a fit.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 head(tidyIRT(fit, conf.int = TRUE))
 }

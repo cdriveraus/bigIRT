@@ -2,7 +2,7 @@
 % Please edit documentation in R/modify.R
 \name{fitArgsFromSpec}
 \alias{fitArgsFromSpec}
-\title{fitIRT() arguments for a model-building specification}
+\title{fitIRT() arguments for a model chosen by improveModel()}
 \usage{
 fitArgsFromSpec(data, spec, base)
 }
@@ -11,26 +11,23 @@ fitArgsFromSpec(data, spec, base)
 
 \item{spec}{A specification: \code{improveModel()$spec}, or a changed copy.}
 
-\item{base}{The run's settings, \code{improveModel()$base}; or the
-\code{improveModel()} result, or anything else holding them as \verb{$base}.}
+\item{base}{The run's settings, \code{improveModel()$base}, or the
+\code{improveModel()} result itself.}
 }
 \value{
-A list of arguments for \code{\link[=fitIRT]{fitIRT()}}, \code{dat} among them.
+A list of arguments for \code{\link[=fitIRT]{fitIRT()}}, including \code{dat}.
 }
 \description{
-The model \code{\link[=improveModel]{improveModel()}} chose (its \code{spec}), or a changed copy, as the
-arguments of a \code{\link[=fitIRT]{fitIRT()}} call: its DIF, impact and ability terms built
-into columns of the data, freed asymptotes, group dimensions and the
-ability regression's coefficient sharing. Fit it with
-\code{do.call(fitIRT, fitArgsFromSpec(data, spec, base))}, changing any
-argument first (\code{startFrom}, \code{cores}, ...).
+Turns a specification from \code{\link[=improveModel]{improveModel()}} (its \code{spec}, or a changed copy)
+into the arguments of a \code{\link[=fitIRT]{fitIRT()}} call: DIF, impact and ability terms built
+as columns of the data, freed asymptotes, group dimensions, and which
+covariate effects are shared across dimensions. Change any argument
+(\code{startFrom}, \code{cores}, ...) and fit with \code{do.call(fitIRT, args)}.
 }
 \details{
-A specification does not say on its own whether a covariate's effect is
-shared across dimensions; \code{base$commonEffects} does. Take \code{base} from the
-same run (\code{improveModel()$base}, saved in a build's checkpoint): a \code{base}
-put together by hand without it refits the same specification with every
-effect free on every dimension, a different model, without complaint.
+Whether a covariate's effect is shared across dimensions is stored in
+\code{base}, not in the specification, so take \code{base} from the same run. Without
+it every effect is free on every dimension, which is a different model.
 }
 \examples{
 \donttest{
@@ -41,11 +38,11 @@ d <- as.data.frame(sim$dat)
 d$group <- d$id \%\% 2
 ## Item 3 is one logit harder for group 1.
 hard <- d$Item == 3 & d$group == 1
-d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
 r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
 args <- fitArgsFromSpec(d, r$spec, r$base)
 names(args)
-args$verbose <- 0  # change any argument before fitting
+args$cores <- 1
 refit <- do.call(fitIRT, args)
 }
 }

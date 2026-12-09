@@ -2,48 +2,47 @@
 % Please edit documentation in R/inference.R
 \name{checkConvergence}
 \alias{checkConvergence}
-\title{Convergence, resolved by parameter block}
+\title{Convergence by parameter block}
 \usage{
 checkConvergence(fit, cores = 1L, se = TRUE)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{cores}{Integer. Cores for the information calculation.}
+\item{cores}{Number of threads.}
 
-\item{se}{Logical. Compute the item information needed for the Newton
-decrement and the worst-parameter measure.}
+\item{se}{Compute the item information needed for the Newton decrement and
+the standard-error measure.}
 }
 \value{
-An object of class \code{bigIRT_convergence}, carrying \code{blocks},
+An object of class \code{bigIRT_convergence}, with \code{blocks},
 \code{newton_decrement}, \code{objective_remaining}, \code{worst_parameter_se_units} and
 the fit's \code{certificate}.
 }
 \description{
-A single scaled gradient norm cannot say which block failed to settle, it
-hides one stuck parameter among thousands, and a small block whose gradient
-aggregates over many units can dominate it. This reports per-block norms and
-shares, the worst parameter measured in its own standard errors, and the
-Newton decrement, which estimates how much objective is still available.
+Splits the final gradient by parameter block (item parameters, covariate
+effects, prior means, correlations), so that a fit stuck in one small block
+can be found even when the overall gradient looks small. Also reports the
+largest gradient in units of that parameter's standard error, and the Newton
+decrement, an estimate of how much the objective could still improve.
 }
 \section{Note}{
 
-The decrement uses the block-diagonal item curvature, the same model the
-Newton polish steps in, so it is self-certifying. Compare decrements within
-one algorithm, and compare algorithms by the objective. The certificate a
-Laplace fit carries (\code{fitIRT(control = irtControl(certify = ))}) is computed on the exact
-Hessian of the fitted objective instead; it is returned as \code{certificate},
-and it is the verdict \code{converged} follows.
+The Newton decrement uses the block-diagonal item curvature, so compare it
+between fits made by the same optimiser, and compare optimisers by their
+objective. The verdict in \code{fit$laplaceStatus$converged} comes from the
+fit's convergence certificate (\code{certify} in \code{\link[=irtControl]{irtControl()}}), which is
+returned here as \code{certificate}.
 }
 
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 checkConvergence(fit)
 }
 \seealso{
 \code{plot(fit, "convergence")} (\code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}) for the
-optimiser's trace, iteration by iteration.
+optimiser's progress, iteration by iteration.
 }

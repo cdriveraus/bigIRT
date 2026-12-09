@@ -2,31 +2,32 @@
 % Please edit documentation in R/inference.R
 \name{looIRT}
 \alias{looIRT}
-\title{Approximate leave-one-out cross-validation, per person}
+\title{Approximate leave-one-out cross-validation by person}
 \usage{
 looIRT(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{draws}{Integer. Posterior draws per person.}
+\item{draws}{Draws per person.}
 
-\item{persons}{Integer. Optional person subsample, for datasets too large to
-hold a draws-by-responses matrix.}
+\item{persons}{Optional subset of persons, for data too large to hold a
+draws-by-responses matrix.}
 
-\item{seed}{Integer. Optional seed for the draws.}
+\item{seed}{Optional seed for the draws.}
 
-\item{cores}{Integer. Passed to \code{loo::loo()}.}
+\item{cores}{Number of threads for the kernels and for \code{\link[loo:loo]{loo::loo()}}.}
 }
 \value{
 An object of class \code{loo}.
 }
 \description{
-The Laplace backend leaves a Gaussian posterior for each person, so draws
-from it can be importance-weighted and handed to \code{loo}. Item parameters stay
-at their mode, so the result is conditional on them; that is mild when
-persons greatly outnumber the responses per item. Pareto k is the check that
-matters, and held-out cross-validation is the better tool when it is large.
+Draws each person's ability from their approximate normal posterior,
+weights the draws by importance sampling and passes them to \code{\link[loo:loo]{loo::loo()}}.
+Item parameters are held at their estimates, so the result is conditional on
+them; this matters little when persons far outnumber the responses per item.
+Check the Pareto k values: where many are large, hold out persons instead
+(\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}).
 }
 \examples{
 \donttest{
@@ -34,14 +35,12 @@ if (requireNamespace("loo", quietly = TRUE)) {
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 looIRT(fit, draws = 200, seed = 1)
 }
 }
 }
 \seealso{
-\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}
-
 Other held-out evaluation:
 \code{\link[=heldoutGain]{heldoutGain()}},
 \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}},

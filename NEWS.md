@@ -52,6 +52,14 @@ analysis:
   ability columns were the dimension's label as `data.frame()` mangled it,
   `X1` for dimension 1, and the SD columns the raw label, `1_SD`.
 
+## Removed arguments are errors
+
+* `fitIRT()` accepted `plot` and `noptimsteps` in silence, and `init`,
+  `carefulfit`, `stochastic`, `laplaceItemIter` and `ebayesFromFixed` with a
+  warning that it ignored them. Each is now an unused-argument error, like
+  any other unknown argument. `iter` and `tol` give an error naming their
+  `irtControl()` replacements, `maxIter` and `tol`.
+
 ## Threads and examples
 
 * `cores` now limits the native kernels' threads in every function that
@@ -63,6 +71,8 @@ analysis:
   CPU unless something had set it: `modificationTests(cores = 1)` used 4.7
   CPU-seconds per second. Each restores the session's setting on return.
 * Every exported function's help page has a runnable example.
+* The help pages are shorter and plainer, and `vcov()`, `summary()` and
+  `nobs()` on a fit have help of their own.
 
 ## Normalisation
 

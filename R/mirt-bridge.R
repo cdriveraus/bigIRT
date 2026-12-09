@@ -61,42 +61,35 @@ bigIRT_mirt_model <- function(A, item_names){
 ##
 ## `TOL = NaN` is mirt's own way of saying evaluate here and stop; every item
 ## parameter is marked fixed as well, so nothing can drift.
-#' Coerce a fit to a fixed-parameter mirt object
+#' Convert a fit to a mirt model
 #'
-#' Opens mirt's diagnostic suite -- `itemfit()`, `personfit()`, `M2()`,
-#' `residuals(type = "Q3")`, `itemplot()`, `DIF()` -- none of which is worth
-#' reimplementing, because all of them need the wide person-by-item matrix and
-#' that, not the arithmetic, is the binding constraint. Data too large to hold
-#' as one cannot cross, and is refused rather than attempted.
+#' Converts a fit to a 'mirt' model object with every parameter fixed at the
+#' fit's values. That gives access to mirt's diagnostics, such as `itemfit()`,
+#' `personfit()`, `M2()`, `residuals(type = "Q3")`, `itemplot()` and `DIF()`.
+#' These need the full person-by-item matrix, so data too large for it are
+#' refused (`max_cells`).
 #'
 #' The two packages parameterise the response function differently, and a
-#' translation that is quietly wrong produces diagnostics that look entirely
-#' reasonable. So by default the coerced object's own trace lines are compared
-#' with bigIRT's response function for every item, on a grid of abilities that
-#' moves each dimension alone and all of them together, and a difference
-#' beyond `1e-6` in any probability is an error. This checks the translation
-#' and nothing else: it involves no integration over abilities, so it cannot
-#' confuse a coercion error with the difference between Laplace and
-#' quadrature.
+#' wrong conversion would give diagnostics that look plausible. So by default
+#' every item's response curve in the mirt object is compared with the fit's
+#' own over a grid of abilities, and the conversion stops if any probability
+#' differs by more than 1e-6.
 #'
-#' @param fit A fitted object from [fitIRT()].
-#' @param max_cells Numeric. Refuse a wide matrix larger than this.
-#' @param verbose Logical. Passed to `mirt::mirt()`.
-#' @param check Logical. Verify the response curves, as above.
-#'
-#' @return A `SingleGroupClass` object with every parameter fixed at this
-#'   fit's values. With `check = TRUE`, `attr(, "bigIRT")$curve_check` holds
+#' @param fit A fit from [fitIRT()].
+#' @param max_cells The largest person-by-item matrix to build.
+#' @param verbose Passed to `mirt::mirt()`.
+#' @param check Compare the response curves, as above.
+#' @return A mirt `SingleGroupClass` object with every parameter fixed at the
+#'   fit's values. With `check = TRUE`, `attr(x, "bigIRT")$curve_check` holds
 #'   the largest probability difference found and the item it was found on.
-#'
 #' @examples
 #' \donttest{
 #' if (requireNamespace("mirt", quietly = TRUE)) {
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+#' fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 #' m <- as.mirt(fit)
-#' ## Every item's response curve was checked against the fit's own.
 #' attr(m, "bigIRT")$curve_check
 #' head(mirt::coef(m, simplify = TRUE)$items)
 #' }

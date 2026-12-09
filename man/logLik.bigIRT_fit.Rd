@@ -2,36 +2,44 @@
 % Please edit documentation in R/inference.R
 \name{logLik.bigIRT_fit}
 \alias{logLik.bigIRT_fit}
-\title{Marginal log-likelihood of a fit}
+\alias{nobs.bigIRT_fit}
+\title{Log-likelihood and sample size of a fit}
 \usage{
 \method{logLik}{bigIRT_fit}(object, effective = TRUE, cores = 1L, ...)
+
+\method{nobs}{bigIRT_fit}(object, type = c("persons", "responses"), ...)
 }
 \arguments{
-\item{object}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{object}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{effective}{Logical. Report effective rather than nominal degrees of
-freedom when the fit is penalised.}
+\item{effective}{Report the effective number of parameters as \code{df}. Priors
+shrink the estimates, so this is smaller than the count of parameters,
+which is kept as \code{nominal_df}.}
 
-\item{cores}{Integer. Cores for the effective-parameter calculation.}
+\item{cores}{Number of threads.}
 
-\item{...}{Unused.}
+\item{...}{Not used.}
+
+\item{type}{\code{"persons"} or \code{"responses"}.}
 }
 \value{
-An object of class \code{logLik}, with attributes \code{df}, \code{nominal_df},
-\code{nobs} (persons) and \code{penalised}.
+\code{logLik()}: an object of class \code{logLik}, with attributes \code{df},
+\code{nominal_df}, \code{nobs} (persons) and \code{penalised}. \code{nobs()}: an integer.
 }
 \description{
-The log-likelihood with the abilities integrated out, at the fitted item
-parameters, with the item prior density removed and the ability prior's
-normalising constants restored. For a joint-MAP fit (\code{marginalApprox = "map"}), the marginal likelihood of the same model evaluated at the MAP
-estimates, by the approximation \code{refine} in \code{\link[=irtControl]{irtControl()}} selects, so that
-fits by either estimator are compared on one scale.
+\code{logLik()} gives the marginal log-likelihood, with the abilities integrated
+out, at the fitted item parameters and without the item priors. For a joint
+MAP fit (\code{marginalApprox = "map"}) it is the marginal likelihood of the same
+model at the MAP estimates, so fits by either estimator can be compared.
+\code{nobs()} gives the number of persons or of responses.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 logLik(fit)
-logLik(fit, effective = FALSE)  # degrees of freedom as parameters counted
+logLik(fit, effective = FALSE)  # df counts the parameters
+AIC(fit)
+nobs(fit, "responses")
 }

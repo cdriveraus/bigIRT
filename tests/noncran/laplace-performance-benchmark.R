@@ -17,8 +17,8 @@ run_laplace_case <- function(name, seed, ...){
   dat <- sim$dat
   started <- proc.time()[3]
   fit <- fitIRT(dat, pl = 2, cores = 1, priors = TRUE, ebayes = FALSE,
-    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace", noptimsteps = 10,
-    verbose = 0, plot = FALSE, control = irtControl(maxIter = 12, diagnostics = TRUE))
+    dropPerfectScores = FALSE, normalise = FALSE, marginalApprox = "laplace",
+    verbose = 0, control = irtControl(maxIter = 12, diagnostics = TRUE))
   elapsed <- proc.time()[3] - started
   dx <- as.data.table(fit$laplaceDiagnostics)
 

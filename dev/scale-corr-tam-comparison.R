@@ -22,7 +22,7 @@
 
     wdat <- data.frame(dcast(data.table(dat$dat),formula = 'id ~ Item',value.var='score')[,-1])
 
-    fit <- fitIRT(dat$dat, cores=1, pl=1, plot=F, verbose=0, priors=T, normalise = T,
+    fit <- fitIRT(dat$dat, cores=1, pl=1, verbose=0, priors=T, normalise = T,
       ebayes = T, control = irtControl(ebayesMultiplier = m))
 
 

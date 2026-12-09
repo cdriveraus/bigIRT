@@ -21,30 +21,29 @@ bigIRT_modify_vc_scores <- function(fit, set_of_item, cores = 1L, nodes = NULL, 
   aq$vc_scores
 }
 
-#' Held-out marginal log-likelihood, per held-out person
+#' Log-likelihood of held-out persons
 #'
-#' The marginal log-likelihood of the persons a fit held out entirely (none
-#' of their responses in `trainingRows`), each over all of their responses,
-#' at the fitted parameters: the criterion [improveModel()] uses to compare
-#' models. It integrates each person's ability by the fit's quadrature rule
-#' around their posterior mode, and includes the ability prior's normalising
-#' constant, so models with different numbers of dimensions or ability
-#' variances compare correctly.
+#' The marginal log-likelihood of the persons a fit held out entirely (none of
+#' their responses in `trainingRows`), at the fitted parameters. Each person's
+#' ability is integrated by quadrature around their posterior mode, and the
+#' ability prior is included, so models with different numbers of dimensions or
+#' ability variances can be compared. [improveModel()] compares models by it.
 #'
-#' @param fit A fit from [fitIRT()] with whole persons held out of
+#' @param fit A fit from [fitIRT()] with whole persons left out of
 #'   `trainingRows`.
 #' @param cores,nodes As for [scoreContributions()].
-#' @return A list: `loglik`, `persons`, `responses`, and `by_person` (each
-#'   held-out person's log-likelihood, named by id); `NULL` when no person
-#'   was held out entirely.
+#' @return A list with `loglik` (the total), `persons`, `responses`, and
+#'   `by_person`, each held-out person's log-likelihood, named by id. `NULL`
+#'   when no person was held out entirely.
 #' @family held-out evaluation
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' train <- which(sim$dat$id > 60)
-#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' train <- which(sim$dat$id > 60)  # persons 1 to 60 held out
+#' fit <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 #' h <- heldoutPersonLogLik(fit)
+#' h$loglik
 #' head(h$by_person)
 #' @export
 heldoutPersonLogLik <- function(fit, cores = 1L, nodes = NULL){
@@ -139,26 +138,23 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
   list(cand = if(cand_small) !large_wins else large_wins, gain = gm$gain, z = gm$z)
 }
 
-#' fitIRT() arguments for a model-building specification
+#' fitIRT() arguments for a model chosen by improveModel()
 #'
-#' The model [improveModel()] chose (its `spec`), or a changed copy, as the
-#' arguments of a [fitIRT()] call: its DIF, impact and ability terms built
-#' into columns of the data, freed asymptotes, group dimensions and the
-#' ability regression's coefficient sharing. Fit it with
-#' `do.call(fitIRT, fitArgsFromSpec(data, spec, base))`, changing any
-#' argument first (`startFrom`, `cores`, ...).
+#' Turns a specification from [improveModel()] (its `spec`, or a changed copy)
+#' into the arguments of a [fitIRT()] call: DIF, impact and ability terms built
+#' as columns of the data, freed asymptotes, group dimensions, and which
+#' covariate effects are shared across dimensions. Change any argument
+#' (`startFrom`, `cores`, ...) and fit with `do.call(fitIRT, args)`.
 #'
-#' A specification does not say on its own whether a covariate's effect is
-#' shared across dimensions; `base$commonEffects` does. Take `base` from the
-#' same run (`improveModel()$base`, saved in a build's checkpoint): a `base`
-#' put together by hand without it refits the same specification with every
-#' effect free on every dimension, a different model, without complaint.
+#' Whether a covariate's effect is shared across dimensions is stored in
+#' `base`, not in the specification, so take `base` from the same run. Without
+#' it every effect is free on every dimension, which is a different model.
 #'
 #' @param data The data given to [improveModel()].
 #' @param spec A specification: `improveModel()$spec`, or a changed copy.
-#' @param base The run's settings, `improveModel()$base`; or the
-#'   `improveModel()` result, or anything else holding them as `$base`.
-#' @return A list of arguments for [fitIRT()], `dat` among them.
+#' @param base The run's settings, `improveModel()$base`, or the
+#'   `improveModel()` result itself.
+#' @return A list of arguments for [fitIRT()], including `dat`.
 #' @seealso [heldoutGain()] to compare two such fits on held-out persons.
 #' @examples
 #' \donttest{
@@ -169,11 +165,11 @@ bigIRT_modify_prefer <- function(best, cand, minGain, minZ, clusters = NULL){
 #' d$group <- d$id %% 2
 #' ## Item 3 is one logit harder for group 1.
 #' hard <- d$Item == 3 & d$group == 1
-#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
 #' r <- improveModel(d, pl = 2, personCovariates = "group", maxRounds = 1, cores = 1)
 #' args <- fitArgsFromSpec(d, r$spec, r$base)
 #' names(args)
-#' args$verbose <- 0  # change any argument before fitting
+#' args$cores <- 1
 #' refit <- do.call(fitIRT, args)
 #' }
 #' @export
@@ -186,23 +182,24 @@ fitArgsFromSpec <- function(data, spec, base){
 
 #' Held-out gain of one model over another
 #'
-#' The difference between two fits' held-out marginal log-likelihoods
-#' ([heldoutPersonLogLik()]), over the persons both held out, with its z statistic:
-#' the gate [improveModel()] applies to every change.
+#' The difference between two fits' held-out log-likelihoods
+#' ([heldoutPersonLogLik()]), over the persons both held out, with a z
+#' statistic from the per-person differences. [improveModel()] applies this
+#' test to every change.
 #'
-#' @param a,b Results of [heldoutPersonLogLik()] for the two fits; the gain is
+#' @param a,b Results of [heldoutPersonLogLik()] for two fits; the gain is of
 #'   `b` over `a`.
 #' @param clusters Optional cluster label per person, named by person id, for
-#'   a cluster-robust (CR1) standard error, as `improveModel(gateCluster = )`.
-#' @return A list: `gain` (nats, summed over persons) and `z`.
+#'   a cluster-robust (CR1) standard error.
+#' @return A list with `gain` (in nats, summed over persons) and `z`.
 #' @family held-out evaluation
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 #'   logitCMean = -20, logitCSD = 0)
-#' train <- which(sim$dat$id > 60)
-#' f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1, verbose = 0)
-#' f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1, verbose = 0)
+#' train <- which(sim$dat$id > 60)  # persons 1 to 60 held out
+#' f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1)
+#' f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
 #' ## Does the 2PL predict the held-out persons better than the 1PL?
 #' heldoutGain(heldoutPersonLogLik(f1), heldoutPersonLogLik(f2))
 #' @export
@@ -752,57 +749,59 @@ bigIRT_modify_null_p <- function(x, null){
   stats::pnorm((x - mean(null)) / stats::sd(null), lower.tail = FALSE)
 }
 
-#' Score tests for modifying a fitted model
+#' Score tests of changes to a fitted model
 #'
-#' Tests candidate changes to a fit at the fit itself, without fitting any
-#' alternative: covariates of ability, DIF on item intercepts or slopes along
-#' person or response covariates, per-item lower and upper asymptotes, and
-#' group dimensions shared by sets of items. Each comes with a one-step
-#' estimate of the change.
+#' Tests candidate changes to a fit without fitting any of them: covariates of
+#' ability, DIF in item intercepts or loadings along person or response
+#' covariates, lower and upper asymptotes for each item, and group dimensions
+#' for sets of items. Each test comes with a one-step estimate of the change.
+#' [improveModel()] uses these tests to choose what to refit.
 #'
-#' Ability covariates and DIF use [scoreTest()] (DIF purified, so it is
-#' measured against anchors, with effect sizes). An asymptote fixed at c (or
-#' d) is tested against freeing it: P is linear in c, so a response's score is
-#' exact from its leave-one-out probability. A set of items is tested for a
-#' shared person effect u ~ N(0, tau^2) on their linear predictors, the
-#' variance-component score test (Lin, 1997) from each person's posterior
-#' expectation of (sum g)^2 + sum h over the set; a significant one is local
-#' dependence among the set's items, which a group dimension models.
-#' Asymptote and group tests are one-sided.
+#' Ability covariates and DIF are tested by [scoreTest()], with DIF purified so
+#' that it is measured against anchor items. An asymptote held fixed in the fit
+#' (at 0 or 1 in a 2PL) is tested against freeing it. A set of items is tested
+#' for a person effect shared by its items, by the variance-component score
+#' test of Lin (1997); a significant result means the items depend on each
+#' other beyond the model, which a group dimension can describe. Asymptote and
+#' group tests are one-sided.
 #'
 #' @param fit A fit from [fitIRT()].
-#' @param dat The data the fit was made from (for covariates and item sets).
-#' @param personCovariates Columns of `dat` constant within person: tested as
-#'   covariates of ability, and for DIF.
-#' @param responseCovariates Columns of `dat` varying by response: tested for
+#' @param dat The data the fit was made from.
+#' @param personCovariates Columns of `dat` that are constant within person,
+#'   tested as covariates of ability and for DIF.
+#' @param responseCovariates Columns of `dat` that vary by response, tested for
 #'   DIF.
-#' @param itemSets Columns of `dat` constant within item; each level with at
-#'   least `minSetItems` items is a candidate group dimension.
+#' @param itemSets Columns of `dat` that are constant within item. Each level
+#'   with at least `minSetItems` items is a candidate group dimension.
 #' @param dif Item parameters tested for DIF: `"B"` (intercept), `"A"`
-#'   (slope), or none.
+#'   (loading), or none.
 #' @param difCovariates The covariates tested for DIF, among
-#'   `personCovariates` and `responseCovariates`; `NULL` (default) tests all
-#'   of them. Each is a purified screen over every item, the costly part on
-#'   large data.
+#'   `personCovariates` and `responseCovariates`; `NULL` tests all of them.
+#'   Each is a purified screen over every item, which is the slow part on large
+#'   data.
 #' @param asymptotes `"lower"`, `"upper"`, both or none.
-#' @param purify Purify the DIF tests (recommended: it sets the anchors).
-#' @param exploratory Look for group dimensions in the scores alone (the
-#'   leading directions of residual covariance), as well as in `itemSets`.
-#' @param nsimDim Data sets simulated from the fit for the null distribution
-#'   of the leading eigenvalue.
+#' @param purify Purify the DIF tests (see [scoreTest()]).
+#' @param exploratory Also look for group dimensions in the scores alone, in
+#'   the leading directions of residual covariance.
+#' @param nsimDim Number of data sets simulated from the fit for the null
+#'   distribution of the leading eigenvalue.
 #' @param minSetItems Smallest item set tested for a group dimension.
-#' @param shape Also test each item's response function for curvature its
-#'   own parameters cannot express (`shape`, below). Diagnostic only:
-#'   [improveModel()] does not add such terms.
-#' @param cores Threads.
-#' @param byDimension A named list: for each covariate, the ability
+#' @param shape Also test each item's response curve for a shape its
+#'   parameters cannot express. For diagnosis only: [improveModel()] does not
+#'   add such terms.
+#' @param cores Number of threads.
+#' @param byDimension A named list giving, for each covariate, the ability
 #'   predictors that carry its effect, tested for an effect that differs by
-#'   dimension. Only meaningful at a fit that shares those effects across its
-#'   dimensions ([fitIRT()]'s `abilityBetaMap`); [improveModel()] supplies it.
-#' @return A list of data.tables: `ability`, `dif` (with effect sizes),
-#'   `asymptotes`, `groups`, `bydim` (effects by dimension); each with
-#'   p-values adjusted by Benjamini-Hochberg (`p_fdr`) within its kind; and
-#'   `dimensions`, the exploratory eigenpairs with their null draws.
+#'   dimension. Meaningful only for a fit that shares those effects across
+#'   dimensions (`abilityBetaMap` in [fitIRT()]); [improveModel()] supplies it.
+#' @return A list of data.tables, `ability`, `dif` (with effect sizes),
+#'   `asymptotes`, `groups` and `bydim` (effects by dimension), each with
+#'   Benjamini-Hochberg adjusted p-values (`p_fdr`) within its kind; and
+#'   `dimensions`, the exploratory eigenvalues with their simulated null
+#'   values.
+#' @references
+#' Lin, X. (1997). Variance component testing in generalised linear models
+#' with random effects. *Biometrika*, 84(2), 309-326.
 #' @seealso [improveModel()], [scoreTest()]
 #' @examples
 #' \donttest{
@@ -813,8 +812,8 @@ bigIRT_modify_null_p <- function(x, null){
 #' d$group <- d$id %% 2
 #' ## Item 3 is one logit harder for group 1.
 #' hard <- d$Item == 3 & d$group == 1
-#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$p[hard]) - 1))
-#' fit <- fitIRT(d, pl = 2, cores = 1, verbose = 0)
+#' d$score[hard] <- rbinom(sum(hard), 1, plogis(qlogis(d$pcorrect[hard]) - 1))
+#' fit <- fitIRT(d, pl = 2, cores = 1)
 #' modificationTests(fit, d, personCovariates = "group")
 #' }
 #' @export

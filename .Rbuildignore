@@ -5,6 +5,7 @@
 ^\.git$
 ^dev$
 ^README\.Rmd$
+^cran-comments\.md$
 ^tests/noncran$
 ^tests/.*\.(pdf|png|html)$
 ^.*\.Rcheck$

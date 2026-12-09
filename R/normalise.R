@@ -1,69 +1,56 @@
 ## Putting fits on a common metric: rescaling item and person parameters to
 ## a reference ability distribution.
 
-#' Put IRT parameters on a chosen latent metric
+#' Put a solution on a chosen latent scale
 #'
-#' Re-expresses item and person parameters on a metric whose latent ability
-#' distribution has mean `normaliseMean` and standard deviation
-#' `normaliseScale` on every dimension, without changing a single response
-#' curve. With the linear predictor `Ability %*% t(A) - B`, abilities move to
-#' `(Ability - center) / scale + normaliseMean`, loadings to `A * scale` (by
-#' dimension), and intercepts to match. Each dimension is rescaled on its own,
-#' so a loading fixed at zero stays zero and the latent correlation is
-#' unchanged.
+#' Re-expresses item and person parameters so that the latent ability
+#' distribution has mean `normaliseMean` and SD `normaliseScale` on every
+#' dimension, without changing any response curve. With the linear predictor
+#' `Ability %*% t(A) - B`, abilities become
+#' `(Ability - center) / scale + normaliseMean`, loadings `A * scale`, and the
+#' intercepts change to match. Each dimension is rescaled separately, so a
+#' loading fixed at zero stays zero and the latent correlation is unchanged.
 #'
-#' The transform has to come from the latent distribution, not from the
-#' spread of ability point estimates. Point estimates (MAP, EAP) are shrunk
-#' toward the prior mean, so their standard deviation understates the latent
-#' one by roughly the square root of the reliability, and standardising by it
-#' flattens the discriminations by the same factor: about a fifth at ten
-#' responses per person. Given a fit, the latent mean and SD come from its
-#' person posteriors (the variance of the posterior modes plus the mean
-#' posterior variance). Given parameters, pass `AbilitySD` and `AbilityMean`
-#' unless `Ability` is the latent variable itself, as a simulation's
-#' generating abilities are.
+#' The rescaling uses the latent distribution, not the spread of the ability
+#' estimates. Estimates are shrunk toward the prior mean, so their SD is
+#' smaller than the latent SD, and dividing by it would flatten the loadings
+#' (by about a fifth with ten responses per person). Given a fit, the latent
+#' mean and SD come from the person posteriors: the variance of the posterior
+#' modes plus the mean posterior variance. Given parameters, pass `AbilityMean`
+#' and `AbilitySD` unless `Ability` holds true abilities, as in a simulation.
 #'
-#' Normalising sets each solution's own latent distribution to the target.
-#' Two solutions are on a common metric afterwards only if they describe the
-#' same population; fits to different samples need their item parameters
-#' linked instead. Conversely, two solutions that already share an
-#' identification, such as a [fitIRT()] fit and the [simIRT()] data it was fitted
-#' to (both with standard normal abilities), are on the same metric already and
-#' need no normalising.
+#' Normalising sets each solution's own latent distribution to the target, so
+#' two solutions share a scale afterwards only if they describe the same
+#' population. Fits to different samples need their item parameters linked. A
+#' [fitIRT()] fit and the [simIRT()] data it was fitted to already share a
+#' scale (both have standard normal abilities).
 #'
-#' Nor does normalising put a joint-MAP fit (`marginalApprox = "map"`) on the
-#' metric of a marginal one. Its latent scale is set by the priors, and the
-#' person posteriors do not recover it: on simulated 2PL data, loadings 5.9
-#' times the generating values came out 1.3 times them after normalising. It
-#' warns; link the item parameters instead.
+#' A joint MAP fit (`marginalApprox = "map"`) gets its scale from the priors,
+#' and normalising does not put it on the scale of a marginal fit; it warns.
+#' Link the item parameters instead.
 #'
-#' @param fit A fit from [fitIRT()]. Its item parameters, abilities and latent
-#'   moments are used. Give either `fit` or `B`, `A` and `Ability`, by name.
-#' @param B Item intercepts, one per item, on the convention [fitIRT()]
-#'   reports: the linear predictor is `Ability %*% t(A) - B`. A difficulty `b`
-#'   in `A * (Ability - b)` corresponds to the intercept `A * b`.
-#' @param A Item loadings: a vector (one dimension) or an item-by-dimension
-#'   matrix.
-#' @param Ability Person abilities: a vector (one dimension) or a
-#'   person-by-dimension matrix.
-#' @param AbilitySD,AbilityMean The latent standard deviation and mean of each
-#'   dimension on the solution's own metric. By default the latent moments of
-#'   `fit`, or the spread and centre of `Ability`.
-#' @param normaliseScale Target latent standard deviation.
+#' @param fit A fit from [fitIRT()]. Give either `fit`, or `B`, `A` and
+#'   `Ability`, by name.
+#' @param B Item intercepts, as [fitIRT()] reports them: the linear predictor
+#'   is `Ability %*% t(A) - B`. A difficulty `b` in `A * (Ability - b)` is the
+#'   intercept `A * b`.
+#' @param A Loadings: a vector (one dimension) or an item-by-dimension matrix.
+#' @param Ability Abilities: a vector or a person-by-dimension matrix.
+#' @param AbilitySD,AbilityMean The latent SD and mean of each dimension on the
+#'   solution's current scale. By default taken from `fit`, or from `Ability`.
+#' @param normaliseScale Target latent SD.
 #' @param normaliseMean Target latent mean, one value or one per dimension.
-#' @param robust Logical. When the moments are taken from `Ability`, use the
-#'   median and the interquartile range (converted to a standard deviation,
-#'   divided by 1.349) in place of the mean and standard deviation.
-#'
-#' @return A list: `A`, `B` and `Ability` on the new metric, in the shapes
-#'   they were given (a fit's `A` and `Ability` are matrices), and the
-#'   transform, `center` and `scale`, one value per dimension.
-#' @seealso [fitIRT()]'s `normalise` argument, which returns the whole fit on
-#'   the new metric.
+#' @param robust When the moments are taken from `Ability`, use the median and
+#'   the interquartile range (divided by 1.349) instead of the mean and SD.
+#' @return A list with `A`, `B` and `Ability` on the new scale, in the shapes
+#'   given (from a fit, `A` and `Ability` are matrices), and the
+#'   transformation, `center` and `scale`, one value per dimension.
+#' @seealso The `normalise` argument of [fitIRT()], which returns the whole
+#'   fit on the new scale.
 #' @export
 #' @examples
-#' ## A solution whose abilities have mean 3 and SD 0.5, put on the standard
-#' ## normal metric. The response curves are unchanged.
+#' ## A solution whose abilities have mean 3 and SD 0.5, put on a standard
+#' ## normal scale. The response curves do not change.
 #' set.seed(1)
 #' Ability <- rnorm(500, 3, .5)
 #' A <- rlnorm(20, 0, .2)

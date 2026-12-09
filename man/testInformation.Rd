@@ -2,38 +2,38 @@
 % Please edit documentation in R/measurement.R
 \name{testInformation}
 \alias{testInformation}
-\title{Item and test information across the ability range}
+\title{Test information across the ability range}
 \usage{
 testInformation(fit, theta = seq(-4, 4, 0.05), scale = NULL, items = NULL)
 }
 \arguments{
-\item{fit}{A fitted object from \code{\link[=fitIRT]{fitIRT()}}.}
+\item{fit}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{theta}{Numeric vector of ability points.}
+\item{theta}{Abilities at which to evaluate the information.}
 
-\item{scale}{The dimension the information is about, by its label in the
-data (a column name of \code{fit$pars$Ability}). Required when the fit has
-more than one: the curve is then along that dimension with the others at
-zero, over the items that load on it, each through its loading on that
-dimension.}
+\item{scale}{The dimension, by its label in the data (a column name of
+\code{fit$pars$Ability}). Required when the fit has more than one.
+With several dimensions the information is along the one chosen, with the
+others at zero, from each item's loading on it.}
 
-\item{items}{Optional items to restrict to, by label, as in the first
-column of \code{fit$itemPars}.}
+\item{items}{Items to include, by label as in the first column of
+\code{fit$itemPars}. Default all.}
 }
 \value{
-An object of class \code{bigIRT_information}, carrying \code{theta},
-\code{item_information} (a column per item), \code{test_information}, \code{sem} and
-\code{item_ids}, the items' labels.
+An object of class \code{bigIRT_information}, a list with \code{theta},
+\code{item_information} (one column per item), \code{test_information}, \code{sem} and
+\code{item_ids} (the items' labels).
 }
 \description{
-Fisher information in each response, summed over items, with the conditional
-standard error of measurement that follows from it.
+The Fisher information of each item over a grid of abilities, summed into
+the test information, and the conditional standard error of measurement
+that follows from it.
 }
 \examples{
 set.seed(1)
 sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
   logitCMean = -20, logitCSD = 0)
-fit <- fitIRT(sim$dat, pl = 2, cores = 1, verbose = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
 ti <- testInformation(fit)
 ti
 plot(ti$theta, ti$sem, type = "l", xlab = "ability", ylab = "standard error")

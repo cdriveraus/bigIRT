@@ -3,7 +3,7 @@
 \name{fitIRT}
 \alias{fitIRT}
 \alias{bigIRT_fit}
-\title{Fit a binary Item Response Theory (IRT) model}
+\title{Fit a binary item response model}
 \usage{
 fitIRT(
   dat,
@@ -42,388 +42,219 @@ fitIRT(
 )
 }
 \arguments{
-\item{dat}{A data frame containing the data to be analyzed.}
+\item{dat}{A data frame with one row per response.}
 
-\item{score}{Character. The name of the column in \code{dat} representing the response. Default is 'score'.}
+\item{score, id, item, scale}{Column names in \code{dat}: the response (0 or 1),
+the person, the item, and the scale (dimension) the item measures. Without
+a scale column the model has one dimension.}
 
-\item{id}{Character. The name of the column in \code{dat} representing the individual. Default is 'id'.}
+\item{pl}{Number of item parameters, 1 to 4.}
 
-\item{item}{Character. The name of the column in \code{dat} representing the item. Default is 'Item'.}
+\item{marginalApprox}{The estimator, \code{"laplace"} or \code{"map"}; see Details.}
 
-\item{scale}{Character. The name of the column in \code{dat} representing the scale of each item. Default is 'Scale'.
-Optional: without such a column the data are one-dimensional.}
+\item{personDat}{Abilities to hold fixed: a data frame with the id column
+and one column per scale, \code{NA} where an ability is to be estimated.}
 
-\item{pl}{Integer. The number of parameters for the logistic model (1PL, 2PL, 3PL, or 4PL). Default is 1.}
+\item{personPreds}{Column names in \code{dat} of covariates of ability. They are
+matched to responses, so they may vary within a person (age at each
+response, for example).}
 
-\item{marginalApprox}{Character. The estimator.
+\item{itemDat}{Item parameters to hold fixed: a data frame with the item
+column and any of \code{A}, \code{B}, \code{C}, \code{D}, on the scale \code{fitIRT()} reports (\code{B}
+an intercept). \code{NA} leaves a value free.}
 
-\code{"laplace"} (default): marginal maximum likelihood, the abilities
-integrated out. The optimiser works over the item-side parameters and
-re-solves every person mode inside each objective evaluation,
-differentiating through them, so the gradient carries the mode-adjoint
-term rather than treating the modes as fixed. It accepts item predictors,
-person predictors, estimated ability means and estimated latent
-correlations, and its gradient agrees with central finite differences in
-every one of those blocks.
+\item{loadings}{Item-by-scale matrix of loadings: a number fixes a loading,
+\code{NA} estimates it. Rows and columns are matched to the item and scale
+labels by name. By default each item loads on its own scale only.}
 
-The Laplace curvature at the person mode is the \emph{observed} Hessian,
-the actual second derivative of the log posterior, not Fisher
-information, for two reasons. Laplace approximates one integrand, so it
-needs that integrand's curvature rather than an average over responses
-the person did not give. And the mode adjoint applies the implicit
-function theorem, which needs the inverse of the actual Hessian: with
-Fisher in that role the item gradient would miss the true total
-derivative by 1e-3 to 4e-2 for the 3PL and 4PL, at one, two and three
-dimensions. For the 2PL the choice makes no difference, because the
-logit link is canonical and the two curvatures are then the same number.
-Fisher information is used for the Newton step, where its guaranteed
-positive definiteness is what makes the mode solve robust.
-Where the data's own contribution to the curvature is not positive
-semidefinite, it is clipped to the nearest matrix that is, rather than
-swapped for Fisher: swapping is discontinuous in the item parameters and
-a line search cannot cope with it. The gradient carries the clip's own
-derivative, so it stays the derivative of the value where the clip binds
-for some dimensions and not others. A consequence worth knowing is that
-the reported person posterior SD can never exceed the ability prior SD.
+\item{loadingsFixed}{Optional logical item-by-scale matrix saying which
+loadings are fixed (\code{TRUE}) or free (\code{FALSE}), overriding \code{loadings}; \code{NA}
+leaves it to \code{loadings}. Use it to start a free loading at the value given
+in \code{loadings}.}
 
-\code{"map"}: the joint posterior mode over item parameters and abilities.
-The persons are profiled out -- each evaluation solves every person's mode
-and differentiates the joint log posterior at it, which needs no adjoint
-because the abilities are at their maximum (src/map_backend.cpp) -- and the
-result is optimised, certified and reported exactly as a Laplace fit is.
-It takes every argument the Laplace estimator takes except
-\code{estimateAbilityCorr}, and ignores \code{irtControl(refine)} except to
-choose how its marginal likelihood is evaluated for \code{logLik()}.
-Two properties to know before using it. Its latent scale comes from the
-priors, not the data: the likelihood is unchanged by scaling every loading
-up and every ability down together, and the joint mode trades the
-persons' ability prior against the items' loading prior, so loadings come
-out inflated and abilities shrunk, more so the more persons there are per
-item (on simulated 2PL data with loadings near 1.2, joint-mode loadings
-averaged 2.3 to 3.8). Compare it with other fits only after linking or
-normalising (\code{normalise}, \code{\link{normaliseIRT}}). And it
-cannot estimate the latent correlation; see \code{estimateAbilityCorr}.
+\item{signedLoadings}{Which free loadings may be negative. By default every
+free loading is positive, which fixes the sign of each dimension but rules
+out a negative cross-loading. \code{"cross"} lets every loading off an item's
+own scale take either sign; a logical item-by-scale matrix, matched like
+\code{loadings}, marks single loadings. A signed loading has a normal prior with
+mean 0 and SD \code{irtPriors(Asd)}. Signs do not fix a rotation: with
+cross-loadings free in both directions, fix at least \eqn{K(K-1)/2}
+loadings at zero, spread over the pairs of dimensions. Needs \code{pl >= 2}.}
 
-Predictor columns are response-row aligned and can vary within a person
-or item, under either estimator; the likelihood retains their exact row
-values while reported person and item summaries use within-entity
-predictor means.}
+\item{AitemPreds, BitemPreds, CitemPreds, DitemPreds}{Column names in \code{dat} of
+covariates of the loadings, intercepts, lower asymptotes and upper
+asymptotes. Like \code{personPreds}, they are matched to responses.}
 
-\item{personDat}{Data frame of abilities to hold fixed: an id column (named
-as \code{id}) and one column per scale, \code{NA} where the ability is free.
-Default \code{NULL}, nothing fixed.}
+\item{itemSpecificBetas}{\code{FALSE} for one coefficient per item covariate,
+shared by all items; \code{TRUE} for one per item.}
 
-\item{personPreds}{Character vector. Names of predictors for person parameters found in data. Default is an empty character vector.}
+\item{priors}{\code{TRUE} for the default priors, \code{FALSE} for none, or
+\code{\link[=irtPriors]{irtPriors()}} to change some of them.}
 
-\item{itemDat}{Data frame of item parameters to hold fixed: an item column
-(named as \code{item}) and any of \code{A}, \code{B}, \code{C}, \code{D}, on the scale fitIRT
-reports (\code{B} an intercept). Only the columns given are fixed, and an \code{NA}
-leaves that value free. Default \code{NULL}, nothing fixed.}
+\item{AbilityCorr}{Correlation matrix of the ability prior. A matrix given
+here is held fixed unless \code{estimateAbilityCorr = TRUE}. \code{NULL} starts from
+the identity; see \code{estimateAbilityCorr}.}
 
-\item{loadings}{Optional numeric matrix (\verb{Nitems x Nscales}) defining
-item-by-scale discrimination structure. Each cell can be:
-\itemize{
-\item a numeric value (fixed loading),
-\item \code{NA} (free loading, estimated),
-\item or omitted (\code{NULL}, the default), which loads each item on its own
-\code{scale} only.
-}
-Row names are matched to item ids and column names are matched to scale ids
-when provided.}
+\item{estMeans}{Which prior means to estimate, from \code{"ability"}, \code{"A"},
+\code{"B"}, \code{"C"} and \code{"D"}. By default the item means are estimated and the
+ability mean is held at \code{irtPriors(abilityMean)}, 0. Either the ability
+mean or the intercept mean sets the location of the scale, not both: to
+estimate the ability mean, add \code{"ability"} and drop \code{"B"}.}
 
-\item{loadingsFixed}{Optional logical matrix (\verb{Nitems x Nscales}) that
-forces fixed/free status for each loading entry. \code{TRUE} means fixed,
-\code{FALSE} means free, \code{NA} defers to \code{loadings} values. If omitted, fixed/free
-status is inferred from whether \code{loadings} entries are \code{NA}.}
+\item{estimateAbilityCorr}{Whether to estimate the correlation between
+dimensions. \code{"auto"} estimates it when it is identified: several
+dimensions, each item loading on one of them, the Laplace estimator, and no
+\code{AbilityCorr} given. Otherwise it is held at \code{AbilityCorr}. With
+cross-loadings the correlation trades off against the loadings and cannot
+be estimated. The ability SDs stay at \code{irtPriors(abilitySD)}. The estimate
+is \code{fit$abilityPrior$corr}; report it rather than the correlation of the
+ability estimates, which shrinkage biases.}
 
-\item{signedLoadings}{Which free loadings may take either sign. Every free
-loading is otherwise the softplus \eqn{\log(1 + e^x)} of an unconstrained
-parameter, so it is positive. That positivity is what fixes the sign of
-each latent dimension, and it is kept for primary loadings; but it makes a
-negative cross-loading impossible, so an item that truly loads negatively
-on a second dimension has its cross-loading pinned near zero instead. A
-signed loading takes the identity link: the loading is the parameter
-itself.
-\itemize{
-\item \code{NULL} or \code{FALSE} (default): none; exactly the behaviour without the
-argument.
-\item \code{"cross"}: every free loading off the item's own scale (its \code{scale}
-column) is signed; primary loadings stay positive.
-\item a logical \verb{Nitems x Nscales} matrix, aligned by row and column names
-as \code{loadings} is: \code{TRUE} marks a signed loading. Marking a fixed loading
-is an error.
-}
-A signed loading's prior is normal with mean zero and SD \code{irtPriors(Asd)}, on
-the loading itself. Its mean is fixed: the estimated discrimination mean
-(\code{estMeans} 'A') describes the softplus pre-images of the positive
-loadings and applies to those alone, and empirical Bayes leaves signed
-loadings out of its discrimination update. It starts at zero. Item
-covariates on discrimination (\code{AitemPreds}) add to the parameter under
-either link. Requires \code{pl >= 2}.
+\item{ebayes}{If \code{TRUE}, the prior hyperparameters are estimated from the
+data (empirical Bayes) over a few refits; see the \code{ebayes} settings of
+\code{\link[=irtControl]{irtControl()}}. Off by default because on 3PL and 4PL data the estimated
+priors are too narrow, and item intervals then cover far less often than
+they should.}
 
-Signs do not identify a rotation: with cross-loadings free in both
-directions the dimensions can rotate into each other unless \code{loadings}
-fixes enough of them, at least \eqn{K(K-1)/2} zeros placed so that every
-pair of dimensions is pinned. \code{tidyIRT()} reports free cross-loadings as
-terms \verb{A_<scale>} on fits with signed loadings.}
+\item{control}{\code{\link[=irtControl]{irtControl()}} settings for how the fit is computed.}
 
-\item{AitemPreds}{Character vector. Names of predictors for item discrimination parameters. Default is an empty character vector.}
+\item{normalise}{\code{TRUE} reports the parameters on a latent mean of 0 and SD
+of 1 on every dimension, and \code{list(scale = , mean = )} on other values; see
+\code{\link[=normaliseIRT]{normaliseIRT()}}. \code{\link[=itemInformation]{itemInformation()}} refuses a normalised fit, so for
+standard errors fit without it and call \code{\link[=normaliseIRT]{normaliseIRT()}} afterwards. Under
+\code{marginalApprox = "map"} it warns, because it cannot recover that
+estimator's scale.}
 
-\item{BitemPreds}{Character vector. Names of predictors for item difficulty parameters. Default is an empty character vector.}
+\item{dropPerfectScores}{Drop persons and items whose training responses
+are all correct or all wrong. Not needed, since the priors keep their
+estimates finite, and not recommended: those responses carry information
+about the asymptotes. With \code{priors = FALSE} an item with all-equal
+responses has no finite estimate.}
 
-\item{CitemPreds}{Character vector. Names of predictors for item guessing parameters. Default is an empty character vector.}
+\item{trainingRows}{Row numbers of \code{dat} to estimate from. The other rows
+are held out (\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}). Every item needs at least one
+training response. A person needs none: their posterior is then the
+prior, so their ability is what \code{personPreds} predicts. Holding out whole
+persons this way tests whether the covariates predict ability for people
+the model has not seen.}
 
-\item{DitemPreds}{Character vector. Names of predictors for item upper asymptote (slipping) parameters. Default is an empty character vector.}
+\item{cores}{Number of threads. \code{NULL} uses six, or fewer if fewer CPUs are
+available to the process. A larger number is cut to what is available.}
 
-\item{itemSpecificBetas}{Logical. Whether to allow item-specific betas for covariate effects, or simply estimate one effect per covariate. Default is FALSE.}
+\item{verbose}{0 prints nothing; 1 reports the start and end of the fit and
+each empirical Bayes round; 2 adds a line per objective evaluation.}
 
-\item{priors}{\code{TRUE} (default) for the default priors, \code{FALSE} for none, or
-\code{\link[=irtPriors]{irtPriors()}} (or a list with its argument names) to change some of them.}
+\item{keepInternals}{Keep the prepared data, final parameter state and prior
+precision in \code{fit$internals}. Some post-fit calculations need them, such
+as \code{\link[=itemInformation]{itemInformation()}} when the fit did not store its standard errors.
+Off by default because it copies the response data.}
 
-\item{AbilityCorr}{Correlation matrix of the ability prior. Default \code{NULL}:
-the identity as a start, estimated or not as \code{estimateAbilityCorr}
-says. A matrix supplied is held fixed unless \code{estimateAbilityCorr = TRUE}.}
+\item{startFrom}{A previous fit to start from. Its estimates are matched to
+this model by label (items, dimensions, persons, covariates), and anything
+new keeps its default start. It changes the starting point, not the model,
+and makes refitting a model with a few terms added much faster.}
 
-\item{estMeans}{Character vector. Which means to estimate, from 'ability',
-'A', 'B', 'C', 'D'. Default is \code{c('A','B','C','D')}: the item means
-are estimated and the ability mean is held at \code{irtPriors(abilityMean)}, which
-is 0 unless supplied.
+\item{abilityBetaMap}{Optional matrix saying which covariate effects on
+ability are estimated, with the scales as row names and \code{personPreds} as
+column names. 0 holds an effect at zero, and entries with the same
+positive number share one coefficient (an effect common to several
+dimensions, for example). Effects the matrix does not name are free.}
 
-The ability mean and the difficulty mean cannot both be estimated. Adding a
-constant to every ability and the same constant to every difficulty leaves
-every response probability unchanged, so the location of the scale has to
-be pinned by one or the other. The default pins it through the ability
-prior; passing 'ability' here estimates the ability mean instead and
-requires dropping 'B'.
-
-This matters when whole persons are held out of \code{trainingRows}: such a
-person has no likelihood, so their ability is the prior mean, which under
-the default is 0 plus whatever their \code{personPreds} imply.}
-
-\item{estimateAbilityCorr}{\code{TRUE}, \code{FALSE} or \code{"auto"}
-(default). If \code{TRUE}, estimate the latent
-ability correlation matrix while keeping \code{irtPriors(abilitySD)} fixed, so that
-only the correlation is free (the latent scale is not identified
-separately from the loadings). \code{"auto"} estimates it wherever it is
-identified and the estimator can: several dimensions, each item loading
-on one of them (the default \code{loadings}, or a matrix with one free
-or nonzero entry per item), \code{marginalApprox = "laplace"}, and no
-\code{AbilityCorr} supplied. Otherwise it is held at \code{AbilityCorr}:
-with cross-loadings, or group dimensions loading alongside a general one,
-a correlation trades off against the loadings and is not identified, and
-a correlation supplied is one to hold. Holding a correlation at zero that
-is not zero is a strong assumption -- it discards what one dimension says
-about another -- so a fixed identity should be a choice.
-The Laplace estimator optimises it as
-part of the parameter vector, each partial correlation within
-\eqn{\pm}0.999 (\code{irtControl(corrMax)}), with a warning if one
-ends there. Under \code{marginalApprox = "map"} it is an
-error: as a parameter of the joint posterior the correlation runs to the
-boundary (the prior's normalising constant grows without bound as a
-correlation goes to one, while the likelihood need not fall), and set by
-EM from the person posteriors it is biased towards zero (.39 to .50 for
-a true .6 on simulated data), because the joint mode's latent scale is
-not the prior's. Ignored for unidimensional fits. It forces
-\code{irtControl(keepCovariance)}, because the
-person posterior covariances are required: modes are shrunk towards zero
-by the prior, so their cross-product alone understates the correlation.
-The result is returned in \code{fit$abilityPrior$corr}, with
-\code{fit$abilityPrior$estimated_corr} recording whether it was estimated or
-held fixed. This prior-level correlation is the quantity to report: the
-correlation among fitted ability point estimates is biased, downwards
-under an independent prior and upwards under a correlated one.
-Default is \code{"auto"}.}
-
-\item{ebayes}{Logical. Whether to use empirical Bayes estimation: the
-priors are adapted from a first-pass estimate. Default FALSE: on
-simulated 3PL and 4PL data, empirical-Bayes priors narrowed toward the
-first pass leave item intervals covering .004 to .84 of the time against
-a nominal .95, where the fixed default priors are conservative.}
-
-\item{control}{Settings for how the fit is computed: \code{\link[=irtControl]{irtControl()}} (or a
-list with its argument names). Only the settings given change.}
-
-\item{normalise}{\code{FALSE} (default), \code{TRUE}, or \code{list(scale = , mean = )}:
-standardise the reported parameters to the latent distribution's SD
-(\code{scale}, default 1) and mean (\code{mean}, default 0) after fitting. The
-optimiser's state stays on the fitted metric, so \code{\link[=itemInformation]{itemInformation()}}
-refuses a normalised fit. If standard errors are wanted too, fit with
-\code{normalise = FALSE} and take the parameters on the new metric from
-\code{\link[=normaliseIRT]{normaliseIRT()}}. The map is per dimension, so the loading pattern and
-the latent correlation carry over unchanged. Under
-\code{marginalApprox = "map"} it warns, because it does not recover that
-estimator's latent scale (see \code{\link[=normaliseIRT]{normaliseIRT()}}).}
-
-\item{dropPerfectScores}{Logical. Whether to drop subjects and items whose
-training responses are all correct or all wrong before estimation.
-Default is FALSE. Neither estimator needs it: the ability prior keeps
-such a person's ability finite, and the item priors keep such an item's
-parameters finite. Dropping them is not harmless. All-correct and
-all-wrong students are exactly the responses that speak against a free
-asymptote, and with them dropped the score test of an upper asymptote
-rejects 15 per cent of true nulls on a simulated adaptive bank (5 with
-them kept). With \code{priors = FALSE} an item with
-all-same responses has no finite estimate, and the fit reports it as
-diverged; drop such items, or keep the priors.}
-
-\item{trainingRows}{Integer vector. Rows of data to use for estimation of
-parameters. Default \code{NULL}, all rows of \code{dat}. Every item must keep at
-least one training response, since there is nothing else from which to
-calibrate it. Persons need not: a person whose responses are all excluded
-has the prior as their posterior, so their fitted ability is exactly the
-prediction from their \code{personPreds} (or the prior mean if there are
-none). Holding out whole persons this way is the design that answers
-whether person covariates say anything about somebody the model has never
-seen -- excluding only some of a person's responses cannot, because their
-own ability parameter is still estimated from the rest.}
-
-\item{cores}{Integer. Threads for the native kernels. Default \code{NULL}:
-six, or the number of CPUs this process may use if that is fewer. A
-number is never taken above that count (on Linux the affinity mask, as
-\code{nproc} reports, so a CPU reservation is respected).}
-
-\item{verbose}{Integer. 0 is silent; 1 reports the start and end of the
-fit and each empirical-Bayes round; 2 adds a line per objective
-evaluation and the optimiser's timing summary. Default is 0.}
-
-\item{keepInternals}{Logical. Attach the prepared data (\code{sdat}), the
-final parameter state and the prior precision array to the returned fit.
-Off by default because these carry copies of the response arrays. Useful
-for verifying analytic gradients against finite differences, and for
-inspecting a fit that stopped somewhere unexpected.}
-
-\item{startFrom}{Optional: a previous fit from \code{fitIRT()} to start
-the optimisation from, rather than from the priors. Its estimates are
-matched to this model by label -- items, dimensions, persons and
-predictors -- and anything it lacks (a new covariate's coefficients, a
-newly freed asymptote) keeps its default start. The model fitted is
-unchanged; only the starting point is. For refitting a model with a few
-terms added: the fit then begins at the model it extends and can only
-climb from there, and gets there in far fewer evaluations than from the
-priors (where every free asymptote starts at c = .25 and d = .75).}
-
-\item{abilityBetaMap}{Optional: which person-predictor coefficients are
-estimated, as a matrix with the scales as row names and the person
-predictors as column names. 0 holds an entry at zero, and entries with
-the same positive number share one coefficient; entries the matrix does
-not name are each free, as they are without a map. With several
-dimensions this makes a covariate's effect common to them (one number
-across a column) or absent from one (0), as when a dimension is to be
-judged on the dependence it explains rather than on a group difference
-it could absorb (\code{improveModel()}). \code{fit$pars$Abilitybeta}
-reports every entry.}
-
-\item{...}{Accepted only for arguments of earlier versions, so that old
-code keeps running. \code{plot} and \code{noptimsteps} change no result
-and are ignored in silence. \code{iter}, \code{tol}, \code{init},
-\code{carefulfit}, \code{stochastic}, \code{laplaceItemIter} and
-\code{ebayesFromFixed} are ignored with a warning (the optimiser's own
-controls are \code{irtControl(maxIter)} and \code{irtControl(tol)}).
-An argument whose setting is now part of \code{irtControl()},
-\code{irtPriors()} or \code{normalise} is an error that names where it
-is, and so is any other argument.}
+\item{...}{Not used. An argument that has moved into \code{\link[=irtControl]{irtControl()}} or
+\code{\link[=irtPriors]{irtPriors()}} gives an error saying where it went.}
 }
 \value{
-An object of class \code{bigIRT_fit}, the same under either
-estimator. Its main parts:
+A \code{bigIRT_fit} object, a list whose main parts are:
 \describe{
-\item{\code{itemPars}, \code{personPars}}{Item parameters (one row per
-item, with a column per loading in more than one dimension) and person
-abilities: \code{Ability} and its posterior SD \code{AbilitySD}, and in
-more than one dimension \code{Ability_<label>} and
-\code{AbilitySD_<label>} for each, by its label in the data, as
-\code{itemPars} names loadings \code{A_<label>}.}
-\item{\code{pars}}{Everything estimated, including the free parameters on
-their unconstrained scales and the row-level effective parameters.}
-\item{\code{personPosterior}}{Each person's mode and the precision (and,
-with \code{irtControl(keepCovariance)}, the covariance) of their posterior,
-conditional on the item parameters.}
-\item{\code{abilityPrior}}{The ability prior's SDs, correlation (estimated
-or fixed; see \code{estimated_corr}) and precision.}
-\item{\code{optim}}{The optimiser's result: \code{logLik} is the fitted
-objective -- the penalised Laplace (or refined) marginal, or the joint
-log posterior for \code{"map"} -- and \code{grad} and \code{layout} its
-gradient by parameter block. Use \code{logLik()} for a likelihood.}
-\item{\code{laplaceStatus}}{Convergence and its diagnosis, for either
-estimator, despite the name: \code{converged} and \code{reason},
-the convergence certificate, run-off items, and iteration-limit,
-person-mode-failure, numerical-failure, frozen-effect,
-approximate-gradient and covariance-retention flags. \code{estimator} and
-\code{marginal} say which objective was fitted; for \code{"map"},
-\code{marginal_logLik} is the marginal likelihood at the MAP estimates.}
-\item{\code{laplaceDiagnostics}}{With \code{control =
-    irtControl(diagnostics = TRUE)}, one row per objective
-evaluation: objective, relative improvement, item and person RMS steps,
-item gradient, posterior SD, person convergence, timings, optimiser
-work and the strict criterion.}
-\item{\code{prepared}}{The prepared data the backend consumed: indices,
-response vectors, fixed-value maps and prior hyperparameters.}
-\item{\code{backend}}{\code{"laplace"} or \code{"map"}.}
+\item{\code{itemPars}}{One row per item: \code{A}, \code{B} (an intercept), \code{C}, \code{D},
+and with several dimensions one loading column per dimension,
+\verb{A_<scale>}.}
+\item{\code{personPars}}{One row per person: \code{Ability} and its posterior SD
+\code{AbilitySD} (with several dimensions \verb{Ability_<scale>} and
+\verb{AbilitySD_<scale>}), then the person's mean of each covariate.}
+\item{\code{pars}}{All estimates, including covariate coefficients
+(\code{Abilitybeta}, \code{Abeta}, \code{Bbeta}, ...) and row-level values.}
+\item{\code{covariateEffects}}{Covariate effects on ability, as estimated
+(\code{Ability}) and standardised by the covariate's SD and the latent SD
+(\code{AbilityStd}).}
+\item{\code{personPosterior}}{Each person's posterior mode and precision, and
+with \code{irtControl(keepCovariance = TRUE)} the covariance, given the item
+parameters.}
+\item{\code{abilityPrior}}{The ability prior: SDs, correlation (\code{corr}, and
+\code{estimated_corr}, whether it was estimated) and precision.}
+\item{\code{laplaceStatus}}{Convergence: \code{converged}, \code{reason}, the convergence
+certificate and any problems found. Used by both estimators.}
+\item{\code{laplaceDiagnostics}}{With \code{irtControl(diagnostics = TRUE)}, one row
+per objective evaluation, for \code{plot(fit, "convergence")}.}
+\item{\code{optim}}{The optimiser's result. \code{optim$logLik} is the objective,
+which includes the priors; use \link[=logLik.bigIRT_fit]{logLik()} for the likelihood.}
+\item{\code{prepared}}{The data in the form the estimation code uses (indices,
+response vectors, fixed values, prior settings), not the input data.}
 }
-
-The frozen-effect flag, \code{beta_frozen}, is TRUE only when
-\code{personPreds} were supplied \emph{and} their ability coefficients
-were held out of the optimised parameter vector (an all-zero
-\code{abilityBetaMap} does this). Both estimators otherwise estimate them, so it reads
-FALSE on any fit that has person predictors; a fit with none reports FALSE
-too, because there is nothing that could be frozen.
-
-\strong{Row ordering.} \code{fitIRT} sorts the data by person before
-fitting, so most row-level objects are in that internal order. The two
-per-response predictions users normally want, \code{fit$pars$p} (the
-probability of the observed response) and \code{fit$pars$pcorrect} (the
-probability of a correct response), are mapped back to the order of the
-data passed in, so they can be indexed with the same row numbers used
-for \code{trainingRows}; rows removed by \code{dropPerfectScores} are
-\code{NA}. Every other row-level object -- \code{b_row}, \code{c_row},
-\code{d_row}, \code{eta_row}, \code{row_loadings}, \code{row_ability},
-and the contents of \code{fit$prepared} -- remains in internal order, because
-the person-covariance routines pair those with \code{fit$prepared$id}. Use
-\code{fit$pars$originalRow}, which gives the input row index of each
-internal row, to move between the two.
 }
 \description{
-Fits a 1PL to 4PL model to long-format binary response data, in one or
-more dimensions, with optional covariates on ability and on every item
-parameter. Two estimators are available through \code{marginalApprox}, and they
-take the same arguments and return the same kind of object:
+Fits 1PL to 4PL models to binary responses in long format, one row per
+response, in one or more dimensions, with optional covariates on ability and
+on the item parameters. The person-by-item matrix is never built, so memory
+and time grow with the number of responses rather than with persons times
+items.
 }
 \details{
+Two estimators are available through \code{marginalApprox}. Both take the same
+arguments and return the same kind of object.
 \describe{
-\item{\code{"laplace"} (default)}{Marginal maximum likelihood (or posterior
-mode, with priors): the abilities are integrated out by a Laplace
-approximation at each person's mode, refined by adaptive quadrature where
-Laplace is biased (\code{irtControl(refine)}).}
-\item{\code{"map"}}{The joint posterior mode over item parameters and
-abilities together. Each evaluation solves every person's mode and
-differentiates the joint posterior at it, so it is cheaper per evaluation
-than Laplace, and much cheaper than Laplace refined by quadrature. Its
-latent scale is set by the priors rather than the data (see
-\code{marginalApprox}).}
+\item{\code{"laplace"} (default)}{Marginal maximum likelihood, or the marginal
+posterior mode when priors are used. Each person's ability is integrated
+out by a Laplace approximation, and fits where that approximation is
+biased are finished by adaptive quadrature (\code{refine} in \code{\link[=irtControl]{irtControl()}}).}
+\item{\code{"map"}}{The joint posterior mode of item parameters and abilities.
+Cheaper, but its latent scale is set by the priors (see Details).}
 }
 
-Both run the same optimiser over the item-side parameters with every person
-mode solved inside each evaluation, so the optimiser controls
-(\code{irtControl(optimizer)}, \code{irtControl(tol)}, \code{irtControl(maxIter)}, \code{irtControl(personTol)},
-\code{irtControl(certify)}, ...) apply to either.
+\strong{The Laplace estimator} optimises the item-side parameters (item
+parameters, covariate effects, prior means and latent correlations). Each
+evaluation solves every person's posterior mode, so the gradient is that of
+the approximate marginal likelihood itself. The approximation uses the
+observed curvature of each person's posterior at the mode. Laplace is biased
+for items with free asymptotes and in several dimensions, so by default 3PL
+and 4PL fits, and fits in more than one dimension, are finished on a more
+accurate approximation (\code{refine} in \code{\link[=irtControl]{irtControl()}}).
+
+\strong{The joint posterior mode} (\code{marginalApprox = "map"}) maximises over item
+parameters and abilities together. Its latent scale is set by the priors:
+multiplying every loading by a number and dividing every ability by it
+leaves the likelihood unchanged, and the joint mode settles that trade
+between the ability prior and the loading prior. Loadings come out larger
+than the truth, more so with more persons per item. Compare such a fit with
+others only after linking the item parameters. It cannot estimate a latent
+correlation. Its \link[=logLik.bigIRT_fit]{logLik()} is the marginal likelihood at the MAP
+estimates, so information criteria compare the two estimators.
+
+\strong{Covariates} are matched to response rows, so they may vary within a
+person or an item. The likelihood uses each row's value; person and item
+summaries report their means.
+
+\strong{Row order.} The data are sorted by person before fitting. \code{fit$pars$p},
+the probability of the observed response, and \code{fit$pars$pcorrect}, the
+probability of a correct one, are returned in the row order of \code{dat}, so the
+row numbers used for \code{trainingRows} index them. Other row-level results
+(\code{b_row}, \code{eta_row}, \code{row_ability}, \code{fit$prepared}) are in the internal
+order; \code{fit$pars$originalRow} maps between the two.
 }
 \section{Working with a fit}{
 
 \describe{
-\item{Look at it}{\code{print(fit)} gives the convergence verdict;
-\code{summary(fit)} the item parameters, standard errors, reliability
-and held-out prediction; \code{plot(fit, type)} response curves against
-the data (\code{"icc"}), test information (\code{"information"}), a
-person-item map (\code{"wright"}) or the optimiser's trace
-(\code{"convergence"}); see \code{\link[=plot.bigIRT_fit]{plot.bigIRT_fit()}}.}
-\item{Check it}{\code{\link[=checkConvergence]{checkConvergence()}} for the gradient by parameter block,
-\code{\link[=itemFit]{itemFit()}}, \code{\link[=empiricalICC]{empiricalICC()}} and \code{\link[=reliability]{reliability()}}.}
+\item{Look at it}{\code{print()}, \link[=summary.bigIRT_fit]{summary()}, and
+\link[=plot.bigIRT_fit]{plot()} with \code{type} \code{"icc"}, \code{"information"},
+\code{"wright"} or \code{"convergence"}.}
+\item{Check it}{\code{\link[=checkConvergence]{checkConvergence()}}, \code{\link[=itemFit]{itemFit()}}, \code{\link[=empiricalICC]{empiricalICC()}},
+\code{\link[=reliability]{reliability()}}.}
 \item{Standard errors and information}{\code{\link[=itemInformation]{itemInformation()}},
-\code{\link[=testInformation]{testInformation()}}, \code{vcov(fit)}, \code{\link[=tidyIRT]{tidyIRT()}}.}
-\item{Compare and validate}{\code{logLik(fit)} (\code{\link[=logLik.bigIRT_fit]{logLik.bigIRT_fit()}}),
-\code{AIC()}, \code{BIC()}, \code{\link[=informationCriteria]{informationCriteria()}}, \code{\link[=looIRT]{looIRT()}},
-\code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}}, \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}, \code{\link[=heldoutGain]{heldoutGain()}}.}
-\item{Improve it}{\code{\link[=scoreTest]{scoreTest()}}, \code{\link[=modificationTests]{modificationTests()}},
+\code{\link[=testInformation]{testInformation()}}, \link[=vcov.bigIRT_fit]{vcov()}, \code{\link[=tidyIRT]{tidyIRT()}}.}
+\item{Compare and validate}{\link[=logLik.bigIRT_fit]{logLik()}, \code{AIC()},
+\code{BIC()}, \code{\link[=informationCriteria]{informationCriteria()}}, \code{\link[=looIRT]{looIRT()}}, \code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}},
+\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}, \code{\link[=heldoutGain]{heldoutGain()}}.}
+\item{Test and extend the model}{\code{\link[=scoreTest]{scoreTest()}}, \code{\link[=modificationTests]{modificationTests()}},
 \code{\link[=improveModel]{improveModel()}}.}
 \item{Person scores and metric}{\code{fit$personPars}, \code{\link[=wleIRT]{wleIRT()}},
 \code{\link[=normaliseIRT]{normaliseIRT()}}.}
@@ -432,33 +263,27 @@ person-item map (\code{"wright"}) or the optimiser's trace
 }
 
 \examples{
-#Generate some data (here 2pl model
-require(data.table)
-dat <- simIRT(Nsubs = 50,Nitems = 100,Nscales = 2,
-  logitCMean = -10,logitCSD = 0,AMean = 1,ASD = .3,
-  BMean=0,BSD = .5,
-  AbilityMean = 0,AbilitySD = 1)
+sim <- simIRT(Nsubs = 300, Nitems = 20, ASD = .2, BSD = 1,
+  logitCMean = -20, logitCSD = 0)
+fit <- fitIRT(sim$dat, pl = 2, cores = 1)
+fit
+head(fit$itemPars)
+head(fit$personPars)
 
-#Fit by marginal maximum likelihood (the default), which integrates the
-#abilities out by a Laplace approximation.
-fit <- fitIRT(dat$dat,cores=2,score = 'score',id = 'id',
-  scale = 'Scale',item = 'Item', pl=2)
+## The joint posterior mode: same arguments, same output.
+fit_map <- fitIRT(sim$dat, pl = 2, cores = 1, marginalApprox = "map")
+logLik(fit_map)
 
-  print(fit$personPars)
-  print(fit$itemPars)
-
-#The same model by the joint posterior mode: same arguments, same output.
-fit_map <- fitIRT(dat$dat, cores = 2, pl = 2, marginalApprox = 'map')
-logLik(fit_map)   # the model's marginal likelihood at the MAP estimates
-
-#Explicit multidimensional loading specification (2D example)
-#Rows/cols are aligned by names to item ids and scale ids.
-item_ids <- as.character(unique(dat$dat$Item))
-scale_ids <- as.character(unique(dat$dat$Scale))
-L <- matrix(NA_real_, nrow = length(item_ids), ncol = length(scale_ids),
-  dimnames = list(item_ids, scale_ids))
-L[1, ] <- c(0.8, 0.2) #fixed cross-loading
-L[2, 2] <- 0          #fixed zero loading
-fit_mirt <- fitIRT(dat$dat, pl = 2, cores = 1, loadings = L)
-head(fit_mirt$itemPars[, grep("^A(_|$)", names(fit_mirt$itemPars)), drop = FALSE])
+\donttest{
+## Two scales of 20 items each (items 1-20 and 21-40). Each item loads on
+## its own scale, and item 1 also on the second.
+sim2 <- simIRT(Nsubs = 300, Nitems = 20, Nscales = 2, ASD = .2,
+  logitCMean = -20, logitCSD = 0)
+L <- matrix(0, 40, 2, dimnames = list(1:40, 1:2))
+L[1:20, 1] <- NA
+L[21:40, 2] <- NA
+L[1, 2] <- NA
+fit2 <- fitIRT(sim2$dat, pl = 2, cores = 1, loadings = L)
+head(fit2$itemPars)
+}
 }

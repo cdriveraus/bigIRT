@@ -76,7 +76,7 @@ started <- proc.time()[["elapsed"]]
 message(sprintf("Starting one laplace_fast outer pass on %d core(s)...", cores))
 fit <- fitIRT(dat, pl = 2L, cores = cores, priors = TRUE, ebayes = FALSE,
   dropPerfectScores = FALSE, marginalApprox = "laplace", laplaceItemIter = 1L,
-  estimateAbilityCorr = FALSE, normalise = FALSE, verbose = 1L, plot = FALSE,
+  estimateAbilityCorr = FALSE, normalise = FALSE, verbose = 1L,
   control = irtControl(maxIter = 1L, diagnostics = TRUE, keepCovariance = FALSE))
 elapsed <- proc.time()[["elapsed"]] - started
 gc_after <- gc()
