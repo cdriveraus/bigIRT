@@ -223,8 +223,8 @@ accurate approximation (\code{refine} in \code{\link[=irtControl]{irtControl()}}
 \strong{The joint posterior mode} (\code{marginalApprox = "map"}) maximises over item
 parameters and abilities together. Its latent scale is set by the priors:
 multiplying every loading by a number and dividing every ability by it
-leaves the likelihood unchanged, and the joint mode settles that trade
-between the ability prior and the loading prior. Loadings come out larger
+leaves the likelihood unchanged, so the scale of the joint mode is set by
+the ability prior and the loading prior. Loadings come out larger
 than the truth, more so with more persons per item. Compare such a fit with
 others only after linking the item parameters. It cannot estimate a latent
 correlation. Its \link[=logLik.bigIRT_fit]{logLik()} is the marginal likelihood at the MAP
@@ -241,24 +241,24 @@ row numbers used for \code{trainingRows} index them. Other row-level results
 (\code{b_row}, \code{eta_row}, \code{row_ability}, \code{fit$prepared}) are in the internal
 order; \code{fit$pars$originalRow} maps between the two.
 }
-\section{Working with a fit}{
+\section{Functions for fitted models}{
 
 \describe{
-\item{Look at it}{\code{print()}, \link[=summary.bigIRT_fit]{summary()}, and
+\item{Printing and plots}{\code{print()}, \link[=summary.bigIRT_fit]{summary()}, and
 \link[=plot.bigIRT_fit]{plot()} with \code{type} \code{"icc"}, \code{"information"},
 \code{"wright"} or \code{"convergence"}.}
-\item{Check it}{\code{\link[=checkConvergence]{checkConvergence()}}, \code{\link[=itemFit]{itemFit()}}, \code{\link[=empiricalICC]{empiricalICC()}},
+\item{Diagnostics}{\code{\link[=checkConvergence]{checkConvergence()}}, \code{\link[=itemFit]{itemFit()}}, \code{\link[=empiricalICC]{empiricalICC()}},
 \code{\link[=reliability]{reliability()}}.}
 \item{Standard errors and information}{\code{\link[=itemInformation]{itemInformation()}},
 \code{\link[=testInformation]{testInformation()}}, \link[=vcov.bigIRT_fit]{vcov()}, \code{\link[=tidyIRT]{tidyIRT()}}.}
-\item{Compare and validate}{\link[=logLik.bigIRT_fit]{logLik()}, \code{AIC()},
+\item{Model comparison and validation}{\link[=logLik.bigIRT_fit]{logLik()}, \code{AIC()},
 \code{BIC()}, \code{\link[=informationCriteria]{informationCriteria()}}, \code{\link[=looIRT]{looIRT()}}, \code{\link[=heldoutResponseMetrics]{heldoutResponseMetrics()}},
 \code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}, \code{\link[=heldoutGain]{heldoutGain()}}.}
-\item{Test and extend the model}{\code{\link[=scoreTest]{scoreTest()}}, \code{\link[=modificationTests]{modificationTests()}},
+\item{Model tests}{\code{\link[=scoreTest]{scoreTest()}}, \code{\link[=modificationTests]{modificationTests()}},
 \code{\link[=improveModel]{improveModel()}}.}
-\item{Person scores and metric}{\code{fit$personPars}, \code{\link[=wleIRT]{wleIRT()}},
+\item{Person scores and scale}{\code{fit$personPars}, \code{\link[=wleIRT]{wleIRT()}},
 \code{\link[=normaliseIRT]{normaliseIRT()}}.}
-\item{Report and export}{\code{\link[=reportIRT]{reportIRT()}}, \code{\link[=tidyIRT]{tidyIRT()}}, \code{\link[=as.mirt]{as.mirt()}}.}
+\item{Reporting and export}{\code{\link[=reportIRT]{reportIRT()}}, \code{\link[=tidyIRT]{tidyIRT()}}, \code{\link[=as.mirt]{as.mirt()}}.}
 }
 }
 

@@ -52,8 +52,8 @@ marginal likelihood, which stops when the predicted gain falls below
 steps (\code{polish}); it is also used when the Fisher information would be too
 large to build (\code{metricMaxNnz}).}
 
-\item{maxIter}{Maximum number of optimiser iterations. A safety limit: fits
-normally stop on \code{tol} first.}
+\item{maxIter}{Maximum number of optimiser iterations. Fits normally stop
+on \code{tol} before reaching it.}
 
 \item{tol}{Stopping tolerance. For \code{"fisher"}, the predicted remaining gain
 in log-likelihood, in nats; for \code{"mize"}, the change in objective and the

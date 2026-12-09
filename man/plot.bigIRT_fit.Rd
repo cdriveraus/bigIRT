@@ -17,7 +17,7 @@
 \arguments{
 \item{x}{A fit from \code{\link[=fitIRT]{fitIRT()}}.}
 
-\item{type}{Which view, as above.}
+\item{type}{The plot, as above.}
 
 \item{items}{For \code{"icc"}, the items to draw, by label as in the first
 column of \code{fit$itemPars}.}
@@ -37,7 +37,7 @@ Invisibly, the data drawn: the \code{\link[=empiricalICC]{empiricalICC()}} table
 optimiser's history.
 }
 \description{
-Four views of a fit, chosen by \code{type}:
+Plots a fitted model. \code{type} selects the plot:
 \describe{
 \item{\code{"icc"}}{Item response curves, each with the observed proportion
 correct in groups of ability and its 95 per cent Wilson interval
@@ -48,10 +48,10 @@ error of measurement on the right-hand axis (\code{\link[=testInformation]{testI
 axis below, each item's location, the ability at which its response
 curve is half way between its asymptotes (\code{B / A}).}
 \item{\code{"convergence"}}{The optimiser's progress by iteration: objective,
-gradient norm, how far the item and person parameters moved, posterior
-spread, time per evaluation and relative improvement. Needs a fit made
-with \code{control = irtControl(diagnostics = TRUE)}. \code{\link[=checkConvergence]{checkConvergence()}}
-gives numbers for any fit.}
+gradient norm, change in the item and person parameters, posterior SD,
+time per evaluation and relative improvement. Needs a fit made with
+\code{control = irtControl(diagnostics = TRUE)}. \code{\link[=checkConvergence]{checkConvergence()}}
+reports convergence for any fit.}
 }
 }
 \examples{
@@ -65,5 +65,5 @@ plot(fit, "convergence")
 }
 }
 \seealso{
-\code{\link[=fitIRT]{fitIRT()}}, whose help lists everything else that takes a fit.
+\code{\link[=fitIRT]{fitIRT()}}, which lists the other functions for fitted models.
 }

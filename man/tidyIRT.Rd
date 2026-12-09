@@ -34,7 +34,7 @@ A data frame with \code{item}, \code{term} and \code{estimate}, and with
 }
 \description{
 One row per item parameter, with standard errors and Wald intervals when
-asked for. Standard errors are carried from the scale the parameters are
+\code{conf.int = TRUE}. Standard errors are carried from the scale the parameters are
 estimated on to the reported scale by the delta method. On a fit with signed
 loadings each free cross-loading also gets a row, \verb{A_<scale>}. A parameter
 fixed through \code{itemDat} has no standard error. With the broom package

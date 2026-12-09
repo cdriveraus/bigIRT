@@ -46,8 +46,8 @@
 #'
 #' A kind is screened again in the next round only if it, or a kind after it,
 #' was kept in the round before. The final model is refitted on all persons.
-#' Its standard errors do not allow for the data having chosen the model; the
-#' held-out gain is the measure of what the changes are worth.
+#' Its standard errors do not account for the model selection; judge the
+#' changes by their held-out gains.
 #'
 #' With `checkpoint`, each completed step is saved, and a rerun resumes from
 #' the saved steps when the data, holdout, settings and model are unchanged.
@@ -59,7 +59,7 @@
 #'   What to test; see [modificationTests()].
 #' @param holdout Share of persons held out to judge changes.
 #' @param alpha False discovery rate for candidates.
-#' @param minEffect,minAsymptote,minGroupSD The smallest changes worth adding:
+#' @param minEffect,minAsymptote,minGroupSD Minimum effect sizes for a change:
 #'   for DIF, the change in the probability of a correct answer; for an
 #'   asymptote, the one-step estimate of its distance from 0 (lower) or 1
 #'   (upper); for a group dimension, its SD on the logit scale.
@@ -83,7 +83,7 @@
 #'   smaller, but slower to write.
 #' @param difImpact,asymptotePooled,partitions Offer the alternatives described
 #'   in Details: a DIF covariate's effect on ability, an asymptote free on every
-#'   item, and item-set columns that cover every item (subdomains, say) as
+#'   item, and item-set columns that cover every item (such as subdomains) as
 #'   correlated dimensions.
 #' @param order The order in which the kinds are screened within a round: each
 #'   of `"ability"`, `"dimensions"`, `"asymptotes"` and `"dif"` once.
@@ -99,7 +99,7 @@
 #'   both pass, also offer the two together, with DIF screened again given the
 #'   effect.
 #' @param gateCluster Optional column of `dat`, constant within person, giving
-#'   each person's cluster (a school, say). The test of each batch then uses a
+#'   each person's cluster (such as a school). The test of each batch then uses a
 #'   cluster-robust (CR1) standard error, for held-out persons who are not
 #'   independent.
 #' @return A `bigIRT_improved` object, a list with:

@@ -8,11 +8,9 @@
 
 Item response theory for large, sparse data in long format. bigIRT fits
 binary 1PL to 4PL models by marginal maximum likelihood, with a Laplace
-approximation to the integral over abilities. It works through the data
-one response at a time and never builds the person-by-item matrix, so it
-handles millions of responses from hundreds of thousands of people.
-
-\| \|
+approximation to the integral over abilities. It does not build the
+person-by-item matrix, so it can fit millions of responses from hundreds
+of thousands of persons.
 
 |  |  |
 |----|----|
@@ -24,7 +22,7 @@ handles millions of responses from hundreds of thousands of people.
 | **Priors** | Fixed, or hyperparameters estimated from the data (`ebayes`) |
 | **Validation** | Response-level or whole-person holdout, PSIS-LOO, AIC/BIC |
 | **Diagnostics** | Item and test information, standard errors, empirical ICCs, infit/outfit, reliability, convergence by parameter block |
-| **Interop** | Conversion to `mirt`, `broom` tidiers, HTML report |
+| **Export** | Conversion to `mirt`, `broom` methods, HTML report |
 
 ## Install
 
@@ -40,11 +38,11 @@ which on Windows needs
 remotes::install_github("cdriveraus/bigIRT")
 ```
 
-## The data
+## Data format
 
 One row per response, with a person column, an item column, a binary
-score and, for more than one dimension, a scale column. Any other column
-can be used as a covariate. `simIRT()` generates data in this shape:
+score and, for more than one dimension, a scale column. Other columns
+can be used as covariates. `simIRT()` generates data in this format:
 
 ``` r
 library(bigIRT)
@@ -67,9 +65,9 @@ head(dat[, .(id, Item, Scale, score)])
 #> 6:     1    38     1     1
 ```
 
-2,000 people answered 30 of 120 items each: 60,000 rows out of a
-possible 240,000. Column names are arguments, so your own names are fine
-(`fitIRT(dat, id = "student", item = "code", score = "correct")`).
+2,000 persons answered 30 of 120 items each: 60,000 rows out of a
+possible 240,000. Column names are set by arguments, for example
+`fitIRT(dat, id = "student", item = "code", score = "correct")`.
 
 ## Fitting
 
@@ -91,12 +89,11 @@ fit
 #> Certificate: certified -- 7.1e-06 nats of predicted gain left, under 0.001 (fast curvature, 2 evaluations)
 ```
 
-That is 1.3 seconds for 60,000 responses on two cores. Check the status
-line: if it does not say `strictly converged`, look at
-`fit$laplaceStatus` and `checkConvergence(fit)` before using the
-results.
+The fit took 1.2 seconds on two cores. If the status line does not say
+`strictly converged`, check `fit$laplaceStatus` and
+`checkConvergence(fit)` before using the results.
 
-`summary()` collects the item parameters, their standard errors, the
+`summary()` reports the item parameters, their standard errors, the
 effective number of parameters, reliability and the held-out prediction:
 
 ``` r
@@ -135,9 +132,9 @@ summary(fit)
 
 The simulation and the fit both have standard normal abilities, so the
 estimates can be compared directly with the generating values.
-`sim$itemPars` and `sim$personPars` are shaped like the fit’s own tables
-(with `B` an intercept, as `fitIRT()` reports it), so the comparison is
-a merge:
+`sim$itemPars` and `sim$personPars` have the same columns as the fit’s
+tables (with `B` an intercept, as `fitIRT()` reports it), so they can be
+merged:
 
 ``` r
 items   <- merge(sim$itemPars, fit$itemPars, by = "Item", suffixes = c(".true", ".fit"))
@@ -160,9 +157,9 @@ local({
 <img src="man/figures/README-recovery-1.png" alt="Three scatterplots of estimate against generating value, each with a red identity line. Loadings (A, r = 0.95) and intercepts (B, r = 0.99) lie along the line. Abilities (r = 0.90) form a broader cloud that is flatter than the line at both ends, as shrunk estimates should be."  />
 
 The ability estimates are posterior modes, shrunk toward the prior mean,
-so they scatter about a line flatter than the identity.
+so they lie along a line flatter than the identity.
 
-### What comes back
+### Output
 
 |  |  |
 |----|----|
@@ -179,10 +176,9 @@ so they scatter about a line flatter than the identity.
 | `fit$laplaceStatus` | Convergence status, iterations, stop reason |
 | `fit$optim$logLik` | Optimiser objective. For a likelihood use `logLik(fit)` |
 
-`fit$pars$pcorrect` and `fit$pars$p` are in the row order of the data
-you passed in, so the row numbers used for `trainingRows` index them.
-Scoring the held-out rows by hand gives what `heldoutResponseMetrics()`
-reports:
+`fit$pars$pcorrect` and `fit$pars$p` are in the row order of the input
+data, so the row numbers used for `trainingRows` index them. For
+example, the Brier score of the held-out rows:
 
 ``` r
 heldout <- setdiff(seq_len(nrow(dat)), train)
@@ -197,7 +193,7 @@ Other row-level output (`b_row`, `eta_row`, `row_ability`,
 `fit$prepared`) is in the internal order, sorted by person;
 `fit$pars$originalRow` maps between the two.
 
-### Arguments worth knowing
+### Main arguments
 
 |  |  |
 |----|----|
@@ -211,17 +207,17 @@ Other row-level output (`b_row`, `eta_row`, `row_ability`,
 | `loadings` | Item x scale matrix. Fixed values, `NA` to estimate |
 | `estimateAbilityCorr` | Estimate the latent correlation between scales. By default it is estimated when each item loads on one scale |
 | `ebayes` | `TRUE` estimates the prior hyperparameters from the data. Off by default: on 3PL and 4PL data the estimated priors are too narrow and intervals cover too rarely |
-| `keepInternals` | Keeps the prepared data in the fit, for calculations that need it again |
+| `keepInternals` | Store the prepared data in the fit, for functions that need it later |
 | `priors` | `TRUE`, `FALSE`, or `irtPriors(...)` to change some of the priors |
 | `control` | `irtControl(...)`: how the fit is computed, such as `refine`, `maxIter`, `keepCovariance` and `diagnostics` (the optimiser’s history, for `plot(fit, "convergence")`) |
 
 ## Diagnostics and plots
 
-`plot()` on a fit takes a `type`. Response curves are drawn with the
-observed proportions correct in groups of ability and their Wilson
-intervals, so the model is compared with the data. Items are chosen by
-their labels in the data (here `1` to `120`), and in a multidimensional
-fit `scale` names the dimension the same way:
+`plot()` on a fit takes a `type`. `"icc"` draws each item’s response
+curve with the observed proportion correct in groups of ability and its
+Wilson interval. Items are chosen by their labels in the data (here `1`
+to `120`), and in a multidimensional fit `scale` chooses the dimension
+by its label:
 
 ``` r
 plot(fit, type = "icc", items = 1:6)
@@ -229,11 +225,11 @@ plot(fit, type = "icc", items = 1:6)
 
 <img src="man/figures/README-icc-1.png" alt="Six panels, one per item. Each shows the fitted 2PL response curve with binned observed proportions and their 95 percent Wilson intervals plotted over it, and the points track the curves. Item 2 is nearly flat, and item 3 rises only above ability 1, with every observed proportion near zero except the top bin's, about 0.3."  />
 
-Item 2 barely discriminates, and item 3 does not start rising until the
-top of the ability range, so almost nobody who saw it got it right.
+Item 2 has a low loading. Item 3 is very difficult: its curve rises only
+at the top of the ability range, and few persons answered it correctly.
 
-Test information and the conditional standard error of measurement show
-where along the ability range the test measures well:
+Test information and the conditional standard error of measurement over
+the ability range:
 
 ``` r
 plot(fit, type = "information")
@@ -241,8 +237,8 @@ plot(fit, type = "information")
 
 <img src="man/figures/README-information-1.png" alt="Test information peaks near ability zero at about 25 and falls away symmetrically to about 3 at the edges; the conditional standard error of measurement, on the right axis, is a mirrored U with its minimum of about 0.20 at the same place."  />
 
-A person-item map compares where the people are with where the items
-are:
+The person-item map shows the abilities and the item locations on one
+axis:
 
 ``` r
 plot(fit, type = "wright")
@@ -250,15 +246,14 @@ plot(fit, type = "wright")
 
 <img src="man/figures/README-wright-1.png" alt="Two histograms on a common ability axis. Above, the estimated abilities, roughly normal about zero between -2.4 and 2.5. Below, the item locations, mostly between -2 and 2, with one item near -3.6, two near -2.5, and two beyond 2.4."  />
 
-Items are placed at their location, the ability at which the curve is
-half way up (`B / A`). The items cover the people, with a few beyond
-them at both ends. Item 3, at 2.5, is past every estimated ability. A
-location divides by the loading, so it is poorly determined where the
-loading is small: the two items furthest out at the bottom load 0.44 and
-0.13.
+An item’s location is the ability at which its curve is half way between
+its asymptotes (`B / A`). Most items lie within the range of abilities.
+Item 3, at 2.5, is above every estimated ability. Because the location
+divides by the loading, it is imprecise when the loading is small: the
+two lowest items have loadings of 0.44 and 0.13.
 
-`itemFit()` gives infit and outfit in one pass over the responses, and
-`reliability()` the empirical and marginal coefficients:
+`itemFit()` gives infit and outfit, and `reliability()` the empirical
+and marginal reliability:
 
 ``` r
 head(itemFit(fit))
@@ -274,13 +269,12 @@ reliability(fit)
 #> 1     1            0.170349         0.7984696 0.8241683 0.829651 0.4127336
 ```
 
-Item 3 shows up here too, with an outfit far below 1: its responses are
-more predictable than the model expects, because almost nobody who saw
-it got it right.
+Item 3 has an outfit well below 1: its responses are more predictable
+than the model expects, because nearly all of them are wrong.
 
 `itemInformation()` gives each item’s standard errors and the effective
-number of parameters. By default they come from the curvature the fit’s
-convergence check already computed, so they cost nothing.
+number of parameters. By default it uses the curvature computed by the
+fit’s convergence check, so it needs no further computation.
 
 ``` r
 itemInformation(fit)
@@ -302,9 +296,9 @@ and expected proportions behind the first plot.
 
 ### Convergence
 
-`checkConvergence()` splits the final gradient by parameter block, which
-finds a fit that is stuck in one small block even when the overall
-gradient looks small:
+`checkConvergence()` reports the final gradient by parameter block,
+which shows whether one small block has not converged even when the
+overall gradient is small:
 
 ``` r
 checkConvergence(fit)
@@ -319,12 +313,12 @@ checkConvergence(fit)
 #>       B 120 1.318e-02 7.576e-03 1.203e-03  53.4%
 #>       A 120 1.232e-02 7.371e-03 1.125e-03  46.6%
 #>  A_mean   1 2.178e-05 2.178e-05 2.178e-05   0.0%
-#>  B_mean   1 3.541e-16 3.541e-16 3.541e-16   0.0%
+#>  B_mean   1 9.260e-16 9.260e-16 9.260e-16   0.0%
 ```
 
-`plot(fit, "convergence")` draws the optimiser’s progress: objective,
-gradient norm, how far the item and person parameters moved, posterior
-spread, time per evaluation and relative improvement.
+`plot(fit, "convergence")` plots the optimiser’s progress: objective,
+gradient norm, change in the item and person parameters, posterior SD,
+time per evaluation and relative improvement.
 
 ``` r
 plot(fit, type = "convergence")
@@ -360,20 +354,19 @@ informationCriteria(fit)
 #> 6       BIC   nominal responses 242.0000 64756.35
 ```
 
-Whole people can be held out, not just responses. A person with no
-training response has the prior as their posterior, so their fitted
-ability is what their covariates predict. This tests whether the
-covariates say anything about people the model has not seen; there is an
-example under Covariates below. Every item, though, needs at least one
-training response, since nothing else identifies its parameters.
+Whole persons can also be held out. A person with no training responses
+has the prior as their posterior, so their ability estimate is the
+prediction from their covariates. This tests whether the covariates
+predict ability for persons not in the fit (see the example under
+Covariates). Every item needs at least one training response.
 
 ## Covariates
 
 Ability covariates are column names passed to `personPreds`. They are
-matched to response rows, not to people, so a covariate may vary within
-a person, as it does in longitudinal data. Here `ses` is fixed per
-person and `t_dev` is a person-centred time score, giving a
-between-person and a within-person effect from one fit:
+matched to response rows, not to persons, so a covariate may vary within
+a person, as in longitudinal data. Here `ses` is constant within person
+and `t_dev` is a person-centred time score, so one fit estimates a
+between-person and a within-person effect:
 
 ``` r
 set.seed(7)
@@ -403,11 +396,11 @@ rbind(estimated = drop(fitcov$covariateEffects$Ability), true = c(0.3, 0.4))
 `fit$covariateEffects$AbilityStd` gives the same effects standardised by
 the covariate’s SD and the latent ability SD.
 
-Item covariates work the same way through `AitemPreds`, `BitemPreds`,
-`CitemPreds` and `DitemPreds`. With `itemSpecificBetas = FALSE` there is
-one coefficient per covariate across all items, which asks whether a
-feature of an item (its position in the test, its format, its language
-version) shifts difficulty in general:
+Item covariates are given the same way, through `AitemPreds`,
+`BitemPreds`, `CitemPreds` and `DitemPreds`. With
+`itemSpecificBetas = FALSE` there is one coefficient per covariate for
+all items, for example the effect of item position or format on
+difficulty:
 
 ``` r
 fitb <- fitIRT(dat, pl = 2, BitemPreds = c("position", "isTranslated"))
@@ -416,15 +409,13 @@ fitb$pars$Bbeta
 
 The ability mean is fixed at zero (`estMeans`), because either the
 ability mean or the item intercepts set the location of the scale, not
-both. Ability coefficients are relative to it, and there is no
-population mean to add back. An uncentred binary covariate is fine: its
-coefficient is then a contrast against the reference group, which sits
-at the prior mean.
+both. Ability coefficients are relative to that mean. For an uncentred
+binary covariate, the coefficient is the difference from the reference
+group, which is at the prior mean.
 
-To ask whether the covariates say anything about people the model has
-not seen, hold out whole people. Such a person has no likelihood, so
-their ability is their covariate prediction, which can be checked
-against each person’s mean covariate values:
+To test whether the covariates predict ability for persons not in the
+fit, hold out whole persons. A held-out person’s ability estimate is
+then the prediction from their mean covariate values:
 
 ``` r
 test_people <- sample(unique(d$id), 300)
@@ -443,11 +434,11 @@ c(held_out = max(gap[held]), in_training = max(gap[!held]))
 #>    0.000000    2.480324
 ```
 
-Zero for the held-out people, and not for the others, whose own
-responses inform their abilities.
+The difference is zero for the held-out persons. For the others it is
+not, because their responses also inform their abilities.
 
-Whether that prediction is any good needs a comparison: the same holdout
-without the covariates.
+To judge the prediction, compare it with the same holdout fitted without
+covariates:
 
 ``` r
 fit_nocov <- fitIRT(d, pl = 2, cores = 2,
@@ -463,8 +454,8 @@ rbind(
 
 ## Multiple dimensions
 
-With more than one value in the scale column, the scales are fitted
-together, and the correlation between them is estimated:
+When the scale column has more than one value, the scales are fitted
+together and the correlation between them is estimated:
 
 ``` r
 trueR <- matrix(c(1, .7, .4,  .7, 1, .5,  .4, .5, 1), 3, 3)
@@ -486,8 +477,8 @@ round(fitm$abilityPrior$corr, 2)
 
 **Report `fit$abilityPrior$corr`, not `cor(fit$pars$Ability)`.** The
 correlation of the ability estimates is biased by shrinkage: downwards
-under an independent prior, upwards under a correlated one. Against the
-known truth:
+under an independent prior, upwards under a correlated one. Compared
+with the true values:
 
 ``` r
 rbind(estimate = fitm$abilityPrior$corr[lower.tri(trueR)],
@@ -499,7 +490,7 @@ rbind(estimate = fitm$abilityPrior$corr[lower.tri(trueR)],
 #> truth    0.7000000 0.4000000 0.5000000
 ```
 
-For other loading patterns, pass a loading matrix. Numbers are fixed
+For other loading patterns, give a loading matrix. Numbers are fixed
 loadings, `NA` entries are estimated, and rows and columns are matched
 to item and scale labels by name:
 
@@ -512,22 +503,21 @@ L[2, 2] <- 0            # fixed zero
 fitL <- fitIRT(dat, pl = 2, loadings = L)
 ```
 
-`loadingsFixed` frees a loading at a chosen starting value, or fixes
-one.
+`loadingsFixed` sets which loadings are fixed, so a free loading can
+start at the value in `loadings`.
 
-`normaliseIRT(fit)` puts a solution on a chosen latent mean and SD,
-dimension by dimension, and `fitIRT(normalise = TRUE)` does the same to
-the whole fit. The loading pattern and the latent correlation are kept.
-Two fits share a scale afterwards only if they describe the same
-population; fits to different samples need their item parameters linked
-instead.
+`normaliseIRT(fit)` rescales a solution to a chosen latent mean and SD
+on each dimension, and `fitIRT(normalise = TRUE)` does the same for the
+whole fit. The loading pattern and the latent correlation are unchanged.
+Two fits are on the same scale afterwards only if they describe the same
+population; fits to different samples need their item parameters linked.
 
-## Reporting and interop
+## Reporting and export
 
-`tidyIRT()` returns the item parameters as a tidy data frame, and with
-broom installed `broom::tidy()`, `broom::glance()` and
-`broom::augment()` work on a fit. Standard errors are converted to the
-reported scale by the delta method:
+`tidyIRT()` returns the item parameters as a data frame. With broom
+installed, `broom::tidy()`, `broom::glance()` and `broom::augment()`
+also work on a fit. Standard errors are converted to the reported scale
+by the delta method:
 
 ``` r
 subset(tidyIRT(fit, conf.int = TRUE), item %in% c("1", "2", "3"))
@@ -540,14 +530,14 @@ subset(tidyIRT(fit, conf.int = TRUE), item %in% c("1", "2", "3"))
 #> 123    3    B  4.39370416 0.49735146  3.4189132  5.3684951
 ```
 
-`reportIRT(fit)` writes all of this to a self-contained HTML report.
+`reportIRT(fit)` writes a self-contained HTML report of the fit.
 
 Statistics that need the full person-by-item matrix are available from
 `mirt`. `as.mirt()` converts a fit into a mirt object with every
 parameter fixed, for `itemfit()`, `personfit()`, `M2()`,
-`residuals(type = "Q3")`, `itemplot()` and `DIF()`. It refuses data too
-large for the matrix, and checks that every item’s response curve
-matches the fit’s before returning.
+`residuals(type = "Q3")`, `itemplot()` and `DIF()`. It stops if the
+matrix would be too large, and checks that every item’s response curve
+in the mirt object matches the fit.
 
 ``` r
 mo <- as.mirt(fit)
@@ -559,7 +549,7 @@ mirt::residuals(mo, type = "Q3")
 
 |  |  |
 |----|----|
-| `fitIRT()`, `irtControl()`, `irtPriors()` | Fit a model; its tuning and its priors |
+| `fitIRT()`, `irtControl()`, `irtPriors()` | Fit a model; estimation settings; priors |
 | `simIRT()` | Simulate data in the expected format |
 | `summary()`, `plot()`, `logLik()`, `vcov()`, `nobs()` | Standard methods on a fit; `?fitIRT` lists everything that takes one, `?plot.bigIRT_fit` the plots |
 | `checkConvergence()`, `plot(fit, "convergence")` | Convergence |
@@ -571,21 +561,21 @@ mirt::residuals(mo, type = "Q3")
 | `wleIRT()` | Weighted-likelihood person scores |
 | `normaliseIRT()` | Put a solution on a chosen latent mean and SD |
 | `tidyIRT()`, `reportIRT()` | Reporting |
-| `as.mirt()` | Hand a fit to mirt |
+| `as.mirt()` | Convert a fit to a mirt object |
 
 ## Joint MAP (`marginalApprox = "map"`)
 
 `marginalApprox = "map"` fits the joint posterior mode of item
 parameters and abilities, instead of integrating the abilities out. It
-takes the same arguments and returns the same kind of object, so
-everything above works on it, and it is faster, especially against a
-Laplace fit finished by quadrature.
+takes the same arguments and returns the same kind of object, so all of
+the functions above work on it. It is faster, particularly compared with
+a Laplace fit refined by quadrature.
 
-Its latent scale comes from the priors, not the data. The likelihood
-does not change when every loading is multiplied by a number and every
-ability divided by it, and the joint mode settles that trade between the
-ability prior and the loading prior. Loadings come out larger than the
-truth, more so with more persons per item. Compare a MAP fit with other
+Its latent scale is set by the priors, not the data. The likelihood does
+not change when every loading is multiplied by a constant and every
+ability divided by it, so the scale of the joint mode depends on the
+ability prior and the loading prior. Loadings are larger than the true
+values, more so with more persons per item. Compare a MAP fit with other
 fits only after linking the item parameters; normalising does not
 correct it. For the same reason it cannot estimate the latent
 correlation. `logLik()` gives the marginal likelihood at the MAP

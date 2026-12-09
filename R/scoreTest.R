@@ -326,23 +326,24 @@ bigIRT_score_fluct <- function(z, S, info, Nb, test, nuis, ngrid, trim, nsim, nt
 #'     `p_DM_bb` is the classical Brownian bridge p-value.}
 #' }
 #' Each test allows for the item's other parameters being estimated, and for
-#' the pull of the item priors.
+#' the item priors.
 #'
 #' **Impact.** A covariate related to ability must be in the ability model, or
 #' every item inherits the group difference and appears to show DIF. With
 #' `adjust = "auto"`, a covariate missing from the fit's `personPreds` is first
 #' added to the ability model (a natural spline with `adjustDf` degrees of
 #' freedom, or indicators for a factor), its coefficients estimated with the
-#' item parameters held. DIF shared by every item cannot be told apart from a
+#' item parameters held. DIF shared by every item cannot be distinguished from a
 #' difference in ability, so DIF is measured relative to it.
 #'
 #' **Purification.** When several items have DIF in the same direction they
-#' pull the ability estimates, and the clean items then show DIF the other way.
+#' shift the ability estimates, and items without DIF then show DIF in the
+#' opposite direction.
 #' `purify = TRUE` flags the items whose Benjamini-Hochberg adjusted p is below
 #' `purifyAlpha`, recomputes each person's posterior from the other items (the
 #' anchors), tests every item again against them, and repeats until the flagged
-#' set stops changing. This needs the fit rather than its score contributions,
-#' but no refit.
+#' set stops changing. This needs the fit, not only its score contributions,
+#' but does not refit.
 #'
 #' **Ability.** `parameters = "Ability"` tests the covariate as a predictor of
 #' ability beyond the person covariates already in the fit.

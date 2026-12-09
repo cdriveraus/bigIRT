@@ -116,18 +116,17 @@ print.bigIRT_fit <- function(x, ...){
 
 #' Summarise a fit
 #'
-#' The main results of a fit in one place: convergence, the numbers of persons,
-#' items, responses and dimensions, the spread of the item parameters and
-#' abilities, typical standard errors, the effective number of parameters,
-#' reliability, AIC, and the prediction of held-out responses when
-#' `trainingRows` left some out.
+#' Convergence, the numbers of persons, items, responses and dimensions, the
+#' spread of the item parameters and abilities, typical standard errors, the
+#' effective number of parameters, reliability, AIC, and the prediction of
+#' held-out responses when `trainingRows` held some out.
 #'
 #' @param object A fit from [fitIRT()].
 #' @param se Include standard errors. They come from the fit's convergence
 #'   certificate when it stored them; otherwise from a quick approximation,
 #'   which needs `keepInternals = TRUE`.
 #' @param ... Not used.
-#' @return An object of class `summary.bigIRT_fit`, which prints itself.
+#' @return An object of class `summary.bigIRT_fit`, with a print method.
 #' @examples
 #' set.seed(1)
 #' sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,

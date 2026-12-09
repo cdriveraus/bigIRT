@@ -29,7 +29,7 @@ sim <- simIRT(Nsubs = 300, Nitems = 15, NitemsAnswered = 15, ASD = .2, BSD = 1,
 train <- which(sim$dat$id > 60)  # persons 1 to 60 held out
 f1 <- fitIRT(sim$dat, pl = 1, trainingRows = train, cores = 1)
 f2 <- fitIRT(sim$dat, pl = 2, trainingRows = train, cores = 1)
-## Does the 2PL predict the held-out persons better than the 1PL?
+## Gain of the 2PL over the 1PL on the held-out persons.
 heldoutGain(heldoutPersonLogLik(f1), heldoutPersonLogLik(f2))
 }
 \seealso{

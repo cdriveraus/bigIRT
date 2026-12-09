@@ -664,8 +664,8 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 #' computed by adaptive Gauss-Hermite quadrature around the person's mode; the
 #' information comes from Louis' formula on the same nodes. Under the fitted
 #' model these contributions have mean zero given the person's covariates,
-#' which is what score tests rely on. The plug-in score at an estimated ability
-#' does not have that property; `nodes = 1` returns it, for comparison.
+#' as score tests require. The plug-in score at an estimated ability does not
+#' have that property; `nodes = 1` returns it, for comparison.
 #'
 #' The scores belong to the quadrature marginal likelihood, so they sum to
 #' about zero over an item's responses only at that likelihood's optimum. A fit
@@ -720,7 +720,7 @@ bigIRT_score_adjust_fast <- function(st, rule, q, maxit = 20L, tol = 1e-5){
 #' fit <- fitIRT(d, pl = 2, cores = 1)
 #' sc <- scoreContributions(fit)
 #' sc
-#' ## Computed once, the contributions serve any number of tests.
+#' ## The same contributions can be used for further tests.
 #' scoreTest(sc, covariates = unique(d[c("id", "group")]), parameters = "B")
 #' @export
 scoreContributions <- function(fit, nodes = NULL, information = TRUE, cores = 1L,
@@ -919,7 +919,7 @@ print.bigIRT_scores <- function(x, ...){
 #' ## Each person's score for item 3's intercept and loading.
 #' S <- sandwich::estfun(sc, items = "3")
 #' head(S)
-#' colSums(S)  # near zero at the optimum, apart from the item prior's pull
+#' colSums(S)  # near zero at the optimum, apart from the item priors
 #' }
 #' @rawNamespace S3method(sandwich::estfun, bigIRT_scores)
 estfun.bigIRT_scores <- function(x, items = NULL, parameters = c("B", "A", "C", "D"),

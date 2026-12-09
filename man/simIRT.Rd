@@ -87,8 +87,8 @@ A list with:
 \item{\code{dat}}{The responses, a data.table with one row per response: \code{id},
 \code{Item}, \code{Scale}, the generating \code{Ability}, \code{A}, \code{B}, \code{C} and \code{D} of the
 row, \code{pcorrect}, the probability of a correct response, and \code{score}.}
-\item{\code{itemPars}, \code{personPars}}{The generating parameters, named and
-shaped like a fit's \code{itemPars} and \code{personPars} (\code{B} an intercept), so
+\item{\code{itemPars}, \code{personPars}}{The generating parameters, with the same
+columns as a fit's \code{itemPars} and \code{personPars} (\code{B} an intercept), so
 \code{merge(sim$itemPars, fit$itemPars, by = "Item")} pairs them.}
 \item{\code{Ability}, \code{A}, \code{B}, \code{C}, \code{D}}{The generating parameters as
 matrices or vectors. \code{B} is a difficulty unless \code{mirt = TRUE}.}
@@ -97,9 +97,9 @@ matrices or vectors. \code{B} is a difficulty unless \code{mirt = TRUE}.}
 }
 \description{
 Simulates binary responses in the long format \code{\link[=fitIRT]{fitIRT()}} expects, and
-returns the generating parameters as tables shaped like a fit's, so that a
-recovery check is a merge. The defaults give equal loadings of 1 and lower
-asymptotes around 0.12 (a logit of -2), with no upper asymptote.
+returns the generating parameters in tables with the same columns as a
+fit's, so the two can be merged. The defaults give equal loadings of 1 and
+lower asymptotes around 0.12 (a logit of -2), with no upper asymptote.
 }
 \details{
 By default (\code{mirt = FALSE}) each item measures one scale, with \code{Nitems}

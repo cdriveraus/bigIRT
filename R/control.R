@@ -19,8 +19,8 @@
 #'   `tol`. `"mize"` is L-BFGS from the mize package followed by a few Newton
 #'   steps (`polish`); it is also used when the Fisher information would be too
 #'   large to build (`metricMaxNnz`).
-#' @param maxIter Maximum number of optimiser iterations. A safety limit: fits
-#'   normally stop on `tol` first.
+#' @param maxIter Maximum number of optimiser iterations. Fits normally stop
+#'   on `tol` before reaching it.
 #' @param tol Stopping tolerance. For `"fisher"`, the predicted remaining gain
 #'   in log-likelihood, in nats; for `"mize"`, the change in objective and the
 #'   gradient norm.

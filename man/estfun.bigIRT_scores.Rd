@@ -52,6 +52,6 @@ sc <- scoreContributions(fit)
 ## Each person's score for item 3's intercept and loading.
 S <- sandwich::estfun(sc, items = "3")
 head(S)
-colSums(S)  # near zero at the optimum, apart from the item prior's pull
+colSums(S)  # near zero at the optimum, apart from the item priors
 }
 }
