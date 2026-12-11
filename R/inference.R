@@ -1013,14 +1013,18 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 ## Gaussian posterior is a poor importance proposal and the estimate should not
 ## be trusted; held-out cross-validation does not have that failure mode and is
 ## the better tool when it happens.
-#' Approximate leave-one-out cross-validation by person
+#' Approximate leave-one-out cross-validation by response
 #'
-#' Draws each person's ability from their approximate normal posterior,
-#' weights the draws by importance sampling and passes them to [loo::loo()].
-#' Item parameters are held at their estimates, so the result is conditional on
-#' them; this matters little when persons far outnumber the responses per item.
-#' Check the Pareto k values: where many are large, hold out persons instead
-#' ([heldoutPersonLogLik()]).
+#' Pareto-smoothed importance sampling (PSIS) estimate of the log-likelihood
+#' of each training response with that response left out. Each person's
+#' ability is drawn from their approximate normal posterior, and the
+#' log-likelihood of every response under those draws is passed to
+#' [loo::loo()], so there is one pointwise value per response. Item
+#' parameters are held at their estimates, so the result is conditional on
+#' them; this matters little when persons far outnumber the responses per
+#' item. Check the Pareto k values. To measure prediction for new persons,
+#' hold out whole persons with `trainingRows` and use
+#' [heldoutPersonLogLik()].
 #'
 #' @param fit A fit from [fitIRT()].
 #' @param draws Draws per person.
@@ -1028,7 +1032,7 @@ heldoutResponseMetrics <- function(fit, eps = 1e-12){
 #'   draws-by-responses matrix.
 #' @param seed Optional seed for the draws.
 #' @param cores Number of threads for the kernels and for [loo::loo()].
-#' @return An object of class `loo`.
+#' @return An object of class `loo`, with one pointwise row per response.
 #' @family held-out evaluation
 #' @examples
 #' \donttest{

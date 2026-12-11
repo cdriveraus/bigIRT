@@ -23,9 +23,11 @@ the largest probability difference found and the item it was found on.
 \description{
 Converts a fit to a 'mirt' model object with every parameter fixed at the
 fit's values, so that mirt's functions can be used on it, such as
-\code{itemfit()}, \code{personfit()}, \code{M2()}, \code{residuals(type = "Q3")}, \code{itemplot()}
-and \code{DIF()}. These need the full person-by-item matrix, so the conversion
-stops if the matrix would have more than \code{max_cells} cells.
+\code{itemfit()}, \code{personfit()}, \code{M2()}, \code{residuals(type = "Q3")} and
+\code{itemplot()}. These need the full person-by-item matrix, so the conversion
+stops if the matrix would have more than \code{max_cells} cells. The result is
+a single-group model, so mirt's \code{DIF()} does not apply; use \code{\link[=scoreTest]{scoreTest()}}
+for DIF.
 }
 \details{
 The two packages parameterise the response function differently. By

@@ -44,7 +44,8 @@ simIRT(
 
 \item{NitemsAnswered}{Items each person answers on each scale: one value,
 or one per scale. Fewer than \code{Nitems} gives sparse data, each person
-answering a random subset.}
+answering a random subset. The full person-by-item table is generated
+first, so memory grows with \code{Nsubs * Nitems}.}
 
 \item{AMean, ASD}{Mean and SD of the loadings.}
 

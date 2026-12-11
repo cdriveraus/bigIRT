@@ -102,7 +102,8 @@ IRTcurve <- function(A, B, C = 0, D = 1, theta = seq(-3, 3, .01),
 #' @param Nscales Number of scales (dimensions).
 #' @param NitemsAnswered Items each person answers on each scale: one value,
 #'   or one per scale. Fewer than `Nitems` gives sparse data, each person
-#'   answering a random subset.
+#'   answering a random subset. The full person-by-item table is generated
+#'   first, so memory grows with `Nsubs * Nitems`.
 #' @param AMean,ASD Mean and SD of the loadings.
 #' @param BMean,BSD Mean and SD of `B`.
 #' @param logitCMean,logitCSD Mean and SD of the lower asymptotes, on the logit
