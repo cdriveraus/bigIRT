@@ -8,14 +8,15 @@ Authors@R:
            email = "charles.driver@psychologie.uzh.ch",
            comment = c(ORCID = "0000-0002-4174-2970"))
 Description: Fits binary item response theory (IRT) models to large, sparse
-    data in long format, without forming the person-by-item matrix.
-    Estimation is by marginal maximum likelihood, with the Laplace
-    approximation of Tierney and Kadane (1986)
-    <doi:10.1080/01621459.1986.10478240> to the integral over abilities,
-    refined where needed by adaptive quadrature as in Pinheiro and Bates
-    (1995) <doi:10.1080/10618600.1995.10474663>, or by the joint posterior
-    mode. Models range from one- to
-    four-parameter logistic, in one or several dimensions, with covariates on
+    data in long format, without forming the person-by-item matrix. The
+    abilities are integrated out with the Laplace approximation of Tierney
+    and Kadane (1986) <doi:10.1080/01621459.1986.10478240>, refined where
+    needed by adaptive quadrature as in Pinheiro and Bates (1995)
+    <doi:10.1080/10618600.1995.10474663>. The item parameters are estimated
+    by marginal maximum likelihood or, with priors (the default), the
+    marginal posterior mode. The joint posterior mode is also available.
+    Models range from one- to four-parameter logistic, in one or several
+    dimensions, with covariates on
     ability and on each item parameter. Also provides score tests for
     differential item functioning (DIF) and ability covariates, held-out
     validation, item and test information, reliability, item fit and data

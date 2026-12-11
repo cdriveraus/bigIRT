@@ -65,9 +65,11 @@ bigIRT_mirt_model <- function(A, item_names){
 #'
 #' Converts a fit to a 'mirt' model object with every parameter fixed at the
 #' fit's values, so that mirt's functions can be used on it, such as
-#' `itemfit()`, `personfit()`, `M2()`, `residuals(type = "Q3")`, `itemplot()`
-#' and `DIF()`. These need the full person-by-item matrix, so the conversion
-#' stops if the matrix would have more than `max_cells` cells.
+#' `itemfit()`, `personfit()`, `M2()`, `residuals(type = "Q3")` and
+#' `itemplot()`. These need the full person-by-item matrix, so the conversion
+#' stops if the matrix would have more than `max_cells` cells. The result is
+#' a single-group model, so mirt's `DIF()` does not apply; use [scoreTest()]
+#' for DIF.
 #'
 #' The two packages parameterise the response function differently. By
 #' default, each item's response curve in the mirt object is compared with

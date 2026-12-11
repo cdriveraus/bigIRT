@@ -2,7 +2,7 @@
 % Please edit documentation in R/inference.R
 \name{looIRT}
 \alias{looIRT}
-\title{Approximate leave-one-out cross-validation by person}
+\title{Approximate leave-one-out cross-validation by response}
 \usage{
 looIRT(fit, draws = 500L, persons = NULL, seed = NULL, cores = 1L)
 }
@@ -19,15 +19,19 @@ draws-by-responses matrix.}
 \item{cores}{Number of threads for the kernels and for \code{\link[loo:loo]{loo::loo()}}.}
 }
 \value{
-An object of class \code{loo}.
+An object of class \code{loo}, with one pointwise row per response.
 }
 \description{
-Draws each person's ability from their approximate normal posterior,
-weights the draws by importance sampling and passes them to \code{\link[loo:loo]{loo::loo()}}.
-Item parameters are held at their estimates, so the result is conditional on
-them; this matters little when persons far outnumber the responses per item.
-Check the Pareto k values: where many are large, hold out persons instead
-(\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}).
+Pareto-smoothed importance sampling (PSIS) estimate of the log-likelihood
+of each training response with that response left out. Each person's
+ability is drawn from their approximate normal posterior, and the
+log-likelihood of every response under those draws is passed to
+\code{\link[loo:loo]{loo::loo()}}, so there is one pointwise value per response. Item
+parameters are held at their estimates, so the result is conditional on
+them; this matters little when persons far outnumber the responses per
+item. Check the Pareto k values. To measure prediction for new persons,
+hold out whole persons with \code{trainingRows} and use
+\code{\link[=heldoutPersonLogLik]{heldoutPersonLogLik()}}.
 }
 \examples{
 \donttest{
