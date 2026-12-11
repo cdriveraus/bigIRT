@@ -11,7 +11,11 @@ format, such as adaptive tests in which each person answers a small part
 of a large item bank. It fits 1PL to 4PL models, in one or more
 dimensions, with covariates on ability and on the item parameters. It
 does not build the person-by-item matrix, so it can fit millions of
-responses from hundreds of thousands of persons.
+responses from hundreds of thousands of persons. For example, a
+two-dimensional 2PL with person covariates and an estimated latent
+correlation, fitted to 24.8 million responses from 163,046 students to
+23,220 items of an online learning platform, took 39 minutes on 12 cores
+(finished with second-order Laplace, `irtControl(refine = "laplace2")`).
 
 By default the abilities are integrated out with a Laplace
 approximation, refined by adaptive quadrature or a second-order
@@ -34,12 +38,7 @@ joint posterior mode of item parameters and abilities is also available.
 
 ## Install
 
-``` r
-install.packages("bigIRT")
-```
-
-The development version is on GitHub. Installing it compiles C++ code,
-which on Windows needs
+Installing from GitHub compiles C++ code, which on Windows needs
 [Rtools](https://cran.r-project.org/bin/windows/Rtools/):
 
 ``` r
@@ -321,7 +320,7 @@ checkConvergence(fit)
 #>       B 120 1.318e-02 7.576e-03 1.203e-03  53.4%
 #>       A 120 1.232e-02 7.371e-03 1.125e-03  46.6%
 #>  A_mean   1 2.178e-05 2.178e-05 2.178e-05   0.0%
-#>  B_mean   1 7.436e-17 7.436e-17 7.436e-17   0.0%
+#>  B_mean   1 1.310e-16 1.310e-16 1.310e-16   0.0%
 ```
 
 A fit made with `control = irtControl(diagnostics = TRUE)` also stores
